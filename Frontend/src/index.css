@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@theme {
+  --color-jp-bg: #FBFAF8;
+  --color-jp-primary: #243E1F;
+  --color-jp-action: #F8AD2D;
+  --color-jp-secondary: #4D4D4D;
+}
+
+body {
+  background-color: var(--color-jp-bg);
+  color: var(--color-jp-primary);
+}

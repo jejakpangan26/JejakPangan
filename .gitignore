@@ -1,0 +1,13 @@
+# Dependensi
+node_modules/
+
+# Environment Variables
+.env
+.env.local
+.env.*
+
+# Hasil build framework
+dist/
+
+# File sistem
+.DS_Store
