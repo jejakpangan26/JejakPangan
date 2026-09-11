@@ -1,4 +1,5 @@
 import { Routes, Route } from 'react-router-dom';
+import Landing from './pages/Landing';
 import Login from './pages/Login';
 import InputBatch from './pages/InputBatch';
 import Verify from './pages/Verify';
@@ -14,7 +15,8 @@ import ProtectedRoute from './components/ProtectedRoute';
 function App() {
   return (
     <Routes>
-      <Route path="/" element={<Login />} />
+      <Route path="/" element={<Landing />} />
+      <Route path="/login" element={<Login />} />
       <Route 
         path="/input" 
         element={
