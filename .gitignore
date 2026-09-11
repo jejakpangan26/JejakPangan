@@ -1,13 +1,49 @@
-# Dependensi
+# ─── Dependensi ────────────────────────────────────────────────
 node_modules/
 
-# Environment Variables
+# ─── Environment variables ─────────────────────────────────────
+# .env.example SENGAJA di-commit sebagai contoh untuk QA/anggota baru.
 .env
 .env.local
-.env.*
+.env.*.local
+!.env.example
 
-# Hasil build framework
+# ─── Hasil build ───────────────────────────────────────────────
 dist/
+dist-ssr/
+build/
+*.local
 
-# File sistem
+# ─── Log ───────────────────────────────────────────────────────
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# ─── Cache tooling ─────────────────────────────────────────────
+.cache/
+.vite/
+.turbo/
+coverage/
+
+# ─── Artefak Blockchain (Hardhat / Foundry) ────────────────────
+Blockchain/artifacts/
+Blockchain/cache/
+Blockchain/out/
+Blockchain/broadcast/
+Blockchain/typechain-types/
+
+# ─── Editor & OS ───────────────────────────────────────────────
+.vscode/*
+!.vscode/extensions.json
+.idea/
 .DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
