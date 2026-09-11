@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { UploadCloud, Menu, X, LogOut, MapPin, Cpu, ArrowRight, QrCode } from 'lucide-react';
+import FarmerSidebar from '../components/FarmerSidebar';
 
 export default function InputBatch() {
   // --- States ---
@@ -80,48 +81,11 @@ export default function InputBatch() {
 
   return (
     <div className="flex min-h-screen bg-white font-sans text-jp-primary">
-      {/* Overlay Mobile */}
-      {isSidebarOpen && (
-        <div 
-          className="fixed inset-0 bg-black/50 z-40 md:hidden transition-opacity"
-          onClick={() => setIsSidebarOpen(false)}
-        ></div>
-      )}
-
-      {/* Sidebar */}
-      <aside className={`fixed md:sticky top-0 left-0 h-screen w-64 bg-[#FAFAFA] border-r border-gray-100 z-50 flex flex-col transition-transform duration-300 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0`}>
-        <div className="p-6 pb-8 flex justify-between items-center">
-          <h1 className="font-['Stack_Sans_Headline'] font-bold text-2xl text-jp-primary">JejakPangan</h1>
-          <button className="md:hidden text-gray-500" onClick={() => setIsSidebarOpen(false)}>
-            <X className="w-6 h-6" />
-          </button>
-        </div>
-
-        <nav className="flex-1 px-4 flex flex-col gap-2">
-          <div className="bg-[#EAF0E8] text-jp-primary font-bold px-4 py-3 rounded-lg flex items-center cursor-pointer">
-            Input Batch
-          </div>
-          <div className="text-gray-500 font-medium px-4 py-3 rounded-lg hover:bg-gray-100 cursor-pointer flex items-center transition-colors">
-            Riwayat
-          </div>
-          <div className="text-gray-500 font-medium px-4 py-3 rounded-lg hover:bg-gray-100 cursor-pointer flex items-center transition-colors">
-            Settings
-          </div>
-        </nav>
-
-        <div className="p-4 mt-auto">
-          <div className="flex items-center gap-3 p-3 bg-white rounded-xl border border-gray-100 shadow-sm">
-            <img src="https://ui-avatars.com/api/?name=Sam&background=EAF0E8&color=243E1F" className="w-10 h-10 rounded-full" alt="Avatar" />
-            <div className="flex-1 min-w-0">
-              <p className="font-bold text-sm text-jp-primary truncate">Halo, Pak Sam</p>
-              <p className="text-xs text-gray-500">Petani</p>
-            </div>
-            <button className="text-gray-400 hover:text-red-500 p-1 transition-colors">
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </aside>
+      <FarmerSidebar 
+        active="input" 
+        isSidebarOpen={isSidebarOpen} 
+        setIsSidebarOpen={setIsSidebarOpen} 
+      />
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-w-0 bg-white relative">
