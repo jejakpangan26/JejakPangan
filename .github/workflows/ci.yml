@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, backend, frontend-dev]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verifikasi:
+    name: Lint, build, dan test semua workspace
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: jejakpangan_test
+        ports: ['5432:5432']
+        # Job menunggu Postgres benar-benar siap, bukan sekadar container jalan.
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jejakpangan_test
+      JWT_SECRET: secret-khusus-ci-minimal-32-karakter-panjang
+      IOT_API_KEY: ci-iot-key
+      CHAIN_MODE: simulated
+      AUTH_PROVIDER: phone_pin
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # npm ci memakai package-lock.json apa adanya. Kalau lockfile tidak
+      # sinkron dengan package.json, di sinilah ketahuan -- bukan di laptop
+      # anggota tim yang baru clone.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Migrasi database
+        run: npm run migrate --workspace Backend
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test

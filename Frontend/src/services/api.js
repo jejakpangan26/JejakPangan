@@ -1,17 +1,44 @@
 import axios from 'axios';
+import useAuthStore from '../store/useAuthStore';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1',
+  timeout: 30_000,
 });
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+// Token dibaca langsung dari store, bukan dari localStorage. Store-nya sendiri
+// yang di-persist -- jadi hanya ada satu sumber kebenaran.
+api.interceptors.request.use(
+  (config) => {
+    const { token } = useAuthStore.getState();
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    // Token kedaluwarsa atau dicabut: bersihkan sesi supaya ProtectedRoute
+    // langsung mengarahkan ke /login, bukan menampilkan halaman kosong.
+    if (error.response?.status === 401) {
+      useAuthStore.getState().logout();
+    }
+
+    // Backend selalu menjawab dengan { success, data, message, error }.
+    // Pesan dari server dipakai apa adanya supaya user membaca penjelasan
+    // yang benar, bukan "Request failed with status code 400".
+    error.friendlyMessage =
+      error.response?.data?.message ??
+      (error.code === 'ECONNABORTED'
+        ? 'Koneksi terlalu lama. Periksa jaringan lalu coba lagi.'
+        : 'Tidak bisa terhubung ke server JejakPangan.');
+
+    return Promise.reject(error);
   }
-  return config;
-}, (error) => {
-  return Promise.reject(error);
-});
+);
 
 export default api;

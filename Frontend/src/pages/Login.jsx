@@ -1,3 +1,173 @@
+import { useState, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import useAuthStore from '../store/useAuthStore';
+import { default as logo } from '../assets/logo.png';
+
 export default function Login() {
-  return <div>Login</div>;
+  const navigate = useNavigate();
+  const setCredentials = useAuthStore((state) => state.setCredentials);
+
+  const [phone, setPhone] = useState('');
+  const [pin, setPin] = useState(Array(6).fill(''));
+  
+  const [phoneError, setPhoneError] = useState('');
+  const [pinError, setPinError] = useState('');
+  
+  const inputRefs = useRef([]);
+
+  const handlePhoneChange = (e) => {
+    // Only allow numbers
+    const val = e.target.value.replace(/\D/g, '');
+    setPhone(val);
+    if (val) setPhoneError('');
+  };
+
+  const handlePinChange = (index, value) => {
+    // Only allow numeric input
+    if (!/^\d*$/.test(value)) return;
+    
+    // For normal typing (1 char max due to maxLength)
+    const newPin = [...pin];
+    newPin[index] = value;
+    setPin(newPin);
+    
+    if (value !== '') {
+      setPinError('');
+    }
+
+    // Auto focus next input
+    if (value !== '' && index < 5) {
+      inputRefs.current[index + 1].focus();
+    }
+  };
+
+  const handleKeyDown = (index, e) => {
+    // Auto backspace to previous input
+    if (e.key === 'Backspace' && pin[index] === '' && index > 0) {
+      inputRefs.current[index - 1].focus();
+    }
+  };
+
+  const handlePaste = (e) => {
+    e.preventDefault();
+    const pastedData = e.clipboardData.getData('Text').replace(/\D/g, '').slice(0, 6);
+    if (!pastedData) return;
+    
+    const newPin = [...pin];
+    for (let i = 0; i < pastedData.length; i++) {
+      newPin[i] = pastedData[i];
+    }
+    setPin(newPin);
+    setPinError('');
+    
+    const nextFocus = Math.min(pastedData.length, 5);
+    inputRefs.current[nextFocus].focus();
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    let hasError = false;
+    
+    if (!phone) {
+      setPhoneError('Nomor HP tidak boleh kosong');
+      hasError = true;
+    }
+    
+    if (pin.join('').length < 6) {
+      setPinError('PIN harus terisi 6 digit');
+      hasError = true;
+    }
+
+    if (hasError) return;
+
+    // Dummy logic
+    const firstDigit = phone[0];
+    let role = 'farmer';
+    if (firstDigit === '1') role = 'farmer';
+    else if (firstDigit === '2') role = 'distributor';
+    else if (firstDigit === '3') role = 'admin';
+
+    setCredentials({ name: 'Demo User', role }, 'mock-token');
+
+    // Routing sesuai role
+    if (role === 'farmer') {
+      navigate('/input');
+    } else if (role === 'distributor') {
+      navigate('/verify/BCH-001');
+    } else {
+      navigate('/dashboard');
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-jp-bg flex flex-col items-center justify-center p-4">
+      {/* Mobile-first card (terpusat, width penuh sampai max-w-sm) */}
+      <div className="w-full max-w-sm bg-white rounded-2xl shadow-sm border border-gray-100 px-6 py-8 sm:px-8 sm:py-10">
+        
+        <div className="flex justify-center mb-6">
+          <img src={logo} alt="JejakPangan" className="h-12 object-contain" />
+        </div>
+        
+        <h1 className="font-['Stack_Sans_Headline'] font-bold text-2xl text-center text-jp-primary mb-8">
+          Masuk ke JejakPangan
+        </h1>
+
+        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+          {/* NOMOR HP */}
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="phone" className="text-sm font-medium text-jp-primary">
+              Nomor HP
+            </label>
+            <input 
+              id="phone"
+              type="tel"
+              value={phone}
+              onChange={handlePhoneChange}
+              placeholder="08xxxxxxxxxx"
+              className={`w-full min-h-[44px] px-4 rounded-lg border focus:outline-none transition-colors bg-gray-50/50 text-jp-primary
+                ${phoneError ? 'border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-500 bg-red-50/20' 
+                : 'border-gray-200 focus:border-jp-action focus:ring-1 focus:ring-jp-action'}`}
+            />
+            {phoneError && <p className="text-red-500 text-xs mt-0.5 ml-1">{phoneError}</p>}
+          </div>
+
+          {/* PIN */}
+          <div className="flex flex-col gap-1.5">
+            <label className="text-sm font-medium text-jp-primary">
+              PIN 6 Digit
+            </label>
+            <div className="flex gap-2 justify-between" onPaste={handlePaste}>
+              {pin.map((digit, index) => (
+                <input
+                  key={index}
+                  ref={(el) => (inputRefs.current[index] = el)}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={1}
+                  value={digit}
+                  onChange={(e) => handlePinChange(index, e.target.value)}
+                  onKeyDown={(e) => handleKeyDown(index, e)}
+                  className={`w-full aspect-square min-h-[44px] text-center text-lg font-bold rounded-lg border focus:outline-none transition-colors bg-gray-50/50 text-jp-primary
+                    ${pinError ? 'border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-500 bg-red-50/20' 
+                    : 'border-gray-200 focus:border-jp-action focus:ring-1 focus:ring-jp-action'}`}
+                />
+              ))}
+            </div>
+            {pinError && <p className="text-red-500 text-xs mt-0.5 ml-1">{pinError}</p>}
+          </div>
+
+          <button 
+            type="submit" 
+            className="w-full min-h-[44px] mt-4 bg-jp-action text-white font-medium rounded-lg hover:bg-opacity-90 active:scale-[0.98] transition-all shadow-sm"
+          >
+            Masuk
+          </button>
+        </form>
+
+        <p className="mt-8 text-xs text-jp-secondary text-center leading-relaxed">
+          Mode testing — awali nomor HP dengan <strong className="text-jp-primary">1</strong> (Petani), <strong className="text-jp-primary">2</strong> (Distributor), atau <strong className="text-jp-primary">3</strong> (Admin) untuk simulasi role.
+        </p>
+      </div>
+    </div>
+  );
 }

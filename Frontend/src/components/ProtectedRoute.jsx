@@ -5,7 +5,7 @@ export default function ProtectedRoute({ allowedRoles, children }) {
   const role = useAuthStore((state) => state.role);
 
   if (!role || !allowedRoles.includes(role)) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/login" replace />;
   }
 
   return children;
