@@ -46,6 +46,25 @@ npm run test:forge -w Blockchain  # forge test -vvv saja
 npm run dev -w Blockchain         # hardhat node (local chain)
 ```
 
+### Setelah deploy: grant RECORDER_ROLE
+
+`BatchRegistryModule` cuma deploy kontraknya — **tidak ada wallet yang otomatis
+dapat `RECORDER_ROLE`** setelah deploy. Sebelum backend bisa memanggil
+`recordBatch`/`addHandoff`/`addRejection`, admin (wallet deployer, pemegang
+`DEFAULT_ADMIN_ROLE`) harus grant role itu ke wallet backend secara manual:
+
+```bash
+cast send <BATCH_REGISTRY_ADDRESS> \
+  "grantRole(bytes32,address)" \
+  $(cast keccak "RECORDER_ROLE") \
+  <BACKEND_WALLET_ADDRESS> \
+  --rpc-url $POLYGON_AMOY_RPC_URL \
+  --private-key $DEPLOYER_PRIVATE_KEY
+```
+
+Tanpa langkah ini, setiap panggilan tulis dari backend akan revert dengan
+`AccessControlUnauthorizedAccount`.
+
 ## Smart contract: BatchRegistry
 
 `contracts/BatchRegistry.sol` adalah kontrak inti (F-03/F-06/F-10 di PRD):

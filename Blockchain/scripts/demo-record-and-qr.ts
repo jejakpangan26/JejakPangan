@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -6,34 +6,10 @@ import QRCode from "qrcode";
 
 import { network } from "hardhat";
 
+import { buildDataHash, type BatchHashFields } from "./build-data-hash.js";
+
 const VERIFY_BASE_URL = "https://jejakpangan.id/verify";
 const OUTPUT_DIR = path.join(import.meta.dirname, "output");
-
-interface SampleBatch {
-  batchId: string;
-  farmerName: string;
-  riceVariety: string;
-  harvestDate: string;
-  weightKg: string;
-  ipfsCID: string;
-  iotAvgTemp: string;
-  iotAvgHumidity: string;
-}
-
-function buildDataHash(fields: SampleBatch): `0x${string}` {
-  const concatenated =
-    fields.batchId +
-    fields.farmerName.trim().toLowerCase() +
-    fields.riceVariety +
-    fields.harvestDate +
-    fields.weightKg +
-    fields.ipfsCID +
-    fields.iotAvgTemp +
-    fields.iotAvgHumidity;
-
-  const hash = createHash("sha256").update(concatenated).digest("hex");
-  return `0x${hash}`;
-}
 
 async function main() {
   const { viem } = await network.create();
@@ -45,7 +21,7 @@ async function main() {
   const recorderRole = await registry.read.RECORDER_ROLE();
   await registry.write.grantRole([recorderRole, deployer.account.address]);
 
-  const sampleBatch: SampleBatch = {
+  const sampleBatch: BatchHashFields = {
     batchId: randomUUID(),
     farmerName: "Pak Slamet",
     riceVariety: "IR64",
@@ -76,6 +52,11 @@ async function main() {
   console.log(
     `verifyBatch confirms: hash=${onChainHash} ts=${onChainTs} exists=${exists}`,
   );
+
+  const [, onChainIpfsCid] = await registry.read.getBatch([
+    sampleBatch.batchId,
+  ]);
+  console.log(`getBatch confirms ipfsCID: ${onChainIpfsCid}`);
 
   const verifyUrl = `${VERIFY_BASE_URL}/${sampleBatch.batchId}`;
   await mkdir(OUTPUT_DIR, { recursive: true });

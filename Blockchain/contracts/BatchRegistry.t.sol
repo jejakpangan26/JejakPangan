@@ -64,6 +64,25 @@ contract BatchRegistryTest is Test {
         assertTrue(exists);
     }
 
+    function test_GetBatch_ReturnsFullDataForExistingBatch() public {
+        vm.prank(recorder);
+        registry.recordBatch("batch-1", bytes32(uint256(1)), "cid-1", 1000);
+
+        (bytes32 dataHash, string memory ipfsCID, uint256 timestamp, bool exists) = registry.getBatch("batch-1");
+        assertEq(dataHash, bytes32(uint256(1)));
+        assertEq(ipfsCID, "cid-1");
+        assertEq(timestamp, 1000);
+        assertTrue(exists);
+    }
+
+    function test_GetBatch_ReturnsNotExistsForUnknownBatch() public view {
+        (bytes32 dataHash, string memory ipfsCID, uint256 timestamp, bool exists) = registry.getBatch("unknown");
+        assertEq(dataHash, bytes32(0));
+        assertEq(ipfsCID, "");
+        assertEq(timestamp, 0);
+        assertFalse(exists);
+    }
+
     // --- addHandoff / getHandoffs ---
 
     function test_AddHandoff_StoresEntryAndEmitsEvent() public {

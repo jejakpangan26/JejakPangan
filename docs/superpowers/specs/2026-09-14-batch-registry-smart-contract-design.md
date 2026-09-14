@@ -174,17 +174,36 @@ built for; Foundry tests own the exhaustive edge cases.
 Purpose: prove the hash-on-chain → QR-code path works end to end, and give Aryabima a
 concrete reference for the real Backend `/api/batches/:id/commit` implementation.
 
+The hashing logic itself lives in `scripts/build-data-hash.ts` (exporting
+`FIELD_DELIMITER`, `BatchHashFields`, and `buildDataHash`), independently
+testable and imported by both the demo script and the pinned fixture test at
+`test/buildDataHash.test.ts` — the Backend team should validate their own hash
+implementation against that fixture's vector.
+
 Steps:
 1. `network.create()` against the local Hardhat network; deploy `BatchRegistry`.
 2. Deployer grants itself `RECORDER_ROLE` (in production this would be a separate
    backend wallet, granted by an admin).
-3. Build a sample batch payload matching the PRD's exact concatenation order (F-03):
-   `batchId + farmerName + riceVariety + harvestDate + weightKg + ipfsCID +
-   iotAvgTemp + iotAvgHumidity`, then hash it with Node's `crypto.createHash("sha256")`
-   — mirroring exactly what the backend will do off-chain.
+3. Build a sample batch payload matching the PRD's exact field order (F-03):
+   `batchId, farmerName, riceVariety, harvestDate, weightKg, ipfsCID,
+   iotAvgTemp, iotAvgHumidity`, joined with `|` as the field delimiter (this
+   prevents field-boundary collisions, e.g. riceVariety="IR6" +
+   harvestDate="42026-09-01" colliding with riceVariety="IR64" +
+   harvestDate="2026-09-01" under naive concatenation), then hash the joined
+   string with Node's `crypto.createHash("sha256")` — mirroring exactly what
+   the backend will do off-chain. `farmerName` is the only field normalized
+   before hashing (lowercase + trimmed, per PRD); every other field is hashed
+   verbatim. Numeric-format contract: `weightKg` is a fixed 2-decimal string
+   (e.g. `"250.50"`), and `iotAvgTemp`/`iotAvgHumidity` are decimal strings or
+   the literal `"N/A"` on sensor timeout — the backend must serialize numbers
+   to these exact string forms before hashing, not rely on default
+   number-to-string coercion.
 4. Call `recordBatch(batchId, dataHash, ipfsCID, timestamp)`.
 5. Call `verifyBatch(batchId)` and assert the returned hash matches, as a sanity check.
-6. Generate a QR PNG via the `qrcode` npm package, content
+6. Call `getBatch(batchId)` and log the returned `ipfsCID`, demonstrating that the
+   CID stored at record time can be read back on-chain (not just recovered from
+   event logs).
+7. Generate a QR PNG via the `qrcode` npm package, content
    `https://jejakpangan.id/verify/<batchId>` (PRD F-04 spec), saved to
    `scripts/output/<batchId>.png` (gitignored — this is a demo artifact, not a
    deliverable to commit).

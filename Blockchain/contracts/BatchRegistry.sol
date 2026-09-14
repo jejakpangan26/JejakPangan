@@ -63,6 +63,15 @@ contract BatchRegistry is AccessControl {
         return (b.dataHash, b.timestamp, b.exists);
     }
 
+    function getBatch(string calldata batchId)
+        external
+        view
+        returns (bytes32 dataHash, string memory ipfsCID, uint256 timestamp, bool exists)
+    {
+        Batch storage b = batches[keccak256(bytes(batchId))];
+        return (b.dataHash, b.ipfsCID, b.timestamp, b.exists);
+    }
+
     function addHandoff(string calldata batchId, address distributor, uint256 timestamp)
         external
         onlyRole(RECORDER_ROLE)
