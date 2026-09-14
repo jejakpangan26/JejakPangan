@@ -113,4 +113,46 @@ contract BatchRegistryTest is Test {
         BatchRegistry.Handoff[] memory result = registry.getHandoffs("unknown");
         assertEq(result.length, 0);
     }
+
+    // --- addRejection / getRejections ---
+
+    function test_AddRejection_StoresEntryAndEmitsEvent() public {
+        vm.prank(recorder);
+        registry.recordBatch("batch-1", bytes32(uint256(1)), "cid-1", 1000);
+
+        vm.expectEmit(true, false, false, true, address(registry));
+        emit BatchRegistry.RejectionRecorded(
+            keccak256(bytes("batch-1")), "batch-1", address(0xD157), "Beras berbau tidak normal", "evidence-cid", 2000
+        );
+
+        vm.prank(recorder);
+        registry.addRejection("batch-1", address(0xD157), "Beras berbau tidak normal", "evidence-cid", 2000);
+
+        BatchRegistry.Rejection[] memory result = registry.getRejections("batch-1");
+        assertEq(result.length, 1);
+        assertEq(result[0].distributor, address(0xD157));
+        assertEq(result[0].reason, "Beras berbau tidak normal");
+        assertEq(result[0].evidenceCID, "evidence-cid");
+        assertEq(result[0].timestamp, 2000);
+    }
+
+    function test_AddRejection_RevertsWhenBatchNotFound() public {
+        vm.prank(recorder);
+        vm.expectRevert(abi.encodeWithSelector(BatchRegistry.BatchNotFound.selector, "unknown"));
+        registry.addRejection("unknown", address(0xD157), "reason", "cid", 2000);
+    }
+
+    function test_AddRejection_RevertsWhenUnauthorized() public {
+        vm.prank(recorder);
+        registry.recordBatch("batch-1", bytes32(uint256(1)), "cid-1", 1000);
+
+        vm.prank(stranger);
+        vm.expectRevert();
+        registry.addRejection("batch-1", address(0xD157), "reason", "cid", 2000);
+    }
+
+    function test_GetRejections_ReturnsEmptyArrayForUnknownBatch() public view {
+        BatchRegistry.Rejection[] memory result = registry.getRejections("unknown");
+        assertEq(result.length, 0);
+    }
 }

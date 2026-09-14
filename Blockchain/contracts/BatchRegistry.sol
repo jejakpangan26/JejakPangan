@@ -18,14 +18,25 @@ contract BatchRegistry is AccessControl {
         uint256 timestamp;
     }
 
+    struct Rejection {
+        address distributor;
+        string reason;
+        string evidenceCID;
+        uint256 timestamp;
+    }
+
     mapping(bytes32 => Batch) private batches;
     mapping(bytes32 => Handoff[]) private handoffs;
+    mapping(bytes32 => Rejection[]) private rejections;
 
     error BatchAlreadyExists(string batchId);
     error BatchNotFound(string batchId);
 
     event BatchRecorded(bytes32 indexed batchKey, string batchId, bytes32 dataHash, string ipfsCID, uint256 timestamp);
     event HandoffRecorded(bytes32 indexed batchKey, string batchId, address distributor, uint256 timestamp);
+    event RejectionRecorded(
+        bytes32 indexed batchKey, string batchId, address distributor, string reason, string evidenceCID, uint256 timestamp
+    );
 
     constructor() {
         _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
@@ -66,5 +77,29 @@ contract BatchRegistry is AccessControl {
 
     function getHandoffs(string calldata batchId) external view returns (Handoff[] memory) {
         return handoffs[keccak256(bytes(batchId))];
+    }
+
+    function addRejection(
+        string calldata batchId,
+        address distributor,
+        string calldata reason,
+        string calldata evidenceCID,
+        uint256 timestamp
+    )
+        external
+        onlyRole(RECORDER_ROLE)
+    {
+        bytes32 key = keccak256(bytes(batchId));
+        if (!batches[key].exists) revert BatchNotFound(batchId);
+
+        rejections[key].push(
+            Rejection({distributor: distributor, reason: reason, evidenceCID: evidenceCID, timestamp: timestamp})
+        );
+
+        emit RejectionRecorded(key, batchId, distributor, reason, evidenceCID, timestamp);
+    }
+
+    function getRejections(string calldata batchId) external view returns (Rejection[] memory) {
+        return rejections[keccak256(bytes(batchId))];
     }
 }
