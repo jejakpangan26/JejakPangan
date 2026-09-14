@@ -46,6 +46,21 @@ npm run test:forge -w Blockchain  # forge test -vvv saja
 npm run dev -w Blockchain         # hardhat node (local chain)
 ```
 
+## Smart contract: BatchRegistry
+
+`contracts/BatchRegistry.sol` adalah kontrak inti (F-03/F-06/F-10 di PRD):
+`recordBatch`, `verifyBatch`, `addHandoff`, `addRejection`. Akses ditulis
+dibatasi lewat OpenZeppelin `AccessControl` (`RECORDER_ROLE`) — hanya wallet
+backend yang di-grant role ini yang bisa menulis.
+
+Lihat desain lengkapnya di
+`docs/superpowers/specs/2026-09-14-batch-registry-smart-contract-design.md`.
+
+Coba end-to-end (deploy lokal → record batch → generate QR PNG):
+```bash
+npx hardhat run scripts/demo-record-and-qr.ts
+```
+
 OpenZeppelin dipakai lewat `@openzeppelin/contracts` (npm). Import yang sama
 persis jalan di Hardhat maupun Foundry, contoh:
 
