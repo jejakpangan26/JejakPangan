@@ -38,6 +38,8 @@ Blockchain/cache/
 Blockchain/out/
 Blockchain/broadcast/
 Blockchain/typechain-types/
+Blockchain/lib/
+Blockchain/ignition/deployments/
 
 # ─── Editor & OS ───────────────────────────────────────────────
 .vscode/*

@@ -11,3 +11,57 @@ Folder ini di-setup oleh tim blockchain.
 
 Artefak build (`artifacts/`, `cache/`, `out/`, `broadcast/`, `typechain-types/`)
 sudah masuk `.gitignore` root.
+
+## Setup (Hardhat 3 + Foundry hybrid + OpenZeppelin)
+
+Stack di folder ini: **Hardhat 3** (TypeScript, viem, Ignition untuk deploy)
+digabung dengan **Foundry** (test Solidity cepat + fuzzing) lewat plugin
+`@nomicfoundation/hardhat-foundry`. Kontrak dan test Solidity sama-sama ada
+di `contracts/`; test TypeScript ada di `test/`. `foundry.toml` adalah satu
+sumber kebenaran untuk remappings — Hardhat otomatis ikut baca dari situ.
+
+1. **Foundry** (forge/cast/anvil) harus terpasang di sistem — bukan lewat
+   npm. Install sekali via:
+   ```bash
+   curl -L https://foundry.paradigm.xyz | bash
+   foundryup
+   ```
+2. Dependensi Node (Hardhat, hardhat-foundry, hardhat-toolbox-viem,
+   @openzeppelin/contracts, dst) ikut ter-install otomatis saat `npm install`
+   di root repo.
+3. `lib/forge-std` **tidak** di-commit ke git (lihat root `.gitignore`).
+   Vendor sekali per clone dengan:
+   ```bash
+   cd Blockchain
+   forge install foundry-rs/forge-std --no-git --root "$(pwd)"
+   ```
+   (`--no-git` supaya tidak dibuat sebagai git submodule di dalam monorepo ini.)
+
+### Perintah yang sering dipakai
+
+```bash
+npm run compile -w Blockchain     # hardhat compile
+npm run test -w Blockchain        # hardhat test (Solidity + TS) lalu forge test
+npm run test:forge -w Blockchain  # forge test -vvv saja
+npm run dev -w Blockchain         # hardhat node (local chain)
+```
+
+OpenZeppelin dipakai lewat `@openzeppelin/contracts` (npm). Import yang sama
+persis jalan di Hardhat maupun Foundry, contoh:
+
+```solidity
+import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+```
+
+### Konfigurasi jaringan (Sepolia)
+
+`hardhat.config.ts` memakai `configVariable("SEPOLIA_RPC_URL")` dkk. Ini
+**bukan** dotenv otomatis — isi lewat environment variable biasa
+(`export SEPOLIA_RPC_URL=...`) atau, khusus private key, simpan lebih aman
+lewat keystore bawaan Hardhat:
+
+```bash
+npx hardhat --cwd Blockchain keystore set SEPOLIA_PRIVATE_KEY
+```
+
+`.env.example` di folder ini cuma daftar nama variabel yang dibutuhkan.
