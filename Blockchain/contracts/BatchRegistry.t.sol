@@ -14,6 +14,8 @@ contract BatchRegistryTest is Test {
         registry.grantRole(registry.RECORDER_ROLE(), recorder);
     }
 
+    // --- recordBatch / verifyBatch ---
+
     function test_RecordBatch_StoresDataAndEmitsEvent() public {
         vm.expectEmit(true, false, false, true, address(registry));
         emit BatchRegistry.BatchRecorded(keccak256(bytes("batch-1")), "batch-1", bytes32(uint256(1)), "cid-1", 1000);
@@ -60,5 +62,55 @@ contract BatchRegistryTest is Test {
         (bytes32 hash,, bool exists) = registry.verifyBatch(batchId);
         assertEq(hash, dataHash);
         assertTrue(exists);
+    }
+
+    // --- addHandoff / getHandoffs ---
+
+    function test_AddHandoff_StoresEntryAndEmitsEvent() public {
+        vm.prank(recorder);
+        registry.recordBatch("batch-1", bytes32(uint256(1)), "cid-1", 1000);
+
+        vm.expectEmit(true, false, false, true, address(registry));
+        emit BatchRegistry.HandoffRecorded(keccak256(bytes("batch-1")), "batch-1", address(0xD157), 2000);
+
+        vm.prank(recorder);
+        registry.addHandoff("batch-1", address(0xD157), 2000);
+
+        BatchRegistry.Handoff[] memory result = registry.getHandoffs("batch-1");
+        assertEq(result.length, 1);
+        assertEq(result[0].distributor, address(0xD157));
+        assertEq(result[0].timestamp, 2000);
+    }
+
+    function test_AddHandoff_AccumulatesMultipleEntries() public {
+        vm.startPrank(recorder);
+        registry.recordBatch("batch-1", bytes32(uint256(1)), "cid-1", 1000);
+        registry.addHandoff("batch-1", address(0xD157), 2000);
+        registry.addHandoff("batch-1", address(0xD158), 3000);
+        vm.stopPrank();
+
+        BatchRegistry.Handoff[] memory result = registry.getHandoffs("batch-1");
+        assertEq(result.length, 2);
+        assertEq(result[1].distributor, address(0xD158));
+    }
+
+    function test_AddHandoff_RevertsWhenBatchNotFound() public {
+        vm.prank(recorder);
+        vm.expectRevert(abi.encodeWithSelector(BatchRegistry.BatchNotFound.selector, "unknown"));
+        registry.addHandoff("unknown", address(0xD157), 2000);
+    }
+
+    function test_AddHandoff_RevertsWhenUnauthorized() public {
+        vm.prank(recorder);
+        registry.recordBatch("batch-1", bytes32(uint256(1)), "cid-1", 1000);
+
+        vm.prank(stranger);
+        vm.expectRevert();
+        registry.addHandoff("batch-1", address(0xD157), 2000);
+    }
+
+    function test_GetHandoffs_ReturnsEmptyArrayForUnknownBatch() public view {
+        BatchRegistry.Handoff[] memory result = registry.getHandoffs("unknown");
+        assertEq(result.length, 0);
     }
 }

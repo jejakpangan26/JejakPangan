@@ -13,12 +13,19 @@ contract BatchRegistry is AccessControl {
         bool exists;
     }
 
+    struct Handoff {
+        address distributor;
+        uint256 timestamp;
+    }
+
     mapping(bytes32 => Batch) private batches;
+    mapping(bytes32 => Handoff[]) private handoffs;
 
     error BatchAlreadyExists(string batchId);
     error BatchNotFound(string batchId);
 
     event BatchRecorded(bytes32 indexed batchKey, string batchId, bytes32 dataHash, string ipfsCID, uint256 timestamp);
+    event HandoffRecorded(bytes32 indexed batchKey, string batchId, address distributor, uint256 timestamp);
 
     constructor() {
         _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
@@ -43,5 +50,21 @@ contract BatchRegistry is AccessControl {
     {
         Batch storage b = batches[keccak256(bytes(batchId))];
         return (b.dataHash, b.timestamp, b.exists);
+    }
+
+    function addHandoff(string calldata batchId, address distributor, uint256 timestamp)
+        external
+        onlyRole(RECORDER_ROLE)
+    {
+        bytes32 key = keccak256(bytes(batchId));
+        if (!batches[key].exists) revert BatchNotFound(batchId);
+
+        handoffs[key].push(Handoff({distributor: distributor, timestamp: timestamp}));
+
+        emit HandoffRecorded(key, batchId, distributor, timestamp);
+    }
+
+    function getHandoffs(string calldata batchId) external view returns (Handoff[] memory) {
+        return handoffs[keccak256(bytes(batchId))];
     }
 }
