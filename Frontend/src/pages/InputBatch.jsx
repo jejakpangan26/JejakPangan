@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { UploadCloud, Menu, X, LogOut, MapPin, Cpu, ArrowRight, QrCode } from 'lucide-react';
+import { useState } from 'react';
+import { UploadCloud, Menu, X, MapPin, Cpu, ArrowRight, QrCode } from 'lucide-react';
 import FarmerSidebar from '../components/FarmerSidebar';
 
 export default function InputBatch() {

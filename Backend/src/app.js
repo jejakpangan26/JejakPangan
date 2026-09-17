@@ -1,0 +1,32 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import pinoHttp from 'pino-http';
+import { config } from './config.js';
+import { logger } from './lib/logger.js';
+import { router } from './routes/index.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+
+export function createApp() {
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: config.corsOrigins,
+      credentials: true,
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-IoT-Key'],
+    })
+  );
+  app.use(express.json({ limit: '1mb' }));
+  app.use(pinoHttp({ logger }));
+
+  // Semua endpoint diberi prefix versi, sesuai konvensi PRD 5.1.
+  app.use('/api/v1', router);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
