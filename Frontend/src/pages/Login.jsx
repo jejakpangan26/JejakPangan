@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/useAuthStore';
 import { default as logo } from '../assets/logo.png';
+import api, { getFieldErrors } from '../services/api';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -12,6 +13,8 @@ export default function Login() {
   
   const [phoneError, setPhoneError] = useState('');
   const [pinError, setPinError] = useState('');
+  const [generalError, setGeneralError] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
   
   const inputRefs = useRef([]);
 
@@ -20,6 +23,7 @@ export default function Login() {
     const val = e.target.value.replace(/\D/g, '');
     setPhone(val);
     if (val) setPhoneError('');
+    setGeneralError('');
   };
 
   const handlePinChange = (index, value) => {
@@ -34,6 +38,7 @@ export default function Login() {
     if (value !== '') {
       setPinError('');
     }
+    setGeneralError('');
 
     // Auto focus next input
     if (value !== '' && index < 5) {
@@ -59,43 +64,59 @@ export default function Login() {
     }
     setPin(newPin);
     setPinError('');
+    setGeneralError('');
     
     const nextFocus = Math.min(pastedData.length, 5);
     inputRefs.current[nextFocus].focus();
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     let hasError = false;
+    
+    setGeneralError('');
+    setPhoneError('');
+    setPinError('');
     
     if (!phone) {
       setPhoneError('Nomor HP tidak boleh kosong');
       hasError = true;
     }
     
-    if (pin.join('').length < 6) {
+    const pinString = pin.join('');
+    if (pinString.length < 6) {
       setPinError('PIN harus terisi 6 digit');
       hasError = true;
     }
 
     if (hasError) return;
 
-    // Dummy logic
-    const firstDigit = phone[0];
-    let role = 'farmer';
-    if (firstDigit === '1') role = 'farmer';
-    else if (firstDigit === '2') role = 'distributor';
-    else if (firstDigit === '3') role = 'admin';
+    setIsLoading(true);
+    try {
+      const response = await api.post('/auth/login', { phone, pin: pinString });
+      const data = response.data.data || response.data;
+      
+      setCredentials(data.user, data.token);
 
-    setCredentials({ name: 'Demo User', role }, 'mock-token');
-
-    // Routing sesuai role
-    if (role === 'farmer') {
-      navigate('/input');
-    } else if (role === 'distributor') {
-      navigate('/verify/BCH-001');
-    } else {
-      navigate('/dashboard');
+      // Routing sesuai role
+      if (data.user.role === 'farmer') {
+        navigate('/input');
+      } else if (data.user.role === 'distributor') {
+        navigate('/verify/BCH-DEMO');
+      } else {
+        navigate('/dashboard');
+      }
+    } catch (error) {
+      const fieldErrors = getFieldErrors(error);
+      
+      if (Object.keys(fieldErrors).length > 0) {
+        if (fieldErrors.phone) setPhoneError(fieldErrors.phone);
+        if (fieldErrors.pin) setPinError(fieldErrors.pin);
+      } else {
+        setGeneralError('Data login tidak valid');
+      }
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -111,6 +132,12 @@ export default function Login() {
         <h1 className="font-['Stack_Sans_Headline'] font-bold text-2xl text-center text-jp-primary mb-8">
           Masuk ke JejakPangan
         </h1>
+
+        {generalError && (
+          <div className="mb-6 p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm text-center">
+            {generalError}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           {/* NOMOR HP */}
@@ -157,16 +184,14 @@ export default function Login() {
           </div>
 
           <button 
-            type="submit" 
-            className="w-full min-h-[44px] mt-4 bg-jp-action text-white font-medium rounded-lg hover:bg-opacity-90 active:scale-[0.98] transition-all shadow-sm"
+            type="submit"
+            disabled={isLoading}
+            className="w-full min-h-[44px] mt-4 bg-jp-action text-white font-medium rounded-lg hover:bg-opacity-90 active:scale-[0.98] transition-all shadow-sm disabled:opacity-70 disabled:cursor-not-allowed"
           >
-            Masuk
+            {isLoading ? 'Masuk...' : 'Masuk'}
           </button>
         </form>
 
-        <p className="mt-8 text-xs text-jp-secondary text-center leading-relaxed">
-          Mode testing — awali nomor HP dengan <strong className="text-jp-primary">1</strong> (Petani), <strong className="text-jp-primary">2</strong> (Distributor), atau <strong className="text-jp-primary">3</strong> (Admin) untuk simulasi role.
-        </p>
       </div>
     </div>
   );

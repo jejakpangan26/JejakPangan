@@ -42,3 +42,15 @@ api.interceptors.response.use(
 );
 
 export default api;
+
+export const getFieldErrors = (error) => {
+  const details = error?.response?.data?.error?.details;
+  if (!Array.isArray(details)) return {};
+  
+  return details.reduce((acc, curr) => {
+    if (curr.field && curr.message) {
+      acc[curr.field] = curr.message;
+    }
+    return acc;
+  }, {});
+};
