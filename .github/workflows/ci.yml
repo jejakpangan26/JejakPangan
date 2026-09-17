@@ -46,6 +46,12 @@ jobs:
       # anggota tim yang baru clone.
       - name: Install dependencies
         run: npm ci
+      
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Vendor forge-std
+        run: forge install foundry-rs/forge-std --no-git --root "$(pwd)/Blockchain"
 
       - name: Migrasi database
         run: npm run migrate --workspace Backend
