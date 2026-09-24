@@ -15,7 +15,7 @@ build/
 *.local
 
 # ─── Penyimpanan foto mode simulasi (bukan IPFS sungguhan) ─────
-Backend/.uploads/
+.uploads/
 
 # ─── Log ───────────────────────────────────────────────────────
 logs/
