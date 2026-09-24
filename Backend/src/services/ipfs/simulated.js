@@ -19,7 +19,10 @@ import { notFound } from '../../lib/errors.js';
 // terhapus. Setiap response menandainya dengan simulated: true supaya tidak
 // ada yang mengira foto pilot sudah benar-benar ter-pin.
 
-const backendRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+// File ini ada di Backend/src/services/ipfs/simulated.js — naik EMPAT tingkat
+// untuk sampai ke Backend/. Kurang satu tingkat saja, folder upload dibuat di
+// dalam src/ dan lolos dari pola .gitignore, sehingga foto uji ikut ter-commit.
+const backendRoot = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
 const uploadDir = join(backendRoot, '.uploads');
 
 export const mode = 'simulated';
