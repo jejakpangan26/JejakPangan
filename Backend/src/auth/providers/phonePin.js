@@ -1,25 +1,34 @@
+import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { query } from '../../db/pool.js';
 import { badRequest, unauthorized } from '../../lib/errors.js';
 
-// Identitas berbasis nomor HP + PIN 6 digit, sesuai PRD F-01.
-// Custodial: backend yang menandatangani transaksi atas nama petani.
+// Identitas berbasis nomor HP + PIN 6 digit (PRD F-01 / F-06).
+// Dipakai distributor dan Admin Sistem; Admin Pabrik memakai wallet.
 
 export const id = 'phone_pin';
 
-const credentialsSchema = z.object({
-  phone: z.string().regex(/^0\d{8,14}$/, 'Nomor HP harus diawali 0 dan terdiri dari 9-15 digit'),
-  pin: z.string().regex(/^\d{6}$/, 'PIN harus tepat 6 digit angka'),
-});
+export const phoneSchema = z.string().regex(/^0\d{8,14}$/, 'Nomor HP harus diawali 0 dan terdiri dari 9-15 digit');
+export const pinSchema = z.string().regex(/^\d{6}$/, 'PIN harus tepat 6 digit angka');
+
+const credentialsSchema = z.object({ phone: phoneSchema, pin: pinSchema });
 
 export function parseCredentials(body) {
-  const parsed = credentialsSchema.safeParse(body);
+  const parsed = credentialsSchema.safeParse(body ?? {});
   if (!parsed.success) {
-    throw badRequest('Data login tidak valid', parsed.error.issues.map((i) => i.message));
+    throw badRequest(
+      'Data login tidak valid',
+      parsed.error.issues.map((i) => ({ field: i.path.join('.') || '(root)', message: i.message }))
+    );
   }
   return parsed.data;
 }
+
+// Hash pengganti untuk nomor yang tidak terdaftar. Dibangkitkan sungguhan
+// (bukan string karangan) supaya bcrypt benar-benar menghabiskan waktu yang
+// sama -- hash yang formatnya salah membuat compare gagal seketika.
+const HASH_PENGGANTI = bcrypt.hashSync(randomBytes(16).toString('hex'), 10);
 
 export async function authenticate({ phone, pin }) {
   const { rows } = await query(
@@ -31,8 +40,7 @@ export async function authenticate({ phone, pin }) {
 
   // Tetap jalankan bcrypt walau user tidak ada, supaya waktu respons tidak
   // membocorkan nomor HP mana yang terdaftar.
-  const hash = user?.pin_hash ?? '$2b$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidinv';
-  const pinValid = await bcrypt.compare(pin, hash);
+  const pinValid = await bcrypt.compare(pin, user?.pin_hash ?? HASH_PENGGANTI);
 
   if (!user || !pinValid) {
     throw unauthorized('Nomor HP atau PIN salah');
@@ -42,5 +50,5 @@ export async function authenticate({ phone, pin }) {
     throw unauthorized('Akun dinonaktifkan. Hubungi admin JejakPangan.');
   }
 
-  return { userId: user.id, role: user.role, name: user.name };
+  return { userId: user.id, role: user.role, name: user.name, identifier: phone };
 }

@@ -17,8 +17,9 @@ describe('smoke test API', () => {
     // Mode ini wajib terlihat: jangan sampai ada yang mengira batch sudah
     // on-chain sungguhan padahal masih simulasi.
     expect(res.body.data.chainMode).toBe('simulated');
-    expect(res.body.data.authProvider).toBe('phone_pin');
-    expect(res.body.data.hashVersion).toBe('1');
+    expect(res.body.data.authProviders).toEqual(['phone_pin', 'wallet']);
+    expect(res.body.data.hashVersion).toBe('2');
+    expect(res.body.data.mqtt).toEqual({ enabled: false, connected: false });
   });
 
   it('endpoint tak dikenal tetap memakai envelope yang sama', async () => {
@@ -29,16 +30,24 @@ describe('smoke test API', () => {
     expect(res.body.error.code).toBe('ROUTE_NOT_FOUND');
   });
 
-  it('login menolak nomor HP dan PIN yang tidak valid dengan pesan spesifik', async () => {
-    const res = await request(app)
-      .post('/api/v1/auth/login')
-      .send({ phone: '123', pin: 'abc' });
+  it('login menolak nomor HP dan PIN yang tidak valid dengan pesan per field', async () => {
+    const res = await request(app).post('/api/v1/auth/login').send({ phone: '123', pin: 'abc' });
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('BAD_REQUEST');
     expect(res.body.error.details).toEqual(
-      expect.arrayContaining([expect.stringContaining('PIN harus tepat 6 digit')])
+      expect.arrayContaining([{ field: 'pin', message: 'PIN harus tepat 6 digit angka' }])
     );
+  });
+
+  it('JSON rusak dijawab 400, bukan 500', async () => {
+    const res = await request(app)
+      .post('/api/v1/auth/login')
+      .set('Content-Type', 'application/json')
+      .send('{"phone": ');
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_REQUEST');
   });
 
   it('endpoint ber-JWT menolak request tanpa token', async () => {
@@ -46,5 +55,18 @@ describe('smoke test API', () => {
 
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe('UNAUTHORIZED');
+  });
+
+  it('daftar referensi dropdown tersedia tanpa login', async () => {
+    const res = await request(app).get('/api/v1/reference');
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.varieties).toContain('IR64');
+    expect(res.body.data.qualityClasses.map((c) => c.value)).toEqual(['Premium', 'MediumI', 'MediumII', 'BelowStandard']);
+  });
+
+  it('gambar boleh dimuat lintas origin (QR dan foto di <img> Frontend)', async () => {
+    const res = await request(app).get('/api/v1/health');
+    expect(res.headers['cross-origin-resource-policy']).toBe('cross-origin');
   });
 });

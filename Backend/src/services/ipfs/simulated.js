@@ -47,7 +47,18 @@ export async function pinFile(buffer, { filename, mimeType } = {}) {
   return { cid, size: buffer.length, simulated: true };
 }
 
+export async function pinJson(content, { name } = {}) {
+  const buffer = Buffer.from(JSON.stringify(content), 'utf8');
+  const hasil = await pinFile(buffer, { filename: `${name || 'metadata'}.json`, mimeType: 'application/json' });
+  return { cid: hasil.cid, size: hasil.size, simulated: true };
+}
+
 export async function readFileByCid(cid) {
+  // CID dipakai sebagai nama file: tolak apa pun selain karakter CID supaya
+  // tidak bisa dipakai membaca file lain lewat '../'.
+  if (!/^[a-zA-Z0-9]+$/.test(cid)) {
+    throw notFound(`File dengan CID ${cid} tidak ditemukan di penyimpanan simulasi`);
+  }
   try {
     const [data, metaRaw] = await Promise.all([
       readFile(join(uploadDir, cid)),
