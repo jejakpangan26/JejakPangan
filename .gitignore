@@ -38,6 +38,10 @@ Blockchain/cache/
 Blockchain/out/
 Blockchain/broadcast/
 Blockchain/typechain-types/
+Blockchain/types/
+# Deployment ke jaringan lokal (chainId 31337) tidak perlu disimpan. Deployment
+# Amoy/mainnet di ignition/deployments/chain-80002 justru HARUS ikut ter-commit.
+Blockchain/ignition/deployments/chain-31337/
 
 # ─── Editor & OS ───────────────────────────────────────────────
 .vscode/*
