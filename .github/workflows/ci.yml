@@ -31,7 +31,7 @@ jobs:
       JWT_SECRET: secret-khusus-ci-minimal-32-karakter-panjang
       IOT_API_KEY: ci-iot-key
       CHAIN_MODE: simulated
-      AUTH_PROVIDER: phone_pin
+      AUTH_PROVIDERS: phone_pin,wallet
 
     steps:
       - uses: actions/checkout@v4
@@ -53,8 +53,12 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Termasuk compile contract (Blockchain). Artefaknya dipakai test Backend
+      # untuk memastikan ABI yang ditulis tangan di Backend tidak menyimpang.
       - name: Build
         run: npm run build
 
+      # Backend: unit + integrasi (alur PRD v1.2 end-to-end, HTTP dan MQTT)
+      # terhadap Postgres service di atas. Blockchain: test contract Hardhat.
       - name: Test
         run: npm test

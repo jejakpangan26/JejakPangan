@@ -1,13 +1,85 @@
 # Blockchain — JejakPangan
 
-Folder ini di-setup oleh tim blockchain.
+Smart contract **`JejakPanganBatch`** (ERC-1155, OpenZeppelin v5) untuk Polygon
+PoS, dikelola dengan Hardhat 3. Satu token per batch beras: `tokenId` = nomor
+batch yang tercetak di QR, `amount` = jumlah kemasan dalam batch (PRD v1.2 §5.2).
 
-- **Kalau tooling-nya berbasis Node** (Hardhat, Truffle, Foundry + skrip JS):
-  cukup ada `package.json` di folder ini, dan dependensinya otomatis ikut
-  ter-install saat `npm install` di root. Tidak ada konfigurasi tambahan.
-- **Kalau tooling-nya di luar npm** (Foundry murni, dsb.): folder ini akan
-  diabaikan oleh npm tanpa menimbulkan error, dan langkah instalasinya
-  ditulis di file ini.
+```
+contracts/JejakPanganBatch.sol        contract
+test/JejakPanganBatch.test.js         15 test (mocha + ethers)
+ignition/modules/JejakPanganBatch.js  modul deploy
+ignition/parameters/amoy.example.json parameter admin/minter untuk Amoy
+```
 
-Artefak build (`artifacts/`, `cache/`, `out/`, `broadcast/`, `typechain-types/`)
-sudah masuk `.gitignore` root.
+## Perintah
+
+Dari root repo:
+
+```bash
+npm run build --workspace Blockchain   # compile (solc 0.8.34, EVM cancun)
+npm test --workspace Blockchain        # jalankan test
+```
+
+## Apa yang berbeda dari kode di PRD v1.2, dan kenapa
+
+Kode contract di PRD v1.2 tidak bisa dipakai apa adanya. **Perubahan di bawah
+masih perlu persetujuan Hans sebelum deploy ke Amoy.**
+
+| # | Di PRD v1.2 | Di sini | Alasan |
+|---|---|---|---|
+| 1 | `addHandoff` didefinisikan dua kali | satu `addHandoff` | Dua fungsi dengan parameter sama gagal compile |
+| 2 | `import .../security/ReentrancyGuard.sol` | `.../utils/ReentrancyGuard.sol` | Dipindah di OpenZeppelin v5; path lama tidak ada |
+| 3 | hanya `confirmReceipt` (dipanggil distributor) | + `recordReceipt(batchId, holder, condition, reportHash)` ber-`MINTER_ROLE` | `confirmReceipt` mensyaratkan `msg.sender` memegang token: distributor harus punya wallet dan POL untuk gas. F-06 justru membuat distributor login lewat akun biasa dan backend yang memanggil contract. `confirmReceipt` tetap ada untuk distributor yang punya wallet |
+| 4 | penolakan distributor (F-10) tidak punya fungsi | `recordReceipt(..., Defect, ...)` | Penolakan = serah terima dengan kondisi Defect + hash laporan |
+| 5 | `constructor(address admin)` memberi admin + minter ke satu alamat | `constructor(address admin, address minter)` | Kunci minter ada di server (hot wallet). Kalau bocor, pemegangnya tidak boleh bisa memberi role ke alamat lain. Sebaiknya `admin` = multi-sig (Safe) |
+| 6 | `require(..., "pesan")` | custom error (`BatchAlreadyMinted`, ...) | Gas lebih murah; backend menerjemahkannya ke pesan yang jelas |
+| 7 | validasi hanya `unitCount > 0` | + tolak `dataHash` nol dan `ipfsCID` kosong | Batch tanpa hash/CID tidak bisa diverifikasi, tapi tetap mengunci `tokenId` selamanya |
+| 8 | Polygon Mumbai | Polygon Amoy (chainId 80002) | Mumbai dimatikan April 2024 |
+| 9 | EVM default | `evmVersion: cancun` | Default solc 0.8.34 adalah Osaka; opcode-nya belum tentu ada di Polygon PoS |
+
+### Distributor tanpa wallet
+
+`addHandoff` tetap memindahkan token. Kalau distributor tidak mendaftarkan
+wallet, backend mengirim token ke **alamat kustodi** yang diturunkan dari ID
+akunnya (`keccak256("jejakpangan:custody:<userId>")`, 20 byte terakhir).
+Alamat itu tidak punya private key, jadi token berhenti di sana. Itu memang
+cukup untuk pilot: distributor adalah titik akhir rantai yang dicatat (PRD
+§1.4), dan PolygonScan tetap menunjukkan batch ada "di tangan" distributor mana.
+
+## Deploy ke Amoy
+
+1. Siapkan dua alamat: **admin** (sebaiknya Safe multi-sig) dan **minter**
+   (wallet operasional backend). Isi saldo POL minter dari
+   [faucet Amoy](https://faucet.polygon.technology/).
+2. Simpan RPC dan kunci deployer di keystore Hardhat, bukan di file:
+   ```bash
+   cd Blockchain
+   npx hardhat keystore set AMOY_RPC_URL
+   npx hardhat keystore set AMOY_PRIVATE_KEY
+   ```
+3. Salin `ignition/parameters/amoy.example.json` menjadi `amoy.json`, isi alamat
+   admin dan minter, lalu:
+   ```bash
+   npm run deploy:amoy --workspace Blockchain
+   ```
+4. **Commit** folder `ignition/deployments/chain-80002/` yang terbentuk. Itu
+   catatan alamat dan ABI yang benar-benar di-deploy.
+5. Isi `Backend/.env`:
+   ```
+   CHAIN_MODE=polygon
+   CHAIN_ID=80002
+   CHAIN_RPC_URL=<RPC Amoy>
+   CHAIN_CONTRACT_ADDRESS=<alamat hasil deploy>
+   CHAIN_RECORDER_PRIVATE_KEY=<kunci wallet minter>
+   ```
+
+## Mencoba backend terhadap chain lokal
+
+```bash
+npx hardhat node                                          # terminal 1
+npx hardhat ignition deploy ignition/modules/JejakPanganBatch.js --network localhost
+```
+
+Lalu jalankan test integrasi Backend dengan `TEST_CHAIN_MODE=polygon`, lihat
+`Backend/README.md`. Seluruh alur (mint, serah terima, penolakan) sudah
+diverifikasi dengan cara ini terhadap node Hardhat lokal.
