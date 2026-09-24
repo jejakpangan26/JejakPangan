@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { computeHash, verifyHash, CURRENT_HASH_VERSION } from '../src/services/hash/index.js';
+// Hash v1 dipanggil langsung dari modulnya: sejak PRD v1.2 versi berjalan adalah
+// v2, tapi batch v1 yang sudah tercatat tetap harus terverifikasi dengan v1.
+import { computeHash, HASH_VERSION } from '../src/services/hash/v1.js';
+import { verifyHash } from '../src/services/hash/index.js';
 import { canonicalize, normalizeName, decimal } from '../src/services/hash/canonical.js';
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -62,8 +65,8 @@ describe('golden vectors hash v1', () => {
     expect(hash).toBe(VECTOR_2);
   });
 
-  it('CURRENT_HASH_VERSION tidak berubah tanpa disengaja', () => {
-    expect(CURRENT_HASH_VERSION).toBe('1');
+  it('HASH_VERSION modul v1 tidak berubah tanpa disengaja', () => {
+    expect(HASH_VERSION).toBe('1');
   });
 });
 
