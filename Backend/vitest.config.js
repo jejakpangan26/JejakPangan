@@ -24,6 +24,7 @@ export default defineConfig({
       AUTH_PROVIDERS: 'phone_pin,wallet',
       MQTT_URL: '',
       PINATA_JWT: '',
+      PINATA_GATEWAY_KEY: '',
       REDIS_URL: '',
       WORKERS_ENABLED: 'false',
       MILL_DEVICE_ID: 'gateway-test',

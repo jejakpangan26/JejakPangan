@@ -1,7 +1,8 @@
+import { createServer } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { Interface, Wallet, verifyMessage } from 'ethers';
 import { buildSiweMessage } from '../src/auth/providers/wallet.js';
 import { qrPng, qrSvg, qrVersion } from '../src/services/qr.js';
@@ -11,6 +12,7 @@ import { custodyAddress } from '../src/services/chain/custody.js';
 import { buatLaporan } from '../src/services/handoff.js';
 import { addDays, todayJakarta } from '../src/lib/dates.js';
 import { newFarmerId } from '../src/lib/ids.js';
+import { fetchFromGateway } from '../src/services/ipfs/pinata.js';
 
 describe('Sign-In with Ethereum (EIP-4361)', () => {
   const wallet = new Wallet('0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d');
@@ -141,5 +143,45 @@ describe('helper', () => {
 
   it('farmerId anonim berformat PTN-XXXXXXXX tanpa huruf ambigu', () => {
     for (let i = 0; i < 50; i += 1) expect(newFarmerId()).toMatch(/^PTN-[0-9A-HJKMNP-TV-Z]{8}$/);
+  });
+});
+
+describe('gateway Pinata (GET /files/:cid)', () => {
+  let server;
+  let gateway;
+  const KEY = 'kunci-gateway-uji';
+
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      if (req.headers['x-pinata-gateway-token'] !== KEY) {
+        res.writeHead(401).end('This content cannot be requested through the gateway you are using - ERR_ID:00024');
+      } else if (req.url === '/ipfs/besar') {
+        res.writeHead(200, { 'content-length': String(7 * 1024 * 1024) }).end();
+      } else if (req.url === '/ipfs/lambat') {
+        // tidak pernah menjawab
+      } else {
+        res.writeHead(200, { 'content-type': 'image/png' }).end(`isi ${req.url}`);
+      }
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    gateway = `http://127.0.0.1:${server.address().port}`;
+  });
+  afterAll(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+
+  it('mengirim gateway key lewat header, bukan query string', async () => {
+    const data = await fetchFromGateway('bafkreiabc', { gateway, key: KEY });
+    expect(data.toString()).toBe('isi /ipfs/bafkreiabc');
+  });
+
+  it('tanpa key yang benar -> 502 IPFS_UNAVAILABLE, bukan 401 yang diteruskan ke klien', async () => {
+    await expect(fetchFromGateway('bafkreiabc', { gateway, key: 'salah' })).rejects.toMatchObject({ status: 502, code: 'IPFS_UNAVAILABLE' });
+  });
+
+  it('menolak file di atas batas dan request yang menggantung', async () => {
+    await expect(fetchFromGateway('besar', { gateway, key: KEY })).rejects.toMatchObject({ status: 502 });
+    await expect(fetchFromGateway('lambat', { gateway, key: KEY, timeoutMs: 200 })).rejects.toMatchObject({ status: 502, details: 'Timeout 200 ms' });
   });
 });

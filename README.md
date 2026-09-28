@@ -66,3 +66,46 @@ npm install -D prettier -w
   supaya versi dependensi QA persis sama dengan versi tim.
 - **File `.env` tidak di-commit.** Setiap workspace yang butuh env sebaiknya
   menyertakan `.env.example` — file itu dikecualikan dari `.gitignore`.
+
+## Akun & layanan
+
+Tabel ini hanya berisi identitas yang **boleh dilihat siapa pun** (alamat
+wallet, project ref, domain). Password, kunci privat, dan token **tidak pernah**
+ditulis di file yang di-commit — tempatnya di `Backend/.env`, dengan cadangan
+di password manager tim.
+
+| Layanan | Identitas | Dipakai untuk | Rahasianya di `Backend/.env` |
+|---|---|---|---|
+| Supabase | project `hngekklzappmiwyfcbwx`, region `ap-southeast-1` | Database Postgres | `DATABASE_URL` (password DB), `SUPABASE_SERVICE_KEY` |
+| Pinata | gateway `yellow-bright-elephant-113.mypinata.cloud` | IPFS: foto dan metadata batch | `PINATA_JWT`, `PINATA_GATEWAY_KEY` |
+| Polygon Amoy | chainId `80002`, RPC `https://polygon-amoy-bor-rpc.publicnode.com`, explorer [amoy.polygonscan.com](https://amoy.polygonscan.com) | Blockchain uji | – |
+| Wallet minter backend | `0x866dC6D8e3120A108Ccc3a4f6ce8C5c2183Ade63` | `MINTER_ROLE`: mint dan serah terima, bayar gas, sekaligus deployer | `CHAIN_RECORDER_PRIVATE_KEY` |
+| Wallet admin contract | `0x1363DAb7a3C12D40b43f6d58A60fda12dEf9C543` | `DEFAULT_ADMIN_ROLE`: memberi/mencabut `MINTER_ROLE` | MetaMask pemegangnya; catatan di `ADMIN_WALLET_*` (tidak dibaca backend, jangan ikut ke server) |
+| Contract `JejakPanganBatch` | [`0x310730054CD85bF31A9D37bE226Bd9BD23Cd4E75`](https://amoy.polygonscan.com/address/0x310730054CD85bF31A9D37bE226Bd9BD23Cd4E75) (Amoy, 28 Sep 2026) | ERC-1155, satu token per batch | – |
+
+Catatan:
+
+- **Supabase** dihubungi lewat Session pooler
+  `aws-0-ap-southeast-1.pooler.supabase.com:5432` dengan user
+  `postgres.hngekklzappmiwyfcbwx` — bukan host `db.<ref>.supabase.co` (IPv6
+  saja) dan bukan port 6543 (Transaction pooler, advisory lock tidak jalan).
+  Password di URL wajib di-URL-encode (`!` → `%21`).
+- **Pinata**: gateway khusus menolak request tanpa gateway key, jadi foto
+  dilayani backend lewat `/api/v1/files/:cid`. Upload masuk ke tab **Public**
+  di dashboard, bukan Private.
+- **POL Amoy** gratis dari [faucet.polygon.technology](https://faucet.polygon.technology/)
+  (0,1 POL per hari), login dengan akun X tim. Login GitHub di faucet itu
+  error 404 per 28 September 2026. Satu batch lengkap ±0,016 POL.
+- **Akun demo aplikasi** (HP + PIN, wallet Admin Pabrik) ada di
+  [Backend/README.md](Backend/README.md#akun-demo-hasil-npm-run-seed). Wallet
+  demo `0x7099…79C8` adalah akun bawaan Hardhat yang kunci privatnya
+  **dipublikasikan** — hanya untuk login lokal, jangan pernah dipakai di Amoy
+  atau mainnet.
+
+Kalau sebuah rahasia bocor:
+
+| Rahasia | Cara mengganti |
+|---|---|
+| Password database | Supabase → Project Settings → Database → Reset database password, lalu perbarui `DATABASE_URL` |
+| Pinata JWT / gateway key | Pinata → API Keys / Access Controls: hapus yang lama, buat baru, perbarui `.env` |
+| Kunci wallet minter | Buat wallet baru; admin memanggil `grantRole(MINTER_ROLE, baru)` lalu `revokeRole(MINTER_ROLE, lama)` |

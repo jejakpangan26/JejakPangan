@@ -1,7 +1,8 @@
 // Broker MQTT untuk development, tanpa perlu memasang Mosquitto.
 //
 //   npm run broker --workspace Backend
-//   MQTT_DEV_PORT=1884 npm run broker --workspace Backend   # kalau 1883 terpakai
+//   MQTT_DEV_PORT=1884 npm run broker --workspace Backend   # kalau 1883 terpakai (Git Bash)
+//   $env:MQTT_DEV_PORT=1884; npm run broker --workspace Backend   # (PowerShell)
 //
 // HANYA untuk laptop. Tanpa autentikasi, tanpa TLS, data di memori. Server
 // pilot tetap memakai Mosquitto dengan password + ACL (lihat Backend/README.md).
@@ -14,7 +15,16 @@ const server = createServer(broker.handle);
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
-    console.error(`Port ${port} sudah dipakai (Mosquitto?). Jalankan dengan MQTT_DEV_PORT=1884.`);
+    console.error(
+      [
+        `Port ${port} sudah dipakai program lain, kemungkinan Mosquitto.`,
+        '- Kalau itu broker MQTT, pakai saja langsung: broker ini tidak perlu dijalankan.',
+        '- Kalau tetap butuh broker ini, jalankan di port lain:',
+        '    PowerShell: $env:MQTT_DEV_PORT=1884; npm run broker --workspace Backend',
+        '    Git Bash  : MQTT_DEV_PORT=1884 npm run broker --workspace Backend',
+        '  lalu pakai mqtt://127.0.0.1:1884 sebagai MQTT_URL di Backend/.env dan di terminal simulator.',
+      ].join('\n')
+    );
     process.exit(1);
   }
   throw err;
