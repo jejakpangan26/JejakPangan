@@ -11,7 +11,7 @@ export function requireAuth(req, _res, next) {
 
   try {
     const payload = verifyToken(token);
-    req.user = { id: payload.sub, role: payload.role, name: payload.name };
+    req.user = { id: payload.sub, role: payload.role, name: payload.name, method: payload.idp ?? null };
     return next();
   } catch (err) {
     const message =

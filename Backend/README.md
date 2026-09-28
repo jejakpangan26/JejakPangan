@@ -1,6 +1,7 @@
 # Backend — JejakPangan
 
-API, ingestion data IoT, dan integrasi blockchain.
+API, ingestion data IoT (MQTT + HTTP), dan integrasi blockchain. Mengikuti
+**PRD v1.2** beserta activity & sequence diagram Admin Pabrik.
 
 **Referensi API lengkap untuk Frontend: [dokumentasi API][api]**
 
@@ -9,205 +10,271 @@ API, ingestion data IoT, dan integrasi blockchain.
 Semua perintah dari **root repo**, bukan dari dalam folder ini.
 
 ```bash
-npm install                        # sekali saja, dari root
-cp Backend/.env.example Backend/.env
-# isi DATABASE_URL, JWT_SECRET, IOT_API_KEY
+npm install                                  # sekali saja, dari root
+cp Backend/.env.example Backend/.env         # isi DATABASE_URL, JWT_SECRET, IOT_API_KEY
 
 npm run migrate --workspace Backend
-npm run seed    --workspace Backend   # akun demo, development saja
-npm run dev:be                        # atau `npm run dev` untuk FE + BE sekaligus
+npm run seed    --workspace Backend          # akun + petani demo, development saja
+npm run dev:be                               # atau `npm run dev` untuk FE + BE sekaligus
 ```
 
-### Database: Supabase
+Mencoba alur IoT tanpa perangkat keras (tiga terminal):
 
-Ambil connection string dari **Dashboard → Connect → Session pooler (port 5432)**:
-
-```
-postgresql://postgres.<project-ref>:<PASSWORD>@aws-0-<region>.pooler.supabase.com:5432/postgres
-```
-
-Pakai **pooler**, jangan `db.<ref>.supabase.co` langsung. Host langsung itu
-IPv6-only, sementara runner GitHub Actions IPv4-only — CI akan gagal connect
-dengan pesan yang tidak menjelaskan apa-apa.
-
-SSL menyala otomatis untuk host non-lokal (`DATABASE_SSL=auto`), jadi tidak ada
-yang perlu diingat saat pindah dari laptop ke server.
-
-#### Sertifikat: di-pin, bukan diabaikan
-
-Supabase memakai CA miliknya sendiri (`Supabase Root 2021 CA`), bukan CA publik.
-Akibatnya koneksi gagal dengan `self-signed certificate in certificate chain`.
-
-Jalan pintas yang biasa dipakai orang — `rejectUnauthorized: false` — **tidak
-dipakai di sini**. Mematikan verifikasi berarti koneksi ke database bisa disadap
-tanpa terdeteksi, dan di sanalah seluruh data batch mitra berada.
-
-Gantinya, CA-nya di-pin: `certs/supabase-prod-ca-2021.crt` diunduh dari sumber
-resmi Supabase lewat HTTPS terverifikasi, lalu sidik jari SHA-256-nya dicocokkan
-dengan root CA yang benar-benar disodorkan pooler — dan cocok:
-
-```
-80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:
-82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA
+```bash
+npm run broker --workspace Backend           # broker MQTT dev di 1883 (MQTT_DEV_PORT untuk port lain)
+# Backend/.env: MQTT_URL=mqtt://127.0.0.1:1883, lalu npm run dev:be
+npm run simulate:device --workspace Backend -- --fast --profile premium
 ```
 
-Rantai sertifikat dan nama host tetap diverifikasi penuh; hanya akar
-kepercayaannya yang kita tentukan sendiri. File `.crt` itu **sertifikat publik,
-bukan rahasia** — memang harus ikut ter-commit supaya CI dan anggota tim lain
-bisa connect.
+Simulator meniru gateway di pabrik: menunggu batch aktif, mengirim reading tiap
+2 detik (`--fast`), lalu hasil akhir. Profil: `premium`, `medium1`, `medium2`,
+`below`, `incomplete` (tanpa butir gabah, harus diisi manual QA).
 
-**Backend berbicara ke Postgres secara langsung lewat `pg`, bukan lewat
-PostgREST atau `@supabase/supabase-js`.** Alasannya: kita butuh SQL mentah,
-transaksi multi-tabel saat commit batch, dan agregasi JSONB — tiga hal yang
-justru dipersulit oleh lapisan REST. Supabase di sini dipakai sebagai Postgres
-terkelola, bukan sebagai backend.
-
-> **Kunci API.** `service_role` dan `sb_secret_*` menembus Row Level Security
-> sepenuhnya — perlakukan setara password database. Hanya di `Backend/.env`
-> (gitignored), tidak pernah di Frontend, tidak pernah di chat. Yang boleh
-> masuk browser hanya `anon` / `sb_publishable_*`.
-
-### CI tetap memakai Postgres sementara
-
-Job CI menjalankan migrasi terhadap container Postgres yang dibuat dan dibuang
-tiap run, **bukan** terhadap Supabase. Test tidak boleh menyentuh database yang
-dipakai mitra, dan migrasi yang gagal di CI tidak boleh meninggalkan Supabase
-dalam keadaan setengah jadi.
-
-Cek sistemnya hidup dan sedang jalan dalam mode apa:
+Cek sistem hidup dan sedang jalan dalam mode apa:
 
 ```bash
 curl http://localhost:5000/api/v1/health
 ```
 
-## Tiga sakelar yang menentukan perilaku sistem
+### Akun demo (hasil `npm run seed`)
 
-Ini inti dari cara Backend dibangun. Tiga pertanyaan besar yang **belum
-diputuskan tim** ([dokumen review][review] butir 1, 2, 3 dan 4) tidak
-dijadikan asumsi di dalam kode — masing-masing jadi satu sakelar di `.env`.
-Menggantinya tidak mengubah satu baris pun di route atau controller.
+| Role                             | Login                              | Keterangan                                                                                                          |
+| -------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `admin` (Admin Sistem)         | HP`081234567004`, PIN `123456` |                                                                                                                     |
+| `distributor`                  | HP`081234567003`, PIN `123456` |                                                                                                                     |
+| `mill_operator` (Admin Pabrik) | wallet`0x7099…79C8`             | Kunci privat = akun#1 Hardhat, **diketahui publik**: `0x59c6…690d`. Impor ke MetaMask hanya untuk uji coba |
 
-| Variabel | Pilihan | Menjawab |
-|---|---|---|
-| `AUTH_PROVIDER` | `phone_pin` \| `wallet` | Petani login pakai PIN atau wallet (butir 1) |
-| `CHAIN_MODE` | `simulated` \| `polygon` | Blockchain sungguhan atau belum (butir 3, 4) |
-| — | tabel `metric_definitions` | Sensor mana yang dipakai (butir 2) |
+Petani **tidak punya akun** (PRD v1.2). Datanya diinput Admin Pabrik.
 
-### `CHAIN_MODE=simulated`
+## Alur PRD v1.2
 
-Ini yang membuat pekerjaan tidak berhenti menunggu tim blockchain. Seluruh alur
-**petani → IoT → hash → QR → verifikasi → handoff** berjalan penuh tanpa smart
-contract, tanpa faucet, dan tanpa RPC. Catatan "on-chain" ditulis ke tabel
-`chain_records` dengan `network='simulated'`.
+```
+Admin Pabrik (wallet) ─ daftar petani ─ daftar batch
+        │
+        ▼
+  mesin kosong? ── ya ──► milling ── MQTT: state + "start" ──► gateway IoT
+        │                                                         │
+       tidak                                  reading tiap 30 dtk │
+        ▼                                                         │
+     queued (antre, jalan otomatis saat mesin kosong)             │
+                                                                  ▼
+                              hasil "Selesai Checking" (7 parameter mutu SNI)
+                                                                  │
+                         kelas SNI 6128:2020 ◄────────────────────┘
+                  BelowStandard │            │ Premium / Medium I / Medium II
+                                ▼            ▼
+                           rejected     iot_complete
+                        (tidak on-chain)     │  metadata ERC-1155 → IPFS
+                                             │  hash v2 → mintBatch
+                                             ▼
+                                      on_chain_minted ── QR siap
+                                             │
+                           distributor: accept / reject (addHandoff + recordReceipt)
+                                             ▼
+                                   distributed / rejected
+```
 
-Bentuk input dan output-nya identik dengan adapter Polygon, jadi saat contract
-siap: ganti satu baris di `.env`, tidak ada kode yang disentuh.
+| Status              | Arti                                                                          |
+| ------------------- | ----------------------------------------------------------------------------- |
+| `draft`           | Batch sebelum PRD v1.2 (hash v1). Tidak diproses alur baru                    |
+| `queued`          | Terdaftar, menunggu mesin giling kosong                                       |
+| `milling`         | Sedang digiling; IoT merekam                                                  |
+| `iot_complete`    | Lolos uji mutu, sedang/menunggu dicatat ke blockchain                         |
+| `on_chain_minted` | Token ERC-1155 tercetak, QR bisa dibuat                                       |
+| `distributed`     | Diterima distributor                                                          |
+| `rejected`        | Ditolak.`rejectionSource`: `quality`, `distributor`, atau `cancelled` |
 
-Mode ini selalu terlihat di response `/health` dan di payload verifikasi —
-supaya tidak ada yang salah mengira data pilot sudah benar-benar terkunci.
+**Operator tetap punya tombol "Giling Selesai"** sebagai jaring pengaman: kalau
+hasil IoT tidak datang dalam `IOT_RESULT_TIMEOUT_SEC` (5 menit), batch diproses
+tanpa data IoT, `iotDataFlag=false`, dan parameter mutu bernilai `N/A` di hash
+(AC-13). "Trigger mesin giling" di diagram untuk saat ini adalah notifikasi ke
+operator lewat `GET /milling/queue`; mesin belum bisa dipicu backend.
 
-### Metrik IoT adalah data, bukan skema
+Parameter mutu yang tidak diukur kamera (mis. butir gabah per 100 g) diisi QA
+lewat `PATCH /batches/:id/quality`. Batch tidak akan dinilai sebelum ketujuh
+parameter lengkap, karena parameter yang tidak terukur tidak boleh dianggap lolos.
 
-PRD v1.1 memakai BME680 (suhu udara + RH). Design IoT memakai grain moisture
-sensor + kamera. Keduanya belum direkonsiliasi.
+## Kontrak IoT (untuk tim IoT)
 
-Karena itu metrik **tidak** dijadikan kolom. Semuanya masuk `iot_readings.metrics`
-(JSONB), dengan satuan, rentang sah, ambang anomali, dan presisi desimal
-didefinisikan sebagai baris di tabel `metric_definitions`.
+Jalur utama MQTT (QoS 1). `<p>` = `MQTT_TOPIC_PREFIX` (default `jejakpangan`),
+`<id>` = ID gateway (harus sama dengan `MILL_DEVICE_ID`, default `gateway-01`).
 
-Konsekuensinya: mengganti atau menambah sensor cukup `UPDATE` satu baris.
-Tanpa migrasi, tanpa deploy, tanpa menyentuh kode validasi maupun evaluator
-anomali.
+| Topik                         | Arah                                       | Isi                                                                               |
+| ----------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------- |
+| `<p>/devices/<id>/state`    | backend → perangkat,**retained**    | `{activeBatch: {tokenId, batchUuid, startedAt} \| null}`                         |
+| `<p>/devices/<id>/cmd`      | backend → perangkat                       | `{commandId, cmd: "start" \| "finalize" \| "stop", batchId, batchUuid, issuedAt}` |
+| `<p>/devices/<id>/readings` | perangkat → backend                       | time-series, lihat di bawah                                                       |
+| `<p>/devices/<id>/result`   | perangkat → backend                       | hasil akhir, lihat di bawah                                                       |
+| `<p>/devices/<id>/status`   | perangkat → backend, retained + Last Will | `{online: true \| false, firmware?}`                                             |
 
-> Semua nilai `anomaly_min` / `anomaly_max` hasil seed masih **placeholder**.
-> Angkanya harus dikonfirmasi ke Bapanas No. 2/2023 sebelum pilot — yang salah
-> di sini ikut terkunci di hash blockchain.
+Reading (tiap 30 detik; `batchId` boleh dihilangkan, backend memakai batch aktif):
 
-## Hashing
+```json
+{
+  "ingestId": "gateway-01-1790246328831-17",
+  "recordedAt": "2026-09-24T10:38:48+07:00",
+  "batchId": 37,
+  "metrics": { "moistureContentPct": 13.4, "weightKg": 120.5, "temperatureC": 29.1, "humidityPct": 65 }
+}
+```
 
-Serialisasi kanonik mengacu RFC 8785 (JCS) dengan satu aturan lebih ketat:
-**angka JavaScript ditolak**. Semua nilai numerik wajib string dengan desimal
-tetap, karena float biner tidak punya representasi desimal yang unik — dan
-hash yang tidak deterministik tidak bisa diperbaiki setelah on-chain.
+Hasil akhir "Selesai Checking":
 
-Setiap batch menyimpan `hash_version` dan `hash_salt` sendiri. Menambah field
-nanti berarti membuat `v2.js` baru; `v1.js` tidak disentuh, sehingga batch lama
-tetap terverifikasi.
+```json
+{
+  "ingestId": "gateway-01-result-37-1790246328831",
+  "recordedAt": "2026-09-24T10:39:30+07:00",
+  "batchId": 37,
+  "grainCount": 50,
+  "metrics": {
+    "moistureContentPct": 13.2, "millingDegreePct": 100, "headRicePct": 88.4,
+    "brokenGrainPct": 10.2, "menirPct": 0.3, "paddyGrainPer100g": 0,
+    "foreignMatterPct": 0.012, "weightKg": 240.5
+  }
+}
+```
 
-`test/hash.test.js` memuat **golden vectors** dengan nilai hash yang sudah
-dikunci. Kalau test itu merah, bukan test-nya yang diperbaiki — itu tanda
-perubahan yang akan membuat semua batch lama gagal verifikasi.
+- `ingestId` wajib **stabil** saat replay buffer offline: kirim ulang dengan ID
+  yang sama tidak menggandakan data (AC-11).
+- `recordedAt` = waktu sensor membaca, bukan waktu kirim (AC-11).
+- Nama metrik dan rentang sahnya: `GET /api/v1/metrics/definitions`. Nilai di
+  luar rentang sah ditolak (sensor rusak) dan disimpan sebagai orphan.
+- Gateway yang tidak bisa MQTT: `POST /iot/readings`, `POST /iot/results`,
+  `POST /iot/status` dengan header `X-IoT-Key`, `deviceId` di body; dan
+  `GET /iot/devices/<id>/state` sebagai pengganti topik retained.
+
+Backend memakai sesi MQTT persisten (`clean: false`, `MQTT_CLIENT_ID` tetap):
+reading yang dikirim saat backend restart ditahan broker, tidak hilang.
+
+Untuk server pilot, pakai Mosquitto dengan `allow_anonymous false`,
+`password_file`, dan ACL: gateway hanya boleh publish ke topiknya sendiri dan
+subscribe `state`/`cmd`-nya sendiri.
+
+## Hashing (v2, PRD v1.2)
+
+Field yang di-hash persis daftar PRD F-03 ditambah `hashVersion`: `batchId`
+(= tokenId), `farmerId`, `riceVariety`, `harvestDate`, tujuh parameter mutu,
+`qualityClass`, `weightKg`, `unitCount`, `ipfsCID` (CID metadata).
+
+- **JSON kanonik (RFC 8785), bukan gabungan string.** Gabungan tanpa pemisah
+  ambigu: `"1"+"23"` = `"12"+"3"`. Angka ditulis sebagai string desimal tetap.
+- **Tanpa salt.** Salt di v1 melindungi nama petani; di v2 nama sudah diganti
+  `farmerId` anonim, dan seluruh field hash dipublikasikan di metadata IPFS
+  (`properties.hashInput`) supaya siapa pun bisa memverifikasi tanpa backend.
+  Golden vector v2 sudah dicocokkan dengan implementasi Python independen.
+- Jumlah desimal dibekukan di `v2.js`. Benda asing memakai 3 desimal: dibulatkan
+  ke 2, nilai 0,024% ikut jadi 0,02% dan batch naik ke Premium tanpa hak.
+- Batch lama tetap diverifikasi dengan `v1.js`. Mengubah v2 = buat `v3.js`.
+
+Verifikasi publik menghitung ulang hash dari database **di setiap request**.
+Yang di-cache (Redis kalau `REDIS_URL` diisi, memori kalau tidak) hanya hasil
+baca blockchain yang sudah tercatat. Data yang dirusak di database langsung
+memunculkan `DATA_WARNING` + alert admin (AC-07), tidak tertunda 5 menit.
+
+## Tiga sakelar
+
+| Variabel                    | Pilihan                      | Keterangan                                                   |
+| --------------------------- | ---------------------------- | ------------------------------------------------------------ |
+| `AUTH_PROVIDERS`          | `phone_pin,wallet`         | Metode login yang aktif; keduanya bisa bersamaan             |
+| `CHAIN_MODE`              | `simulated` \| `polygon` | Blockchain sungguhan atau tabel`chain_records`             |
+| tabel`metric_definitions` | data, bukan skema            | Rentang sah + ambang anomali tiap metrik; ubah tanpa migrasi |
+
+`CHAIN_MODE=simulated` menjalankan seluruh alur tanpa RPC atau faucet, dan
+setiap response serta halaman verifikasi menandainya `simulated: true`.
+Pindah ke Polygon: lihat `Blockchain/README.md`.
+
+## Database: Supabase
+
+Pakai **Session pooler** (port 5432):
+
+```
+postgresql://postgres.<project-ref>:<PASSWORD>@aws-0-<region>.pooler.supabase.com:5432/postgres
+```
+
+- Jangan `db.<ref>.supabase.co` (IPv6-only; runner CI IPv4-only).
+- Jangan Transaction pooler (6543): antrean dan commit memakai advisory lock
+  yang butuh sesi tetap.
+- CA Supabase di-pin di `certs/supabase-prod-ca-2021.crt`; verifikasi TLS
+  tidak pernah dimatikan. Sidik jari SHA-256:
+  `80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA`
+
+Backend bicara ke Postgres lewat `pg`, bukan PostgREST: butuh SQL mentah,
+transaksi multi-tabel, dan agregasi JSONB.
+
+## Test
+
+```bash
+npm test --workspace Backend            # unit + integrasi (integrasi dilewati kalau DB tidak ada)
+```
+
+| Jenis          | File                                                   | Butuh                                            |
+| -------------- | ------------------------------------------------------ | ------------------------------------------------ |
+| Unit           | `app`, `hash`, `hash-v2`, `quality`, `units` | tidak ada                                        |
+| Integrasi HTTP | `flow.int.test.js`                                   | Postgres yang sudah dimigrasi                    |
+| Integrasi MQTT | `mqtt.int.test.js`                                   | Postgres (broker aedes dijalankan di dalam test) |
+
+Test integrasi membuat akun, petani, dan batch sendiri, lalu menghapusnya lagi.
+Menjalankan terhadap Supabase dev:
+
+```bash
+TEST_DATABASE_URL="<connection string>" npm run test:int --workspace Backend
+```
+
+Terhadap blockchain sungguhan (node Hardhat lokal, contract sudah di-deploy):
+
+```bash
+TEST_CHAIN_MODE=polygon TEST_CHAIN_ID=31337 TEST_CHAIN_RPC_URL=http://127.0.0.1:8545 \
+TEST_CHAIN_CONTRACT_ADDRESS=<alamat> TEST_CHAIN_RECORDER_PRIVATE_KEY=<kunci akun #0 Hardhat> \
+TEST_CHAIN_EXPLORER_URL= TEST_DATABASE_URL="..." npm run test:int --workspace Backend
+```
+
+`test/hash*.test.js` memuat **golden vector**. Kalau merah, bukan test-nya yang
+diperbaiki: perubahan itu akan membuat batch yang sudah on-chain gagal verifikasi.
 
 ## Struktur
 
 ```
 src/
-├── config.js              validasi env saat boot, berhenti kalau salah
-├── app.js                 express app (dipisah dari server, supaya bisa di-test)
-├── index.js               entrypoint + graceful shutdown
-├── auth/
-│   ├── index.js           resolver provider + JWT
-│   └── providers/         phonePin.js | wallet.js  ← satu interface
-├── services/
-│   ├── hash/              canonical.js, v1.js, registry versi
-│   └── chain/             simulated.js | polygon.js ← satu interface
-├── middleware/            auth, iotKey, errorHandler
-├── routes/
-└── db/pool.js             pool + withTransaction
-db/
-├── migrate.mjs            runner migrasi, tiap file dalam satu transaksi
-└── migrations/
+├── config.js              validasi env saat boot
+├── app.js / index.js      express app / server + MQTT + worker
+├── auth/providers/        phonePin.js | wallet.js (EIP-4361)
+├── routes/                auth, users, farmers, batches, milling, verify (+QR), iot, reports
+└── services/
+    ├── milling.js         pendaftaran, antrean per mesin, finalisasi, timeout
+    ├── iot.js             ingestion bersama MQTT & HTTP
+    ├── mqtt.js            klien broker, topik, perintah
+    ├── quality.js         kelas SNI 6128:2020
+    ├── commit.js          metadata IPFS → hash v2 → mint
+    ├── handoff.js         serah terima & penolakan distributor
+    ├── verify.js          verifikasi publik
+    ├── hash/              canonical.js, v1.js, v2.js
+    ├── chain/             simulated.js | polygon.js, abi.js, custody.js
+    ├── ipfs/              pinata.js | simulated.js
+    └── workers.js         antrean, timeout IoT, sensor diam, retry commit
+scripts/                   dev-broker.mjs, simulate-device.mjs
 ```
 
 ## Format response
 
-Setiap endpoint, termasuk saat error, menjawab dengan bentuk yang sama
-(konvensi PRD §5.1). Frontend boleh mengandalkan ini tanpa pengecualian:
+Setiap endpoint, termasuk saat error, memakai bentuk yang sama (PRD §6.1):
 
 ```json
 { "success": true, "data": {}, "message": "OK", "error": null }
-{ "success": false, "data": null, "message": "...", "error": { "code": "BAD_REQUEST", "details": [] } }
+{ "success": false, "data": null, "message": "...", "error": { "code": "BAD_REQUEST", "details": [{ "field": "pin", "message": "..." }] } }
 ```
-
-## Test
-
-```bash
-npm test --workspace Backend
-```
-
-Test tidak butuh Postgres jalan — `/health` memang harus tetap menjawab saat
-database mati, karena itulah gunanya.
 
 ## Status
 
-Sudah jalan dan terverifikasi ujung ke ujung terhadap Supabase:
+Sudah jalan dan diuji end-to-end (Supabase + MQTT + node Hardhat lokal):
+F-01 s.d. F-11 kecuali yang di bawah.
 
-- scaffold, config, error handling, format response, graceful shutdown
-- auth JWT + role middleware + lapisan adapter identitas
-- hashing kanonik berversi + golden vector test
-- **F-01** buat batch + validasi penuh (enum varietas, anti-backdating 30 hari, batas berat)
-- **F-02** unggah foto (adapter Pinata + simulasi)
-- **F-03** hash SHA-256 + commit ke chain (adapter simulasi + stub Polygon)
-- **F-05** verifikasi publik, termasuk deteksi data diubah (AC-07) dan gating consent nama petani
-- **F-06 / F-10** konfirmasi dan penolakan distributor
-- **F-07** ingestion IoT dengan idempotency (AC-11) dan orphan readings
-- **F-08** deteksi anomali + alert + acknowledge
-- **F-09** ringkasan dashboard, status gateway, time-series
-- **F-11** laporan bulanan JSON/CSV
-- penilaian mutu di backend dengan ruleset berversi
+Belum / di luar backend:
 
-Belum dikerjakan:
+- Deploy contract ke Amoy (butuh persetujuan Hans atas perubahan contract,
+  RPC, dan wallet minter berisi POL)
+- `PATCH /batches/:id/status` bebas dari PRD §6.2 sengaja tidak dibuat:
+  perubahan status hanya lewat aksi yang tercatat (batal, selesai giling, dsb.)
+- Notifikasi Telegram (F-08 opsional)
+- F-12 YOLO (opsional)
 
-- **F-04** generate QR Code — sengaja diserahkan ke Frontend (`qrcode.react` sudah ter-install);
-  backend hanya menyediakan `batchId` dan status `on_chain`
-- notifikasi ke petani saat batch ditolak
-- `POST /auth/refresh`
-
-Masih menunggu keputusan tim (lihat dokumen review):
-
-- ambang mutu di `src/services/grading.js` masih **placeholder**, belum mengacu Bapanas No.2/2023
-- ambang anomali di `metric_definitions` juga placeholder
-- daftar metrik mengikuti Design IoT, belum direkonsiliasi dengan PRD v1.1
-
-[review]: https://claude.ai/code/artifact/d734ba96-ed57-4795-a400-ad1965526043
 [api]: https://claude.ai/code/artifact/5a089e8c-b822-4f4f-a8a5-46345247cf50

@@ -6,7 +6,7 @@ Monorepo berisi tiga bagian yang tetap terpisah, tapi dikelola dari satu tempat:
 JejakPangan/
 ├── Frontend/      React + Vite + Tailwind
 ├── Backend/       API, ingestion data, integrasi blockchain
-├── Blockchain/    Smart contract (di-setup tim blockchain)
+├── Blockchain/    Smart contract ERC-1155 JejakPanganBatch (Hardhat 3)
 ├── scripts/       Helper untuk menjalankan workspace
 └── package.json   Root workspace — satu pintu untuk semuanya
 ```
