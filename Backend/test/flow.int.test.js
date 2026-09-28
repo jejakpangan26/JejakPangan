@@ -1,0 +1,311 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { createApp } from '../src/app.js';
+import { pool, query } from '../src/db/pool.js';
+import { finalizeTimedOut } from '../src/services/milling.js';
+import { todayJakarta } from '../src/lib/dates.js';
+import {
+  auth,
+  bersihkan,
+  bersihkanSisaMesinUji,
+  buatPetani,
+  dbSiap,
+  hashDariMetadata,
+  HASIL,
+  IOT,
+  siapkanAkun,
+  tungguStatus,
+} from './helpers/fixtures.js';
+
+// ═══════════════════════════════════════════════════════════════════════
+// Alur PRD v1.2 ujung ke ujung lewat HTTP, terhadap database sungguhan.
+//
+// Dilewati otomatis kalau database tidak bisa dihubungi atau migrasi v1.2
+// belum jalan. Menjalankannya terhadap Supabase dev:
+//   TEST_DATABASE_URL=<connection string> npm run test:int --workspace Backend
+// Semua data yang dibuat dihapus lagi di afterAll.
+// ═══════════════════════════════════════════════════════════════════════
+
+const siap = await dbSiap();
+const app = createApp();
+const DEVICE = 'gateway-test';
+
+describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
+  let akun;
+  let farmerId;
+  const t = {}; // tokenId per batch uji
+
+  const daftar = (extra = {}) =>
+    request(app)
+      .post('/api/v1/batches')
+      .set(auth(akun.tokens.operator))
+      .send({ farmerId, riceVariety: 'IR64', harvestDate: todayJakarta(), weightKg: 250, packageSizeKg: 5, ...extra });
+
+  const kirimHasil = (tokenId, metrics) =>
+    request(app)
+      .post('/api/v1/iot/results')
+      .set(IOT)
+      .send({ deviceId: DEVICE, ingestId: `test-${tokenId}-${Date.now()}-${Math.random()}`, recordedAt: new Date().toISOString(), batchId: tokenId, metrics });
+
+  const lihat = (ref, token = akun.tokens.operator) => request(app).get(`/api/v1/batches/${ref}`).set(auth(token));
+
+  beforeAll(async () => {
+    await bersihkanSisaMesinUji();
+    akun = await siapkanAkun(app);
+  });
+
+  afterAll(async () => {
+    if (akun) await bersihkan(akun);
+    await pool.end();
+  });
+
+  describe('login', () => {
+    it('Admin Pabrik masuk dengan wallet (EIP-4361) dan mendapat role mill_operator', async () => {
+      const res = await request(app).get('/api/v1/auth/me').set(auth(akun.tokens.operator));
+      expect(res.body.data.user).toMatchObject({ role: 'mill_operator', method: 'wallet' });
+    });
+
+    it('tanda tangan yang sama tidak bisa dipakai dua kali', async () => {
+      const res = await request(app).post('/api/v1/auth/wallet/verify').send(akun.walletLogin);
+      expect(res.status).toBe(401);
+    });
+
+    it('login tercatat di audit trail (F-09)', async () => {
+      const res = await request(app).get(`/api/v1/users/${akun.ids.operator}/logins`).set(auth(akun.tokens.admin));
+      expect(res.body.data.items[0]).toMatchObject({ method: 'wallet', success: true });
+    });
+  });
+
+  describe('pendataan dan antrean', () => {
+    it('Admin Pabrik mendata petani dan mendapat farmerId anonim', async () => {
+      farmerId = await buatPetani(app, akun.tokens.operator);
+      expect(farmerId).toMatch(/^PTN-[0-9A-Z]{8}$/);
+    });
+
+    it('batch pertama langsung digiling, batch kedua masuk antrean', async () => {
+      const a = await daftar();
+      expect(a.status).toBe(201);
+      expect(a.body.data).toMatchObject({ started: true, status: 'milling', deviceId: DEVICE });
+      t.A = a.body.data.tokenId;
+
+      const b = await daftar({ riceVariety: 'Ciherang' });
+      expect(b.body.data).toMatchObject({ started: false, status: 'queued', queuePosition: 1 });
+      t.B = b.body.data.tokenId;
+
+      const q = await request(app).get('/api/v1/milling/queue').set(auth(akun.tokens.operator));
+      expect(q.body.data.active.tokenId).toBe(t.A);
+      expect(q.body.data.queued.map((x) => x.tokenId)).toEqual([t.B]);
+    });
+
+    it('validasi F-01: tanggal panen di masa depan dan lebih dari 30 hari ditolak', async () => {
+      const depan = await daftar({ harvestDate: '2099-01-01' });
+      expect(depan.status).toBe(400);
+      const lama = await daftar({ harvestDate: '2020-01-01' });
+      expect(lama.body.error.details[0].message).toMatch(/30 hari/);
+    });
+  });
+
+  describe('IoT dan uji mutu', () => {
+    it('reading masuk; suhu 38°C memicu alert anomali; replay tidak menggandakan', async () => {
+      const payload = {
+        deviceId: DEVICE,
+        ingestId: `test-reading-${Date.now()}`,
+        recordedAt: new Date().toISOString(),
+        metrics: { moistureContentPct: 13.3, weightKg: 120, temperatureC: 38, humidityPct: 60 },
+      };
+      const r1 = await request(app).post('/api/v1/iot/readings').set(IOT).send(payload);
+      expect(r1.status).toBe(201);
+      expect(r1.body.data).toMatchObject({ stored: true, tokenId: t.A, isAnomaly: true });
+
+      const r2 = await request(app).post('/api/v1/iot/readings').set(IOT).send(payload);
+      expect(r2.body.data.duplicate).toBe(true);
+
+      const al = await request(app).get('/api/v1/alerts?unacknowledged=true').set(auth(akun.tokens.operator));
+      expect(al.body.data.items.some((x) => x.tokenId === t.A && x.metricKey === 'temperatureC')).toBe(true);
+    });
+
+    it('hasil IoT lengkap -> Premium -> tercatat on-chain; batch antrean berikutnya otomatis jalan', async () => {
+      const r = await kirimHasil(t.A, HASIL.premium);
+      expect(r.status).toBe(201);
+      expect(r.body.data.finalization).toMatchObject({ finalized: true, outcome: 'passed' });
+
+      const a = await tungguStatus(app, akun.tokens.operator, t.A, 'on_chain_minted');
+      expect(a.quality.qualityClass).toBe('Premium');
+      expect(a.unitCount).toBe(48); // floor(240,5 kg / 5 kg)
+      expect(a.finalWeightKg).toBe(240.5);
+      expect(a.chain.dataHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(a.chain.metadataCid).toBeTruthy();
+      expect(a.qr.verifyUrl).toBe(`https://jejakpangan.id/verify/${t.A}`);
+
+      const b = await lihat(t.B);
+      expect(b.body.data.status).toBe('milling');
+    });
+
+    it('hash bisa dihitung ulang siapa pun dari metadata IPFS', async () => {
+      const a = (await lihat(t.A)).body.data;
+      const meta = await request(app).get(`/api/v1/files/${a.chain.metadataCid}`);
+      const metadata = JSON.parse(meta.text);
+      expect(metadata.name).toBe(`JejakPangan Batch #${t.A}`);
+      expect(hashDariMetadata(metadata, a.chain.metadataCid)).toBe(a.chain.dataHash);
+    });
+  });
+
+  describe('verifikasi konsumen (F-05) dan QR (F-04)', () => {
+    it('VERIFIED, tanpa koordinat sawah di payload publik', async () => {
+      const res = await request(app).get(`/api/v1/verify/${t.A}`);
+      expect(res.body.data.badge.status).toBe('VERIFIED');
+      expect(res.body.data.product).toMatchObject({ riceVariety: 'IR64', qualityClass: 'Premium', unitCount: 48 });
+      expect(res.body.data.origin).toMatchObject({ producerName: 'TEST Pak Darmo', villageName: 'Desa Uji Coba' });
+      expect(JSON.stringify(res.body.data)).not.toMatch(/112\.656|7\.1567/);
+    });
+
+    it('QR PNG versi <= 4', async () => {
+      const res = await request(app).get(`/api/v1/qr/${t.A}?format=png`);
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toBe('image/png');
+      expect(Number(res.headers['x-qr-version'])).toBeLessThanOrEqual(4);
+    });
+
+    it('AC-07: data diubah di database -> DATA WARNING + alert, walau pembacaan rantai di-cache', async () => {
+      await query(`UPDATE batches SET final_weight_kg = final_weight_kg + 1 WHERE token_id = $1`, [t.A]);
+      const rusak = await request(app).get(`/api/v1/verify/${t.A}`);
+      expect(rusak.body.data.badge.status).toBe('DATA_WARNING');
+      expect(rusak.body.data.verified).toBe(false);
+
+      const al = await request(app).get('/api/v1/alerts?unacknowledged=true').set(auth(akun.tokens.admin));
+      expect(al.body.data.items.some((x) => x.tokenId === t.A && x.alertType === 'hash_mismatch')).toBe(true);
+
+      await query(`UPDATE batches SET final_weight_kg = final_weight_kg - 1 WHERE token_id = $1`, [t.A]);
+      const pulih = await request(app).get(`/api/v1/verify/${t.A}`);
+      expect(pulih.body.data.badge.status).toBe('VERIFIED');
+    });
+  });
+
+  describe('distributor (F-06 / F-10)', () => {
+    it('menerima batch lewat tokenId dari QR -> distributed, riwayat serah terima muncul di halaman publik', async () => {
+      const res = await request(app)
+        .post(`/api/v1/batches/${t.A}/accept`)
+        .set(auth(akun.tokens.distributor))
+        .send({ condition: 'Baik', notes: 'Karung utuh' });
+      expect(res.status).toBe(200);
+      expect(res.body.data.status).toBe('distributed');
+      expect(res.body.data.chainResult).toMatchObject({ condition: 'OK' });
+
+      const v = await request(app).get(`/api/v1/verify/${t.A}`);
+      expect(v.body.data.custody).toHaveLength(1);
+      expect(v.body.data.custody[0]).toMatchObject({ type: 'received', condition: 'Baik', distributorName: 'TEST CV Distributor' });
+
+      const lagi = await request(app).post(`/api/v1/batches/${t.A}/accept`).set(auth(akun.tokens.distributor)).send({ condition: 'Baik' });
+      expect(lagi.status).toBe(409);
+    });
+
+    it('hasil IoT yang terlambat untuk batch final tidak dipakai dan memicu alert', async () => {
+      const r = await kirimHasil(t.A, HASIL.below);
+      expect(r.status).toBe(202);
+      expect(r.body.data.reason).toBe('batch_sudah_final');
+    });
+  });
+
+  describe('jalur tidak normal', () => {
+    it('AC-13: "Giling Selesai" tanpa hasil IoT -> setelah batas waktu tetap tercatat dengan iot_data_flag=false', async () => {
+      const f = await request(app).post(`/api/v1/batches/${t.B}/milling/finish`).set(auth(akun.tokens.operator));
+      expect(f.body.data.finalization).toMatchObject({ finalized: false, waitingFor: 'menunggu_hasil_iot' });
+
+      await query(`UPDATE batches SET finish_requested_at = now() - interval '10 minutes' WHERE token_id = $1`, [t.B]);
+      await finalizeTimedOut();
+
+      const b = await tungguStatus(app, akun.tokens.operator, t.B, 'on_chain_minted');
+      expect(b.quality).toMatchObject({ qualityClass: null, iotDataFlag: false });
+      expect(b.unitCount).toBe(50); // berat input 250 kg / 5 kg
+
+      const v = await request(app).get(`/api/v1/verify/${t.B}`);
+      expect(v.body.data.badge.status).toBe('VERIFIED');
+      expect(v.body.data.iot.dataFlag).toBe(false);
+    });
+
+    it('di bawah standar SNI -> ditolak, tidak dicatat on-chain, QR tidak bisa dibuat', async () => {
+      const c = await daftar();
+      t.C = c.body.data.tokenId;
+      expect(c.body.data.status).toBe('milling');
+
+      const r = await kirimHasil(t.C, HASIL.below);
+      expect(r.body.data.finalization).toMatchObject({ finalized: true, outcome: 'rejected' });
+
+      const b = (await lihat(t.C)).body.data;
+      expect(b.rejection).toMatchObject({ source: 'quality' });
+      expect(b.rejection.reason).toMatch(/Butir kepala/);
+
+      const v = await request(app).get(`/api/v1/verify/${t.C}`);
+      expect(v.body.data.badge.status).toBe('NOT_RECORDED');
+      expect((await request(app).get(`/api/v1/qr/${t.C}`)).status).toBe(409);
+    });
+
+    it('parameter kurang -> menunggu input manual QA -> lolos setelah diisi', async () => {
+      const d = await daftar();
+      t.D = d.body.data.tokenId;
+
+      const r = await kirimHasil(t.D, HASIL.tanpaGabah);
+      expect(r.body.data.finalization).toMatchObject({ finalized: false, missingParams: ['paddyGrainPer100g'] });
+
+      const q = await request(app)
+        .patch(`/api/v1/batches/${t.D}/quality`)
+        .set(auth(akun.tokens.operator))
+        .send({ paddyGrainPer100g: 1 });
+      expect(q.body.data.finalization).toMatchObject({ finalized: true, outcome: 'passed' });
+
+      const b = await tungguStatus(app, akun.tokens.operator, t.D, 'on_chain_minted');
+      expect(b.quality.sources).toMatchObject({ headRicePct: 'iot', paddyGrainPer100g: 'manual' });
+      expect(b.quality.qualityClass).toBe('Premium');
+    });
+
+    it('distributor menolak (F-10) -> badge DITOLAK di halaman publik', async () => {
+      const res = await request(app)
+        .post(`/api/v1/batches/${t.D}/reject`)
+        .set(auth(akun.tokens.distributor))
+        .send({ reason: 'Beras berbau tidak normal / apek' });
+      expect(res.body.data).toMatchObject({ status: 'rejected' });
+      expect(res.body.data.rejection.source).toBe('distributor');
+
+      const v = await request(app).get(`/api/v1/verify/${t.D}`);
+      expect(v.body.data.badge.status).toBe('REJECTED');
+      expect(v.body.data.custody[0]).toMatchObject({ type: 'rejected', reason: 'Beras berbau tidak normal / apek' });
+    });
+
+    it('pembatalan: batch antre dan batch yang sedang digiling', async () => {
+      const e = await daftar();
+      const f = await daftar();
+      expect(e.body.data.status).toBe('milling');
+      expect(f.body.data.status).toBe('queued');
+
+      const bf = await request(app).post(`/api/v1/batches/${f.body.data.tokenId}/cancel`).set(auth(akun.tokens.operator)).send({ reason: 'Salah input' });
+      expect(bf.body.data.rejection).toMatchObject({ source: 'cancelled' });
+
+      const be = await request(app).post(`/api/v1/batches/${e.body.data.tokenId}/cancel`).set(auth(akun.tokens.operator)).send({ reason: 'Mesin rusak' });
+      expect(be.body.data.status).toBe('rejected');
+
+      const q = await request(app).get('/api/v1/milling/queue').set(auth(akun.tokens.operator));
+      expect(q.body.data.active).toBeNull();
+    });
+  });
+
+  describe('hak akses', () => {
+    it('setiap role hanya bisa melakukan aksinya sendiri', async () => {
+      expect((await daftar().set(auth(akun.tokens.distributor))).status).toBe(403);
+      expect((await request(app).post(`/api/v1/batches/${t.B}/accept`).set(auth(akun.tokens.operator)).send({ condition: 'Baik' })).status).toBe(403);
+      expect((await lihat(t.C, akun.tokens.distributor)).status).toBe(403);
+      expect((await request(app).get('/api/v1/farmers').set(auth(akun.tokens.distributor))).status).toBe(403);
+      expect((await lihat('bukan-id')).status).toBe(404);
+    });
+  });
+
+  describe('laporan (F-09 / F-11)', () => {
+    it('ringkasan dan CSV bulanan', async () => {
+      const s = await request(app).get('/api/v1/reports/summary').set(auth(akun.tokens.admin));
+      expect(s.body.data.batch.byStatus).toHaveProperty('onChainMinted');
+
+      const csv = await request(app).get('/api/v1/reports/monthly?format=csv').set(auth(akun.tokens.admin));
+      expect(csv.headers['content-type']).toMatch(/text\/csv/);
+      expect(csv.text).toContain(`\n${t.A},`);
+    });
+  });
+});

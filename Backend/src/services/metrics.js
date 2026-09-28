@@ -44,6 +44,11 @@ export function clearCache() {
   cache = { at: 0, byKey: new Map() };
 }
 
+// Menempelkan satuan ke angka. '%' menempel langsung ('18.5%'), satuan
+// berupa kata diberi spasi ('2 butir') -- pesan ini dibaca manusia di
+// dashboard admin, bukan hanya di-parse mesin.
+const satuan = (nilai, unit) => (unit === '%' ? `${nilai}${unit}` : `${nilai} ${unit}`);
+
 /**
  * Memvalidasi payload metrik dari gateway dan menandai anomali.
  *
@@ -122,7 +127,7 @@ export async function validateMetrics(metrics) {
         threshold: def.anomalyMin,
         direction: 'below',
         unit: def.unit,
-        message: `${def.label} ${value}${def.unit} di bawah batas ${def.anomalyMin}${def.unit}`,
+        message: `${def.label} ${satuan(value, def.unit)} di bawah batas ${satuan(def.anomalyMin, def.unit)}`,
       });
     }
 
@@ -134,7 +139,7 @@ export async function validateMetrics(metrics) {
         threshold: def.anomalyMax,
         direction: 'above',
         unit: def.unit,
-        message: `${def.label} ${value}${def.unit} melebihi batas ${def.anomalyMax}${def.unit}`,
+        message: `${def.label} ${satuan(value, def.unit)} melebihi batas ${satuan(def.anomalyMax, def.unit)}`,
       });
     }
   }

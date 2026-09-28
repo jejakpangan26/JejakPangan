@@ -19,7 +19,10 @@ import { notFound } from '../../lib/errors.js';
 // terhapus. Setiap response menandainya dengan simulated: true supaya tidak
 // ada yang mengira foto pilot sudah benar-benar ter-pin.
 
-const backendRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+// File ini ada di Backend/src/services/ipfs/simulated.js — naik EMPAT tingkat
+// untuk sampai ke Backend/. Kurang satu tingkat saja, folder upload dibuat di
+// dalam src/ dan lolos dari pola .gitignore, sehingga foto uji ikut ter-commit.
+const backendRoot = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
 const uploadDir = join(backendRoot, '.uploads');
 
 export const mode = 'simulated';
@@ -44,7 +47,18 @@ export async function pinFile(buffer, { filename, mimeType } = {}) {
   return { cid, size: buffer.length, simulated: true };
 }
 
+export async function pinJson(content, { name } = {}) {
+  const buffer = Buffer.from(JSON.stringify(content), 'utf8');
+  const hasil = await pinFile(buffer, { filename: `${name || 'metadata'}.json`, mimeType: 'application/json' });
+  return { cid: hasil.cid, size: hasil.size, simulated: true };
+}
+
 export async function readFileByCid(cid) {
+  // CID dipakai sebagai nama file: tolak apa pun selain karakter CID supaya
+  // tidak bisa dipakai membaca file lain lewat '../'.
+  if (!/^[a-zA-Z0-9]+$/.test(cid)) {
+    throw notFound(`File dengan CID ${cid} tidak ditemukan di penyimpanan simulasi`);
+  }
   try {
     const [data, metaRaw] = await Promise.all([
       readFile(join(uploadDir, cid)),

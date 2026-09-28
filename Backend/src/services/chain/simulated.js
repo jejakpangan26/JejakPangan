@@ -3,72 +3,103 @@ import { query } from '../../db/pool.js';
 
 // Adapter blockchain "simulasi".
 //
-// Ini yang membuat seluruh alur petani -> IoT -> hash -> QR -> verifikasi
-// bisa jalan end-to-end HARI INI, tanpa smart contract, tanpa faucet, tanpa
-// RPC, dan tanpa menunggu tim blockchain. Semua catatan disimpan di tabel
+// Membuat seluruh alur Admin Pabrik -> IoT -> hash -> mint -> QR ->
+// verifikasi -> serah terima bisa jalan end-to-end tanpa RPC, faucet, atau
+// contract yang sudah di-deploy. Semua catatan disimpan di tabel
 // chain_records dengan network='simulated'.
 //
-// Perilakunya sengaja dibuat sama persis dengan adapter Polygon: input sama,
-// bentuk output sama. Jadi saat contract-nya siap, yang berubah cuma satu
-// baris di .env (CHAIN_MODE=polygon) -- bukan kode route atau controller.
+// Interface-nya sama persis dengan adapter Polygon: input sama, bentuk output
+// sama. Saat contract siap, yang berubah cuma CHAIN_MODE=polygon di .env.
 //
-// Yang TIDAK disimulasikan, dan memang tidak boleh: batch bermode simulated
-// ditandai di response verifikasi, supaya tidak ada yang salah mengira data
-// pilot sudah benar-benar terkunci di blockchain.
+// Yang TIDAK disimulasikan, dan memang tidak boleh: setiap response membawa
+// simulated: true, supaya tidak ada yang mengira data pilot sudah terkunci di
+// blockchain publik.
 
-const fakeTx = (kind, batchId, payloadHash) =>
-  '0x' + createHash('sha256').update(`${kind}:${batchId}:${payloadHash}`).digest('hex');
+const sha = (s) => createHash('sha256').update(s).digest('hex');
+const fakeTx = (kind, tokenId, payloadHash) => '0x' + sha(`${kind}:${tokenId}:${payloadHash}`);
 
 export const mode = 'simulated';
+export const network = 'simulated';
+export const contractAddress = null;
 
-export async function recordBatch({ batchId, dataHash, ipfsCid, timestamp }) {
-  const txHash = fakeTx('record', batchId, dataHash);
-
-  await query(
-    `INSERT INTO chain_records (batch_id, event_type, data_hash, ipfs_cid, tx_hash, network, recorded_at)
-     VALUES ($1, 'record', $2, $3, $4, 'simulated', $5)
-     ON CONFLICT (batch_id, event_type, data_hash) DO NOTHING`,
-    [batchId, dataHash, ipfsCid ?? null, txHash, timestamp ?? new Date()]
-  );
-
-  return { txHash, network: 'simulated', blockNumber: null, explorerUrl: null, simulated: true };
+export function describe() {
+  return { mode, network, chainId: null, contractAddress: null, explorerUrl: null };
 }
 
-export async function addHandoff({ batchId, actorRef, conditionHash, timestamp }) {
-  const payloadHash = createHash('sha256')
-    .update(`${batchId}|${actorRef}|${conditionHash}`)
-    .digest('hex');
-  const txHash = fakeTx('handoff', batchId, payloadHash);
+export async function recordBatch({ batchUuid, tokenId, unitCount, dataHash, ipfsCid, onSent }) {
+  const txHash = fakeTx('record', tokenId, dataHash);
+  if (onSent) await onSent(txHash);
 
   await query(
-    `INSERT INTO chain_records (batch_id, event_type, data_hash, tx_hash, network, actor_ref, recorded_at)
-     VALUES ($1, 'handoff', $2, $3, 'simulated', $4, $5)
+    `INSERT INTO chain_records (batch_id, token_id, event_type, data_hash, ipfs_cid, unit_count, tx_hash, network)
+     VALUES ($1, $2, 'record', $3, $4, $5, $6, 'simulated')
      ON CONFLICT (batch_id, event_type, data_hash) DO NOTHING`,
-    [batchId, payloadHash, txHash, actorRef, timestamp ?? new Date()]
+    [batchUuid, tokenId, dataHash, ipfsCid, unitCount, txHash]
   );
 
-  return { txHash, network: 'simulated', blockNumber: null, explorerUrl: null, simulated: true };
+  return { txHash, blockNumber: null, network, simulated: true };
 }
 
-export async function verifyBatch(batchId) {
+export async function verifyBatch(tokenId) {
   const { rows } = await query(
-    `SELECT data_hash, recorded_at, tx_hash
+    `SELECT data_hash, ipfs_cid, recorded_at, tx_hash
        FROM chain_records
-      WHERE batch_id = $1 AND event_type = 'record'
-      ORDER BY recorded_at DESC
+      WHERE token_id = $1 AND event_type = 'record'
+      ORDER BY recorded_at ASC
       LIMIT 1`,
-    [batchId]
+    [tokenId]
   );
 
   if (rows.length === 0) {
-    return { exists: false, hash: null, timestamp: null, txHash: null, simulated: true };
+    return { exists: false, hash: null, ipfsCid: null, timestamp: null, txHash: null, simulated: true };
   }
 
+  const r = rows[0];
   return {
     exists: true,
-    hash: rows[0].data_hash,
-    timestamp: rows[0].recorded_at,
-    txHash: rows[0].tx_hash,
+    hash: r.data_hash,
+    ipfsCid: r.ipfs_cid,
+    timestamp: r.recorded_at,
+    txHash: r.tx_hash,
     simulated: true,
   };
+}
+
+/**
+ * Serah terima ke distributor: addHandoff (transfer token) lalu recordReceipt
+ * (kondisi OK/Defect + hash laporan). Idempoten: memanggil ulang dengan data
+ * yang sama tidak menambah catatan.
+ */
+export async function recordHandoff({ batchUuid, tokenId, to, amount, condition, reportHash }) {
+  const handoffHash = sha(`${tokenId}|${to.toLowerCase()}|${amount}`);
+  const handoffTxHash = fakeTx('handoff', tokenId, handoffHash);
+  const txHash = fakeTx('receipt', tokenId, reportHash);
+
+  await query(
+    `INSERT INTO chain_records (batch_id, token_id, event_type, data_hash, unit_count, to_address, tx_hash, network)
+     VALUES ($1, $2, 'handoff', $3, $4, $5, $6, 'simulated')
+     ON CONFLICT (batch_id, event_type, data_hash) DO NOTHING`,
+    [batchUuid, tokenId, handoffHash, amount, to.toLowerCase(), handoffTxHash]
+  );
+  await query(
+    `INSERT INTO chain_records (batch_id, token_id, event_type, data_hash, to_address, condition, report_hash, tx_hash, network)
+     VALUES ($1, $2, 'receipt', $3, $4, $5, $3, $6, 'simulated')
+     ON CONFLICT (batch_id, event_type, data_hash) DO NOTHING`,
+    [batchUuid, tokenId, reportHash, to.toLowerCase(), condition, txHash]
+  );
+
+  return { txHash, handoffTxHash, network, simulated: true };
+}
+
+export async function getTxStatus(txHash) {
+  const { rows } = await query(`SELECT 1 FROM chain_records WHERE tx_hash = $1 LIMIT 1`, [txHash]);
+  return { found: rows.length > 0, confirmed: rows.length > 0, success: rows.length > 0, blockNumber: null };
+}
+
+export function explorerTxUrl() {
+  return null;
+}
+
+export function explorerTokenUrl() {
+  return null;
 }

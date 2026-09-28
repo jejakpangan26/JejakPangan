@@ -16,7 +16,7 @@ const dir = join(here, 'migrations');
 
 // .env dibaca dari folder Backend/, bukan dari cwd -- supaya `npm run migrate`
 // tetap benar dari mana pun dijalankan.
-dotenv.config({ path: join(dirname(here), '.env') });
+dotenv.config({ path: join(dirname(here), '.env'), quiet: true });
 
 const url = process.env.DATABASE_URL;
 if (!url) {

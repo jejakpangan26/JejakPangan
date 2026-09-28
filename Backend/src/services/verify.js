@@ -1,167 +1,212 @@
 import { query } from '../db/pool.js';
 import { notFound } from '../lib/errors.js';
-import { verifyHash } from './hash/index.js';
-import { aggregateForBatch } from './metrics.js';
-import { chain } from './chain/index.js';
-import { ipfs } from './ipfs/index.js';
+import { dateJakarta } from '../lib/dates.js';
 import { logger } from '../lib/logger.js';
+import { ambilBatch, ambilFarmerUntuk, ambilFoto, buatAlert, LABEL_STATUS } from './batches.js';
+import { cacheGet, cacheSet } from './cache.js';
+import { chain } from './chain/index.js';
+import { hashFromRow } from './hash/index.js';
+import { ipfs } from './ipfs/index.js';
+import { aggregateForBatch } from './metrics.js';
+import { QUALITY_CLASS_LABEL, QUALITY_PARAMS, readQualityParams } from './quality.js';
 
-// ═══════════════════════════════════════════════════════════════════════
-// Cache pembacaan blockchain — BUKAN cache putusan verifikasi.
+// Verifikasi publik (PRD v1.2 F-05). Tanpa login, tanpa data pribadi konsumen.
 //
-// PRD F-05 meminta hasil verifikasi di-cache 5 menit. Kalau yang di-cache
-// adalah PUTUSANNYA, maka data yang dirusak di database akan tetap tampil
-// "Terverifikasi" selama 5 menit -- dan AC-07 gagal.
-//
-// Jadi yang di-cache hanya pembacaan dari rantai (itu immutable, aman
-// di-cache lama), sementara perbandingan hash dihitung ulang di SETIAP
-// request. Perbandingan hash biayanya nol; yang mahal adalah panggilan RPC.
-//
-// Catatan: cache ini in-memory, jadi berlaku per proses. Untuk pilot dengan
-// satu instance itu cukup. Kalau nanti jalan multi-instance, ganti isi dua
-// fungsi di bawah dengan Redis -- tidak ada pemanggil yang perlu berubah.
-// ═══════════════════════════════════════════════════════════════════════
-const TTL_MS = 5 * 60_000;
-const cacheRantai = new Map();
+// Yang di-cache hanya pembacaan blockchain (lihat cache.js). Hash dari
+// database dihitung ulang di SETIAP request, jadi data yang dirusak langsung
+// memunculkan peringatan (AC-07) -- tidak tertunda sampai cache kedaluwarsa.
 
-function bacaCache(batchId) {
-  const entri = cacheRantai.get(batchId);
-  if (!entri) return null;
-  if (Date.now() - entri.at > TTL_MS) {
-    cacheRantai.delete(batchId);
-    return null;
-  }
-  return entri.value;
+const BADGE = {
+  VERIFIED: 'VERIFIED — Asal & Keamanan Terverifikasi',
+  DATA_WARNING: 'DATA WARNING — Data batch tidak cocok dengan catatan blockchain',
+  REJECTED: 'DITOLAK — Batch ini ditolak saat serah terima',
+  NOT_RECORDED: 'Belum tercatat di blockchain',
+  CHAIN_UNAVAILABLE: 'Blockchain sedang tidak bisa dihubungi',
+};
+
+// Ringkasan IoT yang ditampilkan ke konsumen: hanya time-series selama
+// giling / di gudang, bukan parameter mutu (itu ditampilkan terpisah).
+const METRIK_RINGKASAN = ['moistureContentPct', 'temperatureC', 'humidityPct'];
+
+async function bacaRantai(tokenId) {
+  const kunci = `chain:${chain.mode}:${tokenId}`;
+  const tersimpan = await cacheGet(kunci);
+  if (tersimpan) return { ...tersimpan, source: 'cache' };
+
+  const hasil = await chain.verifyBatch(tokenId);
+  // Hanya yang sudah tercatat yang di-cache: catatan on-chain tidak berubah
+  // lagi, sedangkan "belum tercatat" bisa berubah beberapa detik kemudian.
+  if (hasil.exists) await cacheSet(kunci, hasil);
+  return { ...hasil, source: 'chain' };
 }
 
-function tulisCache(batchId, value) {
-  cacheRantai.set(batchId, { at: Date.now(), value });
-}
-
-export function bersihkanCache() {
-  cacheRantai.clear();
-}
-
-/**
- * Verifikasi publik (F-05). Tanpa login, tanpa data pribadi konsumen.
- */
-export async function verifikasiBatch(batchId, { baseUrl = '', userAgent = null } = {}) {
+async function riwayatSerahTerima(batchUuid) {
   const { rows } = await query(
-    `SELECT b.*, u.display_consent
-       FROM batches b
-       LEFT JOIN users u ON u.id = b.farmer_id
-      WHERE b.batch_id = $1`,
-    [batchId]
+    `SELECT e.event_type, e.payload, e.tx_hash, e.created_at, u.name AS actor_name
+       FROM batch_events e LEFT JOIN users u ON u.id = e.actor_id
+      WHERE e.batch_id = $1 AND e.event_type IN ('handoff','rejected') AND e.payload ? 'report'
+      ORDER BY e.created_at`,
+    [batchUuid]
   );
+  return rows.map((e) => ({
+    type: e.event_type === 'handoff' ? 'received' : 'rejected',
+    at: e.created_at,
+    distributorName: e.actor_name,
+    condition: e.payload.report?.condition ?? null,
+    reason: e.payload.report?.reason ?? null,
+    reportHash: e.payload.reportHash ?? null,
+    txHash: e.tx_hash,
+    explorerUrl: chain.explorerTxUrl(e.tx_hash),
+  }));
+}
 
-  if (rows.length === 0) throw notFound('Kode QR ini tidak terdaftar di sistem JejakPangan');
-  const batch = rows[0];
-
-  const agregat = await aggregateForBatch(batchId);
-
-  let dariRantai = bacaCache(batchId);
-  let sumberRantai = 'cache';
-  if (!dariRantai) {
-    dariRantai = await chain.verifyBatch(batchId);
-    tulisCache(batchId, dariRantai);
-    sumberRantai = 'chain';
+export async function verifikasiBatch(ref, { baseUrl = '', userAgent = null } = {}) {
+  let batch;
+  try {
+    batch = await ambilBatch(ref);
+  } catch {
+    throw notFound('Kode QR ini tidak terdaftar di sistem JejakPangan');
   }
 
-  // Hash dihitung ulang dari data DB saat ini, setiap request.
-  let cocok = false;
+  const tokenId = Number(batch.token_id);
+  const [farmer, photos, agregat, custody] = await Promise.all([
+    ambilFarmerUntuk(batch),
+    ambilFoto(batch.batch_id),
+    aggregateForBatch(batch.batch_id),
+    riwayatSerahTerima(batch.batch_id),
+  ]);
+
+  let rantai = { exists: false, hash: null, ipfsCid: null, timestamp: null, txHash: null, source: 'chain' };
+  let rantaiError = null;
+  try {
+    rantai = await bacaRantai(tokenId);
+  } catch (err) {
+    // RPC mati tidak boleh membuat halaman konsumen error 500.
+    rantaiError = err.message;
+    logger.warn({ tokenId, err: err.message }, 'Gagal membaca blockchain untuk verifikasi');
+  }
+
+  // Hash dihitung ulang dari database saat ini.
   let terhitung = null;
-  if (dariRantai.exists && batch.data_hash) {
-    const hasil = verifyHash({
-      batch,
-      metrics: agregat.forHash,
-      expectedHash: dariRantai.hash,
-      options: { metricDecimals: agregat.decimals },
-    });
-    cocok = hasil.matches;
-    terhitung = hasil.computed;
+  if (rantai.exists) {
+    try {
+      terhitung = hashFromRow(batch, { metrics: agregat.forHash, decimals: agregat.decimals }).hash;
+    } catch (err) {
+      logger.error({ tokenId, err: err.message }, 'Hash batch tidak bisa dihitung ulang');
+    }
   }
 
-  const terverifikasi = dariRantai.exists && cocok;
+  const cidCocok = String(batch.hash_version) === '1' || rantai.ipfsCid === batch.metadata_cid;
+  const verified = Boolean(rantai.exists && terhitung && terhitung === rantai.hash && cidCocok);
 
-  // AC-07: data diubah di DB tanpa update blockchain -> peringatan, dan admin
-  // diberi tahu. Ini kejadian serius: entah ada yang mengubah data secara
-  // manual, atau ada bug yang merusak determinisme hash.
-  if (dariRantai.exists && !cocok) {
+  // AC-07: data diubah di DB tanpa update blockchain -> peringatan + alert admin.
+  if (rantai.exists && !verified) {
     logger.error(
-      { batchId, hashDiDb: batch.data_hash, hashDiRantai: dariRantai.hash, hashDihitungUlang: terhitung },
-      'INTEGRITAS: hash batch tidak cocok dengan yang tercatat on-chain'
+      { tokenId, hashDiRantai: rantai.hash, hashDihitungUlang: terhitung, cidRantai: rantai.ipfsCid, cidDb: batch.metadata_cid },
+      'INTEGRITAS: data batch tidak cocok dengan catatan on-chain'
     );
-    await query(
-      `INSERT INTO alerts (batch_id, alert_type, message)
-       VALUES ($1, 'hash_mismatch', $2)`,
-      [batchId, `Hash batch tidak cocok dengan catatan on-chain. DB=${terhitung} rantai=${dariRantai.hash}`]
-    ).catch(() => {});
+    await buatAlert(null, {
+      batchId: batch.batch_id,
+      alertType: 'hash_mismatch',
+      message: `Data batch #${tokenId} tidak cocok dengan catatan on-chain. DB=${terhitung} rantai=${rantai.hash}`,
+    }).catch(() => {});
   }
 
-  await query(
-    `INSERT INTO scan_logs (batch_id, verified, user_agent) VALUES ($1, $2, $3)`,
-    [batchId, terverifikasi, userAgent ? String(userAgent).slice(0, 255) : null]
-  ).catch(() => {});
+  await query(`INSERT INTO scan_logs (batch_id, verified, user_agent) VALUES ($1, $2, $3)`, [
+    batch.batch_id,
+    verified,
+    userAgent ? String(userAgent).slice(0, 255) : null,
+  ]).catch(() => {});
 
-  const fotoUrl = batch.ipfs_cid ? ipfs.gatewayUrl(batch.ipfs_cid, baseUrl) : null;
+  let badge;
+  if (rantaiError) badge = 'CHAIN_UNAVAILABLE';
+  else if (!rantai.exists) badge = 'NOT_RECORDED';
+  else if (!verified) badge = 'DATA_WARNING';
+  else if (batch.status === 'rejected') badge = 'REJECTED';
+  else badge = 'VERIFIED';
 
-  // no.10: nama petani hanya ditampilkan kalau yang bersangkutan setuju.
-  // Koordinat GPS presisi TIDAK PERNAH masuk payload publik -- menampilkan
-  // titik lahan seseorang di halaman tanpa login adalah risiko nyata bagi
-  // mitra, bukan sekadar isu teknis.
+  const params = readQualityParams(batch);
+  const sumber = batch.quality_sources ?? {};
+
+  let warning = null;
+  if (badge === 'DATA_WARNING') warning = 'Data batch ini berbeda dengan yang tercatat di blockchain. Jangan gunakan sebagai jaminan keaslian.';
+  else if (badge === 'NOT_RECORDED')
+    warning =
+      batch.status === 'rejected'
+        ? 'Batch ini tidak lolos pemeriksaan dan tidak diedarkan.'
+        : 'Batch ini belum dikunci ke blockchain, jadi keasliannya belum bisa dipastikan.';
+  else if (badge === 'REJECTED') warning = 'Batch ini ditolak distributor saat serah terima. Lihat alasan di riwayat.';
+  else if (badge === 'CHAIN_UNAVAILABLE') warning = 'Status blockchain tidak bisa diperiksa saat ini. Coba lagi beberapa saat.';
+
   return {
-    batchId: batch.batch_id,
-    verified: terverifikasi,
+    batchId: tokenId,
+    verified,
+    badge: { status: badge, label: BADGE[badge] },
     status: batch.status,
+    statusLabel: LABEL_STATUS[batch.status] ?? batch.status,
 
-    produsen: batch.display_consent ? batch.farmer_name : 'Petani mitra JejakPangan',
-    namaDitampilkan: Boolean(batch.display_consent),
-    penggilingan: batch.mill_name ?? null,
-
-    varietas: batch.rice_variety,
-    tanggalPanen: batch.harvest_date,
-    tanggalGiling: batch.milling_finished_at,
-    // NUMERIC dikembalikan driver sebagai string demi menjaga presisi.
-    // Dikonversi di sini supaya bentuknya sama dengan endpoint lain --
-    // Frontend tidak perlu menebak kapan angka datang sebagai string.
-    beratKg: Number(batch.weight_kg),
-
-    mutu: {
-      grade: batch.grade,
-      rulesetVersion: batch.grading_ruleset_version,
-      dinilai: batch.grade !== 'UNGRADED',
+    product: {
+      riceVariety: batch.rice_variety,
+      qualityClass: batch.quality_class,
+      qualityClassLabel: batch.quality_class ? QUALITY_CLASS_LABEL[batch.quality_class] : null,
+      harvestDate: batch.harvest_date,
+      millingDate: dateJakarta(batch.milling_finished_at),
+      weightKg: Number(batch.final_weight_kg ?? batch.weight_kg),
+      unitCount: batch.unit_count,
+      millName: batch.mill_name ?? null,
     },
 
-    iot: {
-      tersedia: batch.iot_data_flag && agregat.hasData,
-      totalSampel: agregat.totalSamples,
-      metrik: Object.values(agregat.perMetric).map((m) => ({
-        key: m.metricKey,
-        label: m.label,
-        unit: m.unit,
-        rataRata: m.average,
+    // Nama petani hanya kalau consent tercatat (NFR PRD §7.2). Koordinat sawah
+    // TIDAK PERNAH masuk payload publik.
+    origin: {
+      producerName: farmer?.consent_recorded ? farmer.farmer_name : 'Petani mitra JejakPangan',
+      nameDisclosed: Boolean(farmer?.consent_recorded),
+      villageName: farmer?.village_name ?? null,
+      regionCode: farmer?.region_code ?? null,
+    },
+
+    quality: {
+      graded: Boolean(batch.quality_class),
+      rulesetVersion: batch.grading_ruleset_version,
+      params: QUALITY_PARAMS.map((p) => ({
+        key: p.key,
+        label: p.label,
+        unit: p.unit,
+        value: params[p.key],
+        source: sumber[p.key] ?? null,
       })),
     },
 
-    foto: fotoUrl ? { url: fotoUrl, cid: batch.ipfs_cid, simulated: ipfs.mode === 'simulated' } : null,
-
-    blockchain: {
-      tercatat: dariRantai.exists,
-      txHash: dariRantai.txHash ?? batch.tx_hash,
-      network: dariRantai.simulated ? 'simulated' : 'polygon',
-      // Ditampilkan apa adanya supaya tidak ada yang mengira data pilot sudah
-      // benar-benar terkunci di blockchain publik padahal masih simulasi.
-      simulasi: dariRantai.simulated === true,
-      explorerUrl: dariRantai.simulated ? null : dariRantai.explorerUrl ?? null,
-      sumberData: sumberRantai,
+    iot: {
+      available: Boolean(batch.iot_data_flag && agregat.hasData),
+      dataFlag: batch.iot_data_flag,
+      averages: Object.values(agregat.perMetric)
+        .filter((m) => METRIK_RINGKASAN.includes(m.metricKey))
+        .map((m) => ({ key: m.metricKey, label: m.label, unit: m.unit, average: m.average, min: m.min, max: m.max, samples: m.sampleCount })),
     },
 
-    peringatan: terverifikasi
-      ? null
-      : dariRantai.exists
-        ? 'Data batch ini berbeda dengan yang tercatat di blockchain. Jangan gunakan sebagai jaminan keaslian.'
-        : 'Batch ini belum dikunci ke blockchain, jadi keasliannya belum bisa dipastikan.',
+    photos: photos.map((p) => ({ cid: p.ipfs_cid, url: ipfs.gatewayUrl(p.ipfs_cid, baseUrl) })),
 
-    diverifikasiPada: new Date().toISOString(),
+    blockchain: {
+      recorded: rantai.exists,
+      network: chain.describe().network,
+      simulated: chain.mode === 'simulated',
+      contractAddress: chain.describe().contractAddress,
+      txHash: rantai.txHash ?? batch.tx_hash,
+      explorerUrl: chain.explorerTxUrl(rantai.txHash ?? batch.tx_hash),
+      tokenUrl: rantai.exists ? chain.explorerTokenUrl(tokenId) : null,
+      dataHash: rantai.hash,
+      recomputedHash: terhitung,
+      hashVersion: batch.hash_version,
+      metadataCid: batch.metadata_cid,
+      metadataUrl: batch.metadata_cid ? ipfs.gatewayUrl(batch.metadata_cid, baseUrl) : null,
+      recordedAt: rantai.timestamp,
+      source: rantai.source,
+      error: rantaiError,
+    },
+
+    custody,
+    warning,
+    verifiedAt: new Date().toISOString(),
   };
 }

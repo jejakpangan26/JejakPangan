@@ -1,43 +1,73 @@
-import { query, withTransaction } from '../db/pool.js';
-import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
-import { computeHash, verifyHash, CURRENT_HASH_VERSION } from './hash/index.js';
-import { aggregateForBatch } from './metrics.js';
-import { gradeBatch, CURRENT_RULESET } from './grading.js';
+import { config } from '../config.js';
+import { query } from '../db/pool.js';
+import { forbidden, notFound } from '../lib/errors.js';
 import { chain } from './chain/index.js';
+import { ipfs } from './ipfs/index.js';
+import { QUALITY_CLASS_LABEL, readQualityParams } from './quality.js';
 
-// Alur status batch. Transisi yang tidak terdaftar di sini ditolak, supaya
-// tidak ada jalan pintas -- misalnya commit ke blockchain sebelum penggilingan
-// selesai, atau menghidupkan kembali batch yang sudah ditolak distributor.
-const TRANSISI = {
-  pending: ['milling', 'hashed'],
-  milling: ['hashed'],
-  hashed: ['on_chain'],
-  on_chain: ['in_transit', 'rejected'],
-  in_transit: ['delivered', 'rejected'],
-  delivered: [],
-  rejected: [],
-};
+// Akses data dan bentuk response batch. Logika alur (antrean, finalisasi,
+// commit, serah terima) ada di milling.js, commit.js, dan handoff.js.
 
-const LABEL_STATUS = {
-  pending: 'Menunggu penggilingan',
+export const LABEL_STATUS = {
+  draft: 'Draf (data sebelum PRD v1.2)',
+  queued: 'Menunggu antrean giling',
   milling: 'Sedang digiling',
-  hashed: 'Siap dikunci ke blockchain',
-  on_chain: 'Terkunci di blockchain',
-  in_transit: 'Diterima distributor',
-  delivered: 'Sampai ke pengecer',
-  rejected: 'Ditolak distributor',
+  iot_complete: 'Lolos uji mutu, menunggu pencatatan blockchain',
+  on_chain_minted: 'Tercatat di blockchain',
+  distributed: 'Diterima distributor',
+  rejected: 'Ditolak',
 };
 
-function pastikanTransisi(dari, ke) {
-  if (!TRANSISI[dari]?.includes(ke)) {
-    throw conflict(
-      `Batch berstatus "${LABEL_STATUS[dari] ?? dari}" tidak bisa dipindahkan ke "${LABEL_STATUS[ke] ?? ke}"`,
-      { from: dari, to: ke, allowed: TRANSISI[dari] ?? [] }
-    );
-  }
+export const LABEL_PENOLAKAN = {
+  quality: 'Tidak memenuhi standar mutu SNI 6128:2020',
+  distributor: 'Ditolak distributor',
+  cancelled: 'Dibatalkan',
+};
+
+export const STATUS_TERCATAT = ['on_chain_minted', 'distributed'];
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const num = (v) => (v === null || v === undefined ? null : Number(v));
+
+/**
+ * Referensi batch dari URL: tokenId (angka di QR) atau UUID internal.
+ * Distributor memindai QR yang berisi tokenId, dashboard memakai UUID --
+ * keduanya diterima di endpoint yang sama.
+ */
+export function kondisiRef(ref) {
+  const s = String(ref ?? '').trim();
+  if (/^[1-9]\d{0,17}$/.test(s)) return { sql: 'token_id = $1', value: s };
+  if (UUID_RE.test(s)) return { sql: 'batch_id = $1', value: s.toLowerCase() };
+  // Bentuk lain tidak pernah valid. Dijawab 404, bukan diteruskan ke Postgres
+  // yang akan membalas "invalid input syntax for type uuid" sebagai error 500.
+  return null;
 }
 
-async function catatEvent(client, { batchId, eventType, actorId = null, payload = null, dataHash = null, txHash = null }) {
+export async function ambilBatch(ref, client = null) {
+  const k = kondisiRef(ref);
+  if (!k) throw notFound(`Batch ${ref} tidak ditemukan`);
+  const q = client ? client.query.bind(client) : query;
+  const { rows } = await q(`SELECT * FROM batches WHERE ${k.sql}`, [k.value]);
+  if (rows.length === 0) throw notFound(`Batch ${ref} tidak ditemukan`);
+  return rows[0];
+}
+
+export async function ambilFarmerUntuk(batch) {
+  if (!batch.farmer_id) return null;
+  const { rows } = await query('SELECT * FROM farmers WHERE farmer_id = $1', [batch.farmer_id]);
+  return rows[0] ?? null;
+}
+
+export async function ambilFoto(batchUuid) {
+  const { rows } = await query(
+    `SELECT ipfs_cid, position, mime_type, size_bytes, created_at
+       FROM batch_photos WHERE batch_id = $1 ORDER BY position`,
+    [batchUuid]
+  );
+  return rows;
+}
+
+export async function catatEvent(client, { batchId, eventType, actorId = null, payload = null, dataHash = null, txHash = null }) {
   await client.query(
     `INSERT INTO batch_events (batch_id, event_type, actor_id, payload, data_hash, tx_hash)
      VALUES ($1, $2, $3, $4, $5, $6)`,
@@ -45,70 +75,197 @@ async function catatEvent(client, { batchId, eventType, actorId = null, payload 
   );
 }
 
-export async function ambilBatch(batchId) {
-  const { rows } = await query(`SELECT * FROM batches WHERE batch_id = $1`, [batchId]);
-  if (rows.length === 0) throw notFound(`Batch ${batchId} tidak ditemukan`);
-  return rows[0];
-}
-
-// Petani hanya boleh menyentuh batch miliknya sendiri. Inilah gunanya kolom
-// farmer_id yang tidak ada di skema PRD -- tanpa FK ke users, pengecekan ini
-// tidak mungkin dilakukan dengan aman.
-function pastikanPemilik(batch, user) {
-  if (user.role === 'admin') return;
-  if (user.role === 'farmer' && batch.farmer_id === user.id) return;
-  throw forbidden('Batch ini bukan milik akun Anda');
-}
-
-// ─── F-01: buat batch ──────────────────────────────────────────────────
-export async function buatBatch(data, user) {
-  const { rows } = await query(
-    `INSERT INTO batches (farmer_id, farmer_name, rice_variety, harvest_date, weight_kg,
-                          location_lat, location_lng, notes, mill_name, partner_batch_no,
-                          hash_version, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'pending')
-     RETURNING *`,
-    [
-      user.id,
-      data.farmerName,
-      data.riceVariety,
-      data.harvestDate,
-      data.weightKg,
-      data.locationLat ?? null,
-      data.locationLng ?? null,
-      data.notes ?? null,
-      data.millName ?? null,
-      data.partnerBatchNo ?? null,
-      CURRENT_HASH_VERSION,
-    ]
+// Alert yang sama untuk batch yang sama tidak ditumpuk selama belum ditangani.
+export async function buatAlert(client, { batchId = null, alertType, metricKey = null, actual = null, threshold = null, message }) {
+  const q = client ? client.query.bind(client) : query;
+  await q(
+    `INSERT INTO alerts (batch_id, alert_type, metric_key, actual_value, threshold_value, message)
+     SELECT $1::uuid, $2::varchar, $3::varchar, $4::numeric, $5::numeric, $6::text
+      WHERE NOT EXISTS (
+        SELECT 1 FROM alerts
+         WHERE batch_id IS NOT DISTINCT FROM $1::uuid AND alert_type = $2::varchar
+           AND metric_key IS NOT DISTINCT FROM $3::varchar AND acknowledged_at IS NULL)`,
+    [batchId, alertType, metricKey, actual, threshold, message]
   );
-
-  const batch = rows[0];
-  await withTransaction((c) => catatEvent(c, { batchId: batch.batch_id, eventType: 'created', actorId: user.id }));
-  return batch;
 }
 
-// ─── Daftar batch ──────────────────────────────────────────────────────
-export async function daftarBatch({ status, riceVariety, dariTanggal, sampaiTanggal, farmerId }, { limit, offset }) {
+export async function posisiAntrean(batch) {
+  if (batch.status !== 'queued') return null;
+  // Dibandingkan sepenuhnya di SQL. Kalau queued_at dikirim balik dari JS,
+  // Date hanya membawa milidetik sementara Postgres menyimpan mikrodetik --
+  // batch jadi "lebih baru dari dirinya sendiri" dan posisinya 0.
+  const { rows } = await query(
+    `SELECT count(*)::int AS n
+       FROM batches q JOIN batches saya ON saya.batch_id = $1
+      WHERE q.status = 'queued'
+        AND q.device_id IS NOT DISTINCT FROM saya.device_id
+        AND (q.queued_at, q.token_id) <= (saya.queued_at, saya.token_id)`,
+    [batch.batch_id]
+  );
+  return rows[0].n;
+}
+
+/** Siapa boleh melihat detail batch ini. */
+export function pastikanBolehLihat(batch, user) {
+  if (user.role === 'admin' || user.role === 'mill_operator') return;
+  if (user.role === 'distributor' && (STATUS_TERCATAT.includes(batch.status) || batch.rejection_source === 'distributor')) {
+    return;
+  }
+  throw forbidden('Batch ini belum bisa dilihat oleh akun Anda');
+}
+
+export function aksiTersedia(b, role) {
+  const aksi = [];
+  const operator = role === 'mill_operator' || role === 'admin';
+  const v2 = String(b.hash_version) === '2';
+
+  if (operator && v2) {
+    if (['queued', 'milling', 'iot_complete'].includes(b.status)) aksi.push('uploadPhotos');
+    if (b.status === 'queued') aksi.push('cancel');
+    if (b.status === 'milling') aksi.push('finishMilling', 'inputQuality', 'cancel');
+    if (b.status === 'iot_complete') aksi.push('commit');
+  }
+  if (operator && STATUS_TERCATAT.includes(b.status)) aksi.push('printQr');
+  if (role === 'distributor' && b.status === 'on_chain_minted') aksi.push('accept', 'reject');
+  return aksi;
+}
+
+export function verifyUrl(tokenId) {
+  return `${config.publicVerifyBaseUrl}/verify/${tokenId}`;
+}
+
+export function bentukBatch(b, { role = null, farmer = null, photos = null, queuePosition = null, baseUrl = '' } = {}) {
+  const tokenId = Number(b.token_id);
+  const tercatat = STATUS_TERCATAT.includes(b.status) || (b.status === 'rejected' && b.rejection_source === 'distributor');
+  const lihatNama = role === 'admin' || role === 'mill_operator' || farmer?.consent_recorded;
+
+  return {
+    batchId: b.batch_id,
+    tokenId,
+    farmerId: b.farmer_id,
+    farmer: farmer
+      ? {
+          farmerId: farmer.farmer_id,
+          // Nama petani hanya untuk operator/admin, atau kalau yang
+          // bersangkutan sudah memberi consent (NFR PRD §7.2).
+          farmerName: lihatNama ? farmer.farmer_name : null,
+          villageName: farmer.village_name,
+          regionCode: farmer.region_code,
+        }
+      : null,
+
+    riceVariety: b.rice_variety,
+    harvestDate: b.harvest_date,
+    weightKg: num(b.weight_kg),
+    packageSizeKg: num(b.package_size_kg),
+    unitCount: b.unit_count,
+    iotWeightKg: num(b.iot_weight_kg),
+    finalWeightKg: num(b.final_weight_kg),
+    locationLat: num(b.location_lat),
+    locationLng: num(b.location_lng),
+    notes: b.notes,
+    millName: b.mill_name,
+    partnerBatchNo: b.partner_batch_no,
+
+    status: b.status,
+    statusLabel: LABEL_STATUS[b.status] ?? b.status,
+    queuePosition,
+    deviceId: b.device_id,
+
+    quality: {
+      params: readQualityParams(b),
+      sources: b.quality_sources ?? {},
+      qualityClass: b.quality_class,
+      qualityClassLabel: b.quality_class ? QUALITY_CLASS_LABEL[b.quality_class] : null,
+      rulesetVersion: b.grading_ruleset_version,
+      iotDataFlag: b.iot_data_flag,
+    },
+
+    rejection:
+      b.status === 'rejected'
+        ? { source: b.rejection_source, sourceLabel: LABEL_PENOLAKAN[b.rejection_source] ?? null, reason: b.rejection_reason }
+        : null,
+
+    chain: {
+      hashVersion: b.hash_version,
+      dataHash: b.data_hash ? b.data_hash.trim() : null,
+      metadataCid: b.metadata_cid,
+      metadataUrl: b.metadata_cid ? ipfs.gatewayUrl(b.metadata_cid, baseUrl) : null,
+      txHash: b.tx_hash,
+      explorerUrl: chain.explorerTxUrl(b.tx_hash),
+      tokenUrl: tercatat ? chain.explorerTokenUrl(tokenId) : null,
+      network: chain.describe().network,
+      simulated: chain.mode === 'simulated',
+      commitAttempts: b.commit_attempts,
+      lastCommitError: b.last_commit_error,
+    },
+
+    qr: tercatat
+      ? {
+          verifyUrl: verifyUrl(tokenId),
+          pngUrl: `${baseUrl}/api/v1/qr/${tokenId}?format=png`,
+          svgUrl: `${baseUrl}/api/v1/qr/${tokenId}?format=svg`,
+        }
+      : null,
+
+    photos: photos
+      ? photos.map((p) => ({
+          cid: p.ipfs_cid,
+          url: ipfs.gatewayUrl(p.ipfs_cid, baseUrl),
+          position: p.position,
+          mimeType: p.mime_type,
+          sizeBytes: p.size_bytes,
+        }))
+      : undefined,
+
+    timestamps: {
+      createdAt: b.created_at,
+      queuedAt: b.queued_at,
+      millingStartedAt: b.milling_started_at,
+      finishRequestedAt: b.finish_requested_at,
+      iotResultAt: b.iot_result_at,
+      millingFinishedAt: b.milling_finished_at,
+      mintedAt: b.minted_at,
+      distributedAt: b.distributed_at,
+      updatedAt: b.updated_at,
+    },
+
+    availableActions: aksiTersedia(b, role),
+
+    // Batch hash v1 (sebelum PRD v1.2) masih membawa nama petani dan grade lama.
+    legacy: String(b.hash_version) === '1' ? { farmerName: b.farmer_name, grade: b.grade } : undefined,
+  };
+}
+
+export async function daftarBatch({ status, riceVariety, farmerId, dariTanggal, sampaiTanggal, q }, { limit, offset }, user) {
   const syarat = [];
   const nilai = [];
-
   const tambah = (sql, v) => {
     nilai.push(v);
-    syarat.push(sql.replace('?', `$${nilai.length}`));
+    syarat.push(sql.replaceAll('?', `$${nilai.length}`));
   };
 
   if (status) tambah('b.status = ?', status);
   if (riceVariety) tambah('b.rice_variety = ?', riceVariety);
+  if (farmerId) tambah('b.farmer_id = ?', farmerId);
   if (dariTanggal) tambah('b.harvest_date >= ?', dariTanggal);
   if (sampaiTanggal) tambah('b.harvest_date <= ?', sampaiTanggal);
-  if (farmerId) tambah('b.farmer_id = ?', farmerId);
+  if (q) tambah(`(b.token_id::text = ? OR lower(coalesce(f.farmer_name, b.farmer_name, '')) LIKE '%' || lower(?) || '%')`, q);
+
+  // Distributor hanya melihat batch yang sudah tercatat dan siap diterima,
+  // plus yang pernah ia tolak. Pembatasan dipaksakan di server.
+  if (user.role === 'distributor') {
+    syarat.push(`(b.status IN ('on_chain_minted','distributed') OR b.rejection_source = 'distributor')`);
+  }
 
   const where = syarat.length ? `WHERE ${syarat.join(' AND ')}` : '';
 
   const { rows } = await query(
-    `SELECT b.*, count(*) OVER() AS total_baris
+    `SELECT b.*, f.farmer_name AS f_farmer_name, f.village_name AS f_village_name,
+            f.region_code AS f_region_code, f.consent_recorded AS f_consent,
+            count(*) OVER() AS total_baris
        FROM batches b
+       LEFT JOIN farmers f ON f.farmer_id = b.farmer_id
        ${where}
       ORDER BY b.created_at DESC
       LIMIT $${nilai.length + 1} OFFSET $${nilai.length + 2}`,
@@ -116,195 +273,40 @@ export async function daftarBatch({ status, riceVariety, dariTanggal, sampaiTang
   );
 
   const total = rows.length > 0 ? Number(rows[0].total_baris) : 0;
-  return { rows: rows.map(({ total_baris, ...r }) => r), total };
-}
-
-// ─── no.09: penanda mulai dan selesai giling ───────────────────────────
-// Dua sentuhan manusia, sisanya otomatis. Tanpa penanda eksplisit, dua batch
-// yang digiling berurutan akan tercampur readings-nya -- dan itu baru
-// ketahuan setelah hash-nya terlanjur dikunci.
-export async function mulaiGiling(batchId, user) {
-  const batch = await ambilBatch(batchId);
-  pastikanPemilik(batch, user);
-  pastikanTransisi(batch.status, 'milling');
-
-  const lain = await query(
-    `SELECT batch_id FROM batches WHERE status = 'milling' AND batch_id <> $1 LIMIT 1`,
-    [batchId]
-  );
-  if (lain.rows.length > 0) {
-    throw conflict(
-      'Masih ada batch lain yang sedang digiling. Selesaikan dulu sebelum memulai batch baru.',
-      { batchAktif: lain.rows[0].batch_id }
-    );
-  }
-
-  return withTransaction(async (c) => {
-    const { rows } = await c.query(
-      `UPDATE batches SET status='milling', milling_started_at=now(), updated_at=now()
-        WHERE batch_id=$1 RETURNING *`,
-      [batchId]
-    );
-    await catatEvent(c, { batchId, eventType: 'milling_started', actorId: user.id });
-    return rows[0];
-  });
-}
-
-// ─── Selesai giling: agregasi IoT, nilai mutu, hitung hash ─────────────
-export async function selesaiGiling(batchId, user) {
-  const batch = await ambilBatch(batchId);
-  pastikanPemilik(batch, user);
-  pastikanTransisi(batch.status, 'hashed');
-
-  if (!batch.ipfs_cid) {
-    throw badRequest('Batch belum punya foto kemasan. Unggah minimal satu foto sebelum menyelesaikan penggilingan.');
-  }
-
-  const agregat = await aggregateForBatch(batchId);
-  const penilaian = gradeBatch(agregat.forHash, CURRENT_RULESET);
-
-  // AC-13: tanpa data IoT, batch tetap boleh dikunci -- hanya ditandai
-  // iot_data_flag=false dan mutunya UNGRADED. Sistem tidak berhenti karena
-  // sensor mati, tapi juga tidak mengarang angka.
-  const adaIot = agregat.hasData;
-
-  const calon = {
-    ...batch,
-    grade: penilaian.grade,
-    grading_ruleset_version: penilaian.rulesetVersion,
+  return {
+    total,
+    items: rows.map((r) => {
+      const farmer = r.farmer_id
+        ? {
+            farmer_id: r.farmer_id,
+            farmer_name: r.f_farmer_name,
+            village_name: r.f_village_name,
+            region_code: r.f_region_code,
+            consent_recorded: r.f_consent,
+          }
+        : null;
+      return { row: r, farmer };
+    }),
   };
-
-  const { hash } = computeHash(calon, agregat.forHash, {
-    metricDecimals: agregat.decimals,
-    hashVersion: batch.hash_version,
-  });
-
-  return withTransaction(async (c) => {
-    const { rows } = await c.query(
-      `UPDATE batches
-          SET status='hashed', milling_finished_at=now(), data_hash=$2,
-              grade=$3, grading_ruleset_version=$4, iot_data_flag=$5, updated_at=now()
-        WHERE batch_id=$1 RETURNING *`,
-      [batchId, hash, penilaian.grade, penilaian.rulesetVersion, adaIot]
-    );
-
-    await catatEvent(c, {
-      batchId,
-      eventType: 'milling_finished',
-      actorId: user.id,
-      payload: { metrics: agregat.perMetric, totalSamples: agregat.totalSamples },
-    });
-    await catatEvent(c, {
-      batchId,
-      eventType: 'hashed',
-      actorId: user.id,
-      payload: { grade: penilaian.grade, reasons: penilaian.reasons, iotDataFlag: adaIot },
-      dataHash: hash,
-    });
-
-    return { batch: rows[0], grading: penilaian, metrics: agregat.perMetric };
-  });
 }
 
-// ─── F-03: kunci hash ke blockchain ────────────────────────────────────
-export async function commitBatch(batchId, user) {
-  const batch = await ambilBatch(batchId);
-  pastikanPemilik(batch, user);
-  pastikanTransisi(batch.status, 'on_chain');
-
-  if (!batch.data_hash) throw badRequest('Batch belum punya hash. Selesaikan penggilingan lebih dulu.');
-  if (!batch.ipfs_cid) throw badRequest('Batch belum punya CID foto. Tidak bisa dikunci ke blockchain.');
-
-  const hasil = await chain.recordBatch({
-    batchId,
-    dataHash: batch.data_hash,
-    ipfsCid: batch.ipfs_cid,
-    timestamp: new Date(),
-  });
-
-  return withTransaction(async (c) => {
-    const { rows } = await c.query(
-      `UPDATE batches SET status='on_chain', tx_hash=$2, updated_at=now()
-        WHERE batch_id=$1 RETURNING *`,
-      [batchId, hasil.txHash]
-    );
-    await catatEvent(c, {
-      batchId,
-      eventType: 'committed',
-      actorId: user.id,
-      payload: { network: hasil.network, simulated: hasil.simulated === true },
-      dataHash: batch.data_hash,
-      txHash: hasil.txHash,
-    });
-    return { batch: rows[0], chain: hasil };
-  });
-}
-
-// ─── F-06 & F-10: distributor menerima atau menolak ────────────────────
-export async function terimaBatch(batchId, data, user) {
-  const batch = await ambilBatch(batchId);
-  pastikanTransisi(batch.status, 'in_transit');
-
-  const hasil = await chain.addHandoff({
-    batchId,
-    actorRef: user.id,
-    conditionHash: data.condition,
-    timestamp: new Date(),
-  });
-
-  return withTransaction(async (c) => {
-    const { rows } = await c.query(
-      `UPDATE batches SET status='in_transit', updated_at=now() WHERE batch_id=$1 RETURNING *`,
-      [batchId]
-    );
-    await catatEvent(c, {
-      batchId,
-      eventType: 'handoff',
-      actorId: user.id,
-      payload: { condition: data.condition, notes: data.notes ?? null, photoCid: data.photoCid ?? null },
-      txHash: hasil.txHash,
-    });
-    return { batch: rows[0], chain: hasil };
-  });
-}
-
-export async function tolakBatch(batchId, data, user) {
-  const batch = await ambilBatch(batchId);
-  pastikanTransisi(batch.status, 'rejected');
-
-  const hasil = await chain.addHandoff({
-    batchId,
-    actorRef: user.id,
-    conditionHash: `rejected:${data.reason}`,
-    timestamp: new Date(),
-  });
-
-  return withTransaction(async (c) => {
-    const { rows } = await c.query(
-      `UPDATE batches SET status='rejected', updated_at=now() WHERE batch_id=$1 RETURNING *`,
-      [batchId]
-    );
-    await catatEvent(c, {
-      batchId,
-      eventType: 'rejected',
-      actorId: user.id,
-      payload: { reason: data.reason, notes: data.notes ?? null, photoCid: data.photoCid ?? null },
-      txHash: hasil.txHash,
-    });
-    return { batch: rows[0], chain: hasil };
-  });
-}
-
-export async function riwayatBatch(batchId) {
+export async function riwayatBatch(batchUuid) {
   const { rows } = await query(
     `SELECT e.event_type, e.payload, e.data_hash, e.tx_hash, e.created_at, u.name AS actor_name, u.role AS actor_role
        FROM batch_events e
        LEFT JOIN users u ON u.id = e.actor_id
       WHERE e.batch_id = $1
-      ORDER BY e.created_at ASC`,
-    [batchId]
+      ORDER BY e.created_at ASC, e.id ASC`,
+    [batchUuid]
   );
-  return rows;
+  return rows.map((e) => ({
+    eventType: e.event_type,
+    payload: e.payload,
+    dataHash: e.data_hash ? e.data_hash.trim() : null,
+    txHash: e.tx_hash,
+    explorerUrl: chain.explorerTxUrl(e.tx_hash),
+    actorName: e.actor_name,
+    actorRole: e.actor_role,
+    createdAt: e.created_at,
+  }));
 }
-
-export { LABEL_STATUS, TRANSISI, pastikanPemilik };

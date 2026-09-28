@@ -11,7 +11,10 @@ export function createApp() {
   const app = express();
 
   app.disable('x-powered-by');
-  app.use(helmet());
+  // CORP cross-origin: QR, foto, dan metadata dimuat lewat <img>/<a> dari
+  // origin Frontend yang berbeda port/domain. Default helmet (same-origin)
+  // membuat browser memblokirnya diam-diam.
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(
     cors({
       origin: config.corsOrigins,
