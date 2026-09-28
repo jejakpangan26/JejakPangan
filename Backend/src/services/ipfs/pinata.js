@@ -98,6 +98,56 @@ export async function pinJson(content, { name } = {}) {
   return { cid: hasil.cid, size: hasil.size, simulated: false };
 }
 
-export function gatewayUrl(cid) {
-  return `${config.PINATA_GATEWAY}/ipfs/${cid}`;
+// URL untuk browser selalu lewat server ini (GET /api/v1/files/:cid), sama
+// seperti mode simulasi. Gateway khusus Pinata menolak request tanpa gateway
+// key, dan key itu tidak boleh sampai ke browser. Pihak ketiga yang mau
+// memverifikasi tanpa server kita tetap bisa memakai CID-nya di gateway IPFS
+// mana pun.
+export function gatewayUrl(cid, baseUrl = '') {
+  return `${baseUrl}/api/v1/files/${cid}`;
+}
+
+const GATEWAY_TIMEOUT_MS = 15_000;
+// Foto dibatasi 5 MB saat diunggah (PRD F-02); metadata jauh lebih kecil.
+// Batas ini mencegah file tak terduga dimuat utuh ke memori.
+const MAKS_BYTE_GATEWAY = 6 * 1024 * 1024;
+
+/**
+ * Mengambil isi file dari gateway Pinata, dengan gateway key dikirim sebagai
+ * header (bukan query string, supaya tidak tercatat di log akses mana pun).
+ * Opsi gateway/key/timeoutMs hanya untuk test.
+ */
+export async function fetchFromGateway(
+  cid,
+  { gateway = config.PINATA_GATEWAY, key = config.PINATA_GATEWAY_KEY, timeoutMs = GATEWAY_TIMEOUT_MS } = {}
+) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const gagal = (detail) =>
+    new AppError(502, 'IPFS_UNAVAILABLE', 'File IPFS sedang tidak bisa diambil. Coba lagi beberapa saat.', detail);
+
+  try {
+    const res = await fetch(`${gateway}/ipfs/${cid}`, {
+      headers: key ? { 'x-pinata-gateway-token': key } : {},
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      await res.body?.cancel();
+      throw gagal(`Gateway menjawab ${res.status}`);
+    }
+
+    const panjang = Number(res.headers.get('content-length'));
+    if (panjang > MAKS_BYTE_GATEWAY) {
+      await res.body?.cancel();
+      throw gagal(`File ${panjang} byte melebihi batas ${MAKS_BYTE_GATEWAY}`);
+    }
+    const data = Buffer.from(await res.arrayBuffer());
+    if (data.length > MAKS_BYTE_GATEWAY) throw gagal(`File ${data.length} byte melebihi batas ${MAKS_BYTE_GATEWAY}`);
+    return data;
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    throw gagal(err.name === 'AbortError' ? `Timeout ${timeoutMs} ms` : err.message);
+  } finally {
+    clearTimeout(timer);
+  }
 }

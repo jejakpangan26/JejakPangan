@@ -22,8 +22,10 @@ npm test --workspace Blockchain        # jalankan test
 
 ## Apa yang berbeda dari kode di PRD v1.2, dan kenapa
 
-Kode contract di PRD v1.2 tidak bisa dipakai apa adanya. **Perubahan di bawah
-masih perlu persetujuan Hans sebelum deploy ke Amoy.**
+Kode contract di PRD v1.2 tidak bisa dipakai apa adanya. Versi dengan perubahan
+di bawah **sudah di-deploy ke Amoy (testnet)** pada 28 September 2026. Tetap
+perlu ditinjau Hans sebelum mainnet; kalau ada yang diubah, cukup deploy ulang
+ke alamat baru.
 
 | # | Di PRD v1.2 | Di sini | Alasan |
 |---|---|---|---|
@@ -47,6 +49,24 @@ cukup untuk pilot: distributor adalah titik akhir rantai yang dicatat (PRD
 §1.4), dan PolygonScan tetap menunjukkan batch ada "di tangan" distributor mana.
 
 ## Deploy ke Amoy
+
+### Yang sedang aktif
+
+| | |
+|---|---|
+| Contract | [`0x310730054CD85bF31A9D37bE226Bd9BD23Cd4E75`](https://amoy.polygonscan.com/address/0x310730054CD85bF31A9D37bE226Bd9BD23Cd4E75) |
+| Tx deploy | [`0x78e56711…70e7`](https://amoy.polygonscan.com/tx/0x78e5671127f5a254e4d9e8cbb6dfb7a266ba0d6855a5ab63850a5bd9a99970e7), blok 48771160, 28 Sep 2026 |
+| Admin (`DEFAULT_ADMIN_ROLE`) | `0x1363DAb7a3C12D40b43f6d58A60fda12dEf9C543` |
+| Minter (`MINTER_ROLE`, juga deployer) | `0x866dC6D8e3120A108Ccc3a4f6ce8C5c2183Ade63` |
+| Build | profil `production` (optimizer 200 runs), solc 0.8.34, cancun |
+| Batch uji pertama | #53: mint, serah terima, dan konfirmasi terima tercatat; hash cocok dengan halaman verifikasi |
+
+Biaya terukur di 30–32 gwei: deploy ≈0,064 POL, satu batch lengkap (mint +
+serah terima + konfirmasi) ≈0,015 POL. Fee deploy dikunci di
+`hardhat.config.js` (`ignition.maxFeePerGas`), karena saran fee RPC bisa di
+atas 50 gwei dan jatah faucet hanya 0,1 POL per hari.
+
+### Langkah deploy ulang
 
 1. Siapkan dua alamat: **admin** (sebaiknya Safe multi-sig) dan **minter**
    (wallet operasional backend). Isi saldo POL minter dari

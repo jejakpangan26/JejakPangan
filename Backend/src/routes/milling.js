@@ -36,7 +36,7 @@ millingRouter.get('/milling/queue', requireAuth, requireRole('mill_operator', 'a
 // lalu CID-nya dikirim sebagai photoCid.
 millingRouter.post('/upload/photo', requireAuth, unggahFoto.single('photo'), async (req, res) => {
   const [{ file, mimeType }] = periksaFoto(req.file ? [req.file] : []);
-  const pinned = await ipfs.pinFile(file.buffer, { filename: file.originalname, mimeType });
+  const pinned = await ipfs.pinFile(file.buffer, { filename: file.originalname, mimeType, uploadedBy: req.user.id });
   return ok(
     res,
     { cid: pinned.cid, url: ipfs.gatewayUrl(pinned.cid, baseUrl(req)), mimeType, sizeBytes: file.size, simulated: pinned.simulated === true },
