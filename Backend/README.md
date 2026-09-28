@@ -21,10 +21,15 @@ npm run dev:be                               # atau `npm run dev` untuk FE + BE 
 Mencoba alur IoT tanpa perangkat keras (tiga terminal):
 
 ```bash
-npm run broker --workspace Backend           # broker MQTT dev di 1883 (MQTT_DEV_PORT untuk port lain)
+npm run broker --workspace Backend           # broker MQTT dev di 1883; lewati kalau Mosquitto sudah jalan di 1883
 # Backend/.env: MQTT_URL=mqtt://127.0.0.1:1883, lalu npm run dev:be
-npm run simulate:device --workspace Backend -- --fast --profile premium
+node Backend/scripts/simulate-device.mjs --fast --profile premium
 ```
+
+Script yang menerima opsi (`simulate-device.mjs`, `login-wallet.mjs`) sengaja dijalankan
+langsung dengan `node`. PowerShell membuang `--` pada `npm run <script> -- --opsi`, sehingga
+opsinya ditelan npm dan script hanya menerima sisanya. Kalau tetap lewat npm di PowerShell,
+kutip tandanya: `npm run simulate:device --workspace Backend '--' --fast`.
 
 Simulator meniru gateway di pabrik: menunggu batch aktif, mengirim reading tiap
 2 detik (`--fast`), lalu hasil akhir. Profil: `premium`, `medium1`, `medium2`,

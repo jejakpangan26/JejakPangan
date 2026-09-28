@@ -1,9 +1,12 @@
 // Login Admin Pabrik (wallet / SIWE) tanpa Frontend dan tanpa MetaMask, untuk QA.
 //
-//   npm run login:wallet --workspace Backend
-//   npm run login:wallet --workspace Backend -- --key 0x<kunci> --api http://localhost:5000/api/v1
-//   npm run login:wallet --workspace Backend -- --detail      (+ nonce & tanda tangan yang dipakai)
-//   npm run login:wallet --workspace Backend -- --sign-only   (tanda tangani saja, verify manual)
+//   npm run login:wallet --workspace Backend                    (tanpa opsi)
+//   node Backend/scripts/login-wallet.mjs --key 0x<kunci> --api http://localhost:5000/api/v1
+//   node Backend/scripts/login-wallet.mjs --detail      (+ nonce & tanda tangan yang dipakai)
+//   node Backend/scripts/login-wallet.mjs --sign-only   (tanda tangani saja, verify manual)
+//
+// Opsi ditulis lewat `node` langsung: PowerShell membuang `--` pada
+// `npm run login:wallet -- --opsi`, sehingga opsinya ditelan npm.
 //
 // --detail dan --sign-only untuk QA: menguji tantangan yang dipakai dua kali
 // atau sudah kedaluwarsa, dengan mengirim nonce + tanda tangan itu sendiri ke
