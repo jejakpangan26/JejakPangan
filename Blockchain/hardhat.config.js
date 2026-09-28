@@ -35,6 +35,13 @@ export default defineConfig({
       chainId: 80002,
       url: configVariable('AMOY_RPC_URL'),
       accounts: [configVariable('AMOY_PRIVATE_KEY')],
+      // Base fee Amoy hampir nol dan tip minimumnya ±25 gwei, tapi saran fee
+      // dari RPC bisa di atas 50 gwei. Tanpa batas ini Ignition meminta
+      // saldo ±0,115 POL untuk deploy, lebih dari jatah faucet harian 0,1 POL.
+      ignition: {
+        maxFeePerGas: 35_000_000_000n,
+        maxPriorityFeePerGas: 30_000_000_000n,
+      },
     },
     polygon: {
       type: 'http',

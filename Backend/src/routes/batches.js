@@ -176,7 +176,7 @@ batchesRouter.post(
 
     const hasil = [];
     for (const [i, { file, mimeType }] of foto.entries()) {
-      const pinned = await ipfs.pinFile(file.buffer, { filename: file.originalname, mimeType });
+      const pinned = await ipfs.pinFile(file.buffer, { filename: file.originalname, mimeType, uploadedBy: req.user.id });
       hasil.push({ cid: pinned.cid, mimeType, sizeBytes: file.size, position: ada[0].n + i, simulated: pinned.simulated === true });
     }
 
