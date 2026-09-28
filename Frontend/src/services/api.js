@@ -20,11 +20,28 @@ api.interceptors.request.use(
 );
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // Tangani jika backend mengembalikan HTTP 200 tapi membawa flag success: false
+    if (response.data && response.data.success === false) {
+      const error = new Error(response.data.message || 'API Error');
+      error.response = response;
+      error.code = response.data.error?.code;
+      
+      if (error.code === 'UNAUTHORIZED' || response.status === 401) {
+        useAuthStore.getState().logout();
+      }
+
+      error.friendlyMessage =
+        response.data.message ?? 'Terjadi kesalahan dari server.';
+        
+      return Promise.reject(error);
+    }
+    return response;
+  },
   (error) => {
     // Token kedaluwarsa atau dicabut: bersihkan sesi supaya ProtectedRoute
     // langsung mengarahkan ke /login, bukan menampilkan halaman kosong.
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 || error.response?.data?.error?.code === 'UNAUTHORIZED') {
       useAuthStore.getState().logout();
     }
 
