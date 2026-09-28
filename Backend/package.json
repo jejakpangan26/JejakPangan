@@ -14,7 +14,8 @@
     "seed": "node db/seed.mjs",
     "broker": "node scripts/dev-broker.mjs",
     "simulate:device": "node scripts/simulate-device.mjs",
-    "test:int": "vitest run int.test"
+    "test:int": "vitest run int.test",
+    "login:wallet": "node scripts/login-wallet.mjs"
   },
   "license": "ISC",
   "dependencies": {
