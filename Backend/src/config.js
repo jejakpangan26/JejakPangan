@@ -86,6 +86,9 @@ const schema = z.object({
   // ── IPFS (Pinata) ─────────────────────────────────────────────────────
   PINATA_JWT: z.string().default(''),
   PINATA_GATEWAY: z.string().default('https://gateway.pinata.cloud'),
+  // Gateway khusus Pinata menolak request tanpa key. Hanya dipakai server
+  // (GET /files/:cid), tidak pernah dikirim ke browser.
+  PINATA_GATEWAY_KEY: z.string().default(''),
 
   // ── Verifikasi publik & QR ────────────────────────────────────────────
   // Isi QR: <PUBLIC_VERIFY_BASE_URL>/verify/<tokenId> (PRD F-04).

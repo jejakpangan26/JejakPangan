@@ -181,6 +181,44 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
     });
   });
 
+  describe('file IPFS (foto dan metadata)', () => {
+    // PNG 1x1 + byte acak di belakang IEND, supaya CID-nya baru di setiap run.
+    const png = () =>
+      Buffer.concat([
+        Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'),
+        Buffer.from(`uji-${Date.now()}-${Math.random()}`),
+      ]);
+
+    it('foto yang diunggah tercatat di ipfs_files dan bisa dibuka lewat URL dari API', async () => {
+      const up = await request(app)
+        .post('/api/v1/upload/photo')
+        .set(auth(akun.tokens.distributor))
+        .attach('photo', png(), { filename: 'bukti.png', contentType: 'image/png' });
+      expect(up.status).toBe(201);
+      const { cid, url } = up.body.data;
+      expect(new URL(url).pathname).toBe(`/api/v1/files/${cid}`);
+
+      const { rows } = await query('SELECT kind, mime_type, uploaded_by FROM ipfs_files WHERE cid = $1', [cid]);
+      expect(rows[0]).toMatchObject({ kind: 'photo', mime_type: 'image/png', uploaded_by: akun.ids.distributor });
+
+      const file = await request(app).get(new URL(url).pathname);
+      expect(file.status).toBe(200);
+      expect(file.headers['content-type']).toBe('image/png');
+      expect(file.headers['content-security-policy']).toMatch(/sandbox/);
+    });
+
+    it('metadata batch yang di-mint ikut tercatat', async () => {
+      const a = (await lihat(t.A)).body.data;
+      const { rows } = await query('SELECT kind, mime_type FROM ipfs_files WHERE cid = $1', [a.chain.metadataCid]);
+      expect(rows[0]).toEqual({ kind: 'metadata', mime_type: 'application/json' });
+    });
+
+    it('CID yang tidak diunggah backend tidak dilayani', async () => {
+      const res = await request(app).get('/api/v1/files/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy');
+      expect(res.status).toBe(404);
+    });
+  });
+
   describe('distributor (F-06 / F-10)', () => {
     it('menerima batch lewat tokenId dari QR -> distributed, riwayat serah terima muncul di halaman publik', async () => {
       const res = await request(app)

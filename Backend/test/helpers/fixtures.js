@@ -86,6 +86,11 @@ export async function bersihkan(akun) {
   const batchIds = rows.map((r) => r.batch_id);
 
   await query(`DELETE FROM chain_records WHERE batch_id = ANY($1::uuid[])`, [batchIds]);
+  await query(
+    `DELETE FROM ipfs_files WHERE uploaded_by = ANY($1::uuid[])
+        OR cid IN (SELECT metadata_cid FROM batches WHERE batch_id = ANY($2::uuid[]))`,
+    [userIds, batchIds]
+  );
   // Cascade: batch_events, iot_readings, iot_results, batch_photos, alerts, scan_logs.
   await query(`DELETE FROM batches WHERE batch_id = ANY($1::uuid[])`, [batchIds]);
   await query(`DELETE FROM farmers WHERE created_by = ANY($1::uuid[])`, [userIds]);
