@@ -5,6 +5,23 @@
   --color-jp-primary: #243E1F;
   --color-jp-action: #F8AD2D;
   --color-jp-secondary: #4D4D4D;
+
+  /* Palet tunggal, keputusan.md bagian 9. Nama token mengikuti kolom "Nama"
+     di tabel palet apa adanya, supaya gampang dicocokkan balik ke dokumen
+     itu dan ke aturan pemakaian di user-flow.md R13. Tiga baris pertama
+     nilainya sama dengan token di atas (jp-bg/jp-primary/jp-action) --
+     sengaja tidak digabung, karena token lama itu bagian dari struktur
+     yang sudah ada dan tidak boleh diubah (lihat CLAUDE.local.md). */
+  --color-jp-krem: #FBFAF8;
+  --color-jp-hijau-tua: #243E1F;
+  --color-jp-amber: #F8AD2D;
+  --color-jp-hijau-sekunder: #4F644A;
+  --color-jp-hijau-nonaktif: #9AA596;
+  --color-jp-hijau-garis: #D4D8D1;
+  --color-jp-hijau-muda: #E6E7E2;
+  --color-jp-amber-muda: #FAE7C5;
+  --color-jp-merah-tanah: #8B3123;
+  --color-jp-merah-muda: #F0E6E3;
 }
 
 body {
