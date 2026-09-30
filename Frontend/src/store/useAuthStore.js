@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { isValidRole } from '../utils/roles';
 
 // Sebelumnya store ini hanya hidup di memori, sementara services/api.js membaca
 // token dari localStorage -- dan tidak ada satu baris pun yang menulis ke sana.
@@ -17,8 +18,17 @@ const useAuthStore = create(
       token: null,
       role: null,
 
+      // Role yang tidak dikenal (mis. akun `farmer` lama, kalau pernah lolos
+      // dari backend) disimpan sebagai null, bukan string aslinya -- supaya
+      // tidak ada kode lain yang diam-diam memperlakukannya sebagai role
+      // sah. Lihat utils/roles.js untuk daftar role yang berlaku (3: admin,
+      // mill_operator, distributor).
       setCredentials: (user, token) =>
-        set({ user, token, role: user?.role ?? null }),
+        set({
+          user,
+          token,
+          role: isValidRole(user?.role) ? user.role : null,
+        }),
 
       logout: () => set({ user: null, token: null, role: null }),
 

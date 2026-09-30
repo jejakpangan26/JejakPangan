@@ -1,0 +1,32 @@
+// Role backend yang sah untuk akun, sesuai kontrak-api.md bagian 3
+// (`routes/users.js:17`) dan user-flow.md bagian 1. Role lama `farmer` tidak
+// termasuk -- akun itu tidak dipakai lagi (petani tidak punya akun sama
+// sekali, cek keputusan.md bagian 4).
+export const ROLES = {
+  MILL_OPERATOR: 'mill_operator',
+  DISTRIBUTOR: 'distributor',
+  ADMIN: 'admin',
+};
+
+export const VALID_ROLES = Object.values(ROLES);
+
+export function isValidRole(role) {
+  return VALID_ROLES.includes(role);
+}
+
+// Tujuan setelah login per role, sesuai user-flow.md bagian 1 ("Aturan
+// layar login (L02)"). mill_operator dan admin selalu ke tujuan tetap;
+// hanya distributor yang mengikuti parameter `next` (dokumen tidak
+// menyebutkan `next` untuk dua role lainnya).
+export const ROLE_HOME = {
+  [ROLES.MILL_OPERATOR]: '/pabrik',
+  [ROLES.ADMIN]: '/dashboard',
+  [ROLES.DISTRIBUTOR]: '/distributor',
+};
+
+export function getLoginDestination(role, nextPath) {
+  if (role === ROLES.DISTRIBUTOR) {
+    return nextPath || ROLE_HOME[ROLES.DISTRIBUTOR];
+  }
+  return ROLE_HOME[role] ?? '/login';
+}
