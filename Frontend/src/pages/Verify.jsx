@@ -1,328 +1,828 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import {
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  Clock,
+  WifiOff,
+  UploadCloud,
+  ExternalLink,
+  LogIn,
+} from 'lucide-react';
 import useAuthStore from '../store/useAuthStore';
-import { AlertTriangle, Check, Lock, CheckCircle, XCircle, UploadCloud, Camera } from 'lucide-react';
+import ErrorState from '../components/ErrorState';
+import SimulatedBadge from '../components/SimulatedBadge';
+import api, { getFieldErrors } from '../services/api';
+import { formatDate, formatDateTime, formatNumber, formatWeight } from '../utils/format';
+
+// L03/L04. Verifikasi publik + panel distributor -- `/verify/:tokenId`
+// (user-flow.md bagian 3.2, 3.3, dan bagian 5 L03/L04). Route publik, tanpa
+// ProtectedRoute (App.jsx) -- panel distributor (L04) dirender menyatu di
+// halaman yang sama saat login sebagai distributor, bukan route terpisah
+// (user-flow.md bagian 6.3).
+
+// Persis 5 nilai `badge.status` (user-flow.md L03). FE tidak menghitung
+// ulang urutan pemenang -- backend sudah mengirim satu `badge.status` final
+// per panggilan. Peta ini hanya untuk warna/ikon (R13); label dan teks
+// `warning` dibaca apa adanya dari respons server (R2), fallback di sini
+// cuma cadangan kalau field kosong.
+const BADGE_META = {
+  VERIFIED: {
+    icon: CheckCircle2,
+    bg: 'bg-jp-hijau-tua',
+    text: 'text-jp-krem',
+    fallbackLabel: 'VERIFIED — Asal & Keamanan Terverifikasi',
+  },
+  REJECTED: {
+    icon: XCircle,
+    bg: 'bg-jp-merah-tanah',
+    text: 'text-jp-krem',
+    fallbackLabel: 'DITOLAK — Batch ini ditolak saat serah terima',
+  },
+  DATA_WARNING: {
+    icon: AlertTriangle,
+    bg: 'bg-jp-merah-tanah',
+    text: 'text-jp-krem',
+    fallbackLabel: 'DATA WARNING — Data batch tidak cocok dengan catatan blockchain',
+  },
+  NOT_RECORDED: {
+    icon: Clock,
+    bg: 'bg-jp-amber-muda',
+    text: 'text-jp-hijau-tua',
+    fallbackLabel: 'Belum tercatat di blockchain',
+  },
+  CHAIN_UNAVAILABLE: {
+    icon: WifiOff,
+    bg: 'bg-jp-amber-muda',
+    text: 'text-jp-hijau-tua',
+    fallbackLabel: 'Blockchain sedang tidak bisa dihubungi',
+  },
+};
+
+const CUSTODY_LABEL = {
+  received: 'Diterima distributor',
+  rejected: 'Ditolak distributor',
+};
 
 export default function Verify() {
-  // Demo State Toggle
-  const [verificationStatus, setVerificationStatus] = useState('verified'); // 'verified' | 'warning'
-  
-  const [showDistributorForm, setShowDistributorForm] = useState(false);
-  const [activeTab, setActiveTab] = useState('terima');
-  const [showLoginPrompt, setShowLoginPrompt] = useState(false);
-  
-  const hasRole = useAuthStore((state) => state.hasRole);
-  const isDistributor = hasRole('distributor');
+  const { tokenId } = useParams();
+  const [state, setState] = useState('loading'); // loading | ready | not_found | error
+  const [verify, setVerify] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  // Form State - Terima
-  const [terimaCondition, setTerimaCondition] = useState('Baik (Sesuai Standar)');
-  const [terimaNotes, setTerimaNotes] = useState('');
-  
-  // Form State - Tolak
-  const [rejectReason, setRejectReason] = useState('');
-  const [physicalCondition, setPhysicalCondition] = useState('');
-  const [notes, setNotes] = useState('');
+  // R8 (user-flow.md): GET /verify dipanggil sekali per pembukaan halaman,
+  // tanpa polling -- setiap panggilan menambah baris scan_logs di backend.
+  const load = useCallback(() => {
+    setState('loading');
+    api
+      .get(`/verify/${tokenId}`)
+      .then((response) => {
+        setVerify(response.data?.data ?? null);
+        setState('ready');
+      })
+      .catch((err) => {
+        if (err.response?.status === 404) {
+          setState('not_found');
+        } else {
+          setErrorMsg(err.friendlyMessage || 'Tidak bisa memuat halaman verifikasi.');
+          setState('error');
+        }
+      });
+  }, [tokenId]);
 
-  const toggleStatus = () => {
-    setVerificationStatus(prev => prev === 'verified' ? 'warning' : 'verified');
-    // Hide form when switching to warning state for demo purposes
-    if (verificationStatus === 'verified') {
-      setShowDistributorForm(false);
-    }
-  };
+  useEffect(() => {
+    // load() dipanggil lewat setTimeout (bukan langsung di badan effect)
+    // supaya tidak melanggar react-hooks/set-state-in-effect (sama seperti
+    // pola di pabrik/DetailBatch.jsx).
+    const timer = setTimeout(load, 0);
+    return () => clearTimeout(timer);
+  }, [load]);
 
-  const handleDistributorClick = () => {
-    if (isDistributor) {
-      setShowDistributorForm(true);
-    } else {
-      setShowLoginPrompt(true);
-    }
-  };
+  // Dipanggil DistributorPanel setelah accept/reject sukses. R8 melarang
+  // panggilan ulang GET /verify setelah aksi -- "tampilan diperbarui dari
+  // respons aksi" (bentuk objek batch, bukan bentuk verify), jadi field yang
+  // relevan disusun ulang secara lokal di sini alih-alih fetch ulang.
+  //
+  // Badge DATA_WARNING/CHAIN_UNAVAILABLE sengaja TIDAK diubah: keduanya soal
+  // integritas hash atau koneksi RPC saat verifikasi (menang di atas status
+  // rejected/verified pada urutan L03), bukan sesuatu yang berubah hanya
+  // karena status batch berubah. Hanya badge VERIFIED yang aman ditransisikan
+  // lokal ke REJECTED (atau tetap VERIFIED) -- kalau nanti ternyata harus
+  // direvisi di semua kasus, ini murah diubah, satu fungsi ini saja.
+  const applyAction = useCallback((action, batchResponse, formValues, actorName) => {
+    setVerify((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, status: batchResponse.status, statusLabel: batchResponse.statusLabel };
 
-  const handleTerima = (e) => {
-    e.preventDefault();
-    console.log("Submit Terima Batch:", { terimaCondition, terimaNotes });
-  };
+      if (prev.badge?.status === 'VERIFIED') {
+        next.badge =
+          action === 'reject'
+            ? { status: 'REJECTED', label: BADGE_META.REJECTED.fallbackLabel }
+            : { status: 'VERIFIED', label: prev.badge.label };
+        next.warning =
+          action === 'reject'
+            ? 'Batch ini ditolak distributor saat serah terima. Lihat alasan di riwayat.'
+            : null;
+      }
 
-  const handleTolak = (e) => {
-    e.preventDefault();
-    console.log("Submit Tolak Batch:", { rejectReason, physicalCondition, notes });
-  };
+      const custodyEntry = {
+        type: action === 'accept' ? 'received' : 'rejected',
+        at: new Date().toISOString(),
+        distributorName: actorName ?? null,
+        condition: action === 'accept' ? formValues.condition : null,
+        reason: action === 'reject' ? formValues.reason : null,
+        reportHash: batchResponse.chainResult?.reportHash ?? null,
+        txHash: batchResponse.chainResult?.handoffTxHash ?? batchResponse.chainResult?.txHash ?? null,
+        explorerUrl: batchResponse.chainResult?.explorerUrl ?? null,
+      };
+      next.custody = [...(prev.custody ?? []), custodyEntry];
+
+      return next;
+    });
+  }, []);
+
+  if (state === 'loading') {
+    return (
+      <div className="min-h-screen bg-jp-krem flex items-center justify-center">
+        <div className="w-8 h-8 border-4 border-jp-amber border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (state === 'not_found') {
+    return (
+      <div className="min-h-screen bg-jp-krem flex items-center justify-center p-6">
+        <div className="max-w-sm text-center">
+          <AlertTriangle className="w-10 h-10 text-jp-merah-tanah mx-auto mb-3" />
+          <h1 className="font-['Stack_Sans_Headline'] font-bold text-lg text-jp-hijau-tua mb-2">
+            Kode QR ini tidak terdaftar di sistem JejakPangan
+          </h1>
+          <p className="text-jp-hijau-sekunder text-sm">
+            Periksa kembali kode QR pada kemasan, atau hubungi distributor kalau kode ini seharusnya valid.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (state === 'error') {
+    return (
+      <div className="min-h-screen bg-jp-krem flex items-center justify-center p-6">
+        <div className="w-full max-w-sm">
+          <ErrorState message={errorMsg} onRetry={load} />
+        </div>
+      </div>
+    );
+  }
+
+  if (!verify) return null;
+
+  const badgeMeta = BADGE_META[verify.badge?.status] ?? BADGE_META.NOT_RECORDED;
+  const BadgeIcon = badgeMeta.icon;
+  const showNetworkLabel =
+    verify.blockchain?.network && verify.blockchain.network !== 'polygon' && !verify.blockchain?.simulated;
+  const explorerHref = verify.blockchain?.tokenUrl || verify.blockchain?.explorerUrl;
 
   return (
-    <div className="min-h-screen bg-jp-bg text-jp-primary pb-20">
-      {/* Demo Toggle */}
-      <div className="bg-gray-800 text-white p-2 text-xs flex justify-end items-center px-4 md:px-8">
-        <span className="mr-3 text-gray-300">Demo State:</span>
-        <button 
-          onClick={toggleStatus} 
-          className={`px-3 py-1 rounded font-bold ${verificationStatus === 'verified' ? 'bg-green-600' : 'bg-red-600'}`}
-        >
-          {verificationStatus.toUpperCase()}
-        </button>
-      </div>
-
-      <div className="max-w-4xl mx-auto px-4 md:px-8 pt-8">
-        
-        {/* Banner Section */}
-        {verificationStatus === 'warning' ? (
-          <div className="bg-red-700 text-white p-4 rounded-lg flex items-center justify-center text-sm md:text-base font-bold font-['Stack_Sans_Headline']">
-            <AlertTriangle className="w-5 h-5 mr-2 flex-shrink-0" /> DATA WARNING — Integritas Data Bermasalah
+    <div className="min-h-screen bg-jp-krem pb-16">
+      <div className="max-w-2xl mx-auto px-4 py-6 flex flex-col gap-5">
+        <div className={`rounded-xl p-4 flex items-center gap-3 ${badgeMeta.bg} ${badgeMeta.text}`}>
+          <BadgeIcon className="w-6 h-6 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-['Stack_Sans_Headline'] font-bold text-sm sm:text-base">
+              {verify.badge?.label || badgeMeta.fallbackLabel}
+            </p>
+            <p className="text-xs opacity-90 mt-0.5">Nomor batch #{verify.batchId}</p>
           </div>
-        ) : (
-          <div className="bg-jp-primary text-white p-4 rounded-lg flex items-center justify-center text-sm md:text-base font-bold font-['Stack_Sans_Headline']">
-            <Check className="w-5 h-5 mr-2 flex-shrink-0" /> VERIFIED — Asal & Keamanan Terverifikasi
+        </div>
+
+        {verify.warning && (
+          <div className="p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">
+            {verify.warning}
           </div>
         )}
 
-        {/* Sub-banner Info */}
-        {verificationStatus === 'warning' ? (
-          <div className="mt-6 text-red-600 text-sm font-medium">
-            <p className="mb-4">Status: Gagal Verifikasi On-chain</p>
-            <p>Peringatan: Ditemukan ketidaksesuaian pada tanda tangan digital batch ini. Silakan hubungi admin untuk verifikasi manual.</p>
-          </div>
-        ) : (
-          <div className="mt-2 text-xs text-jp-secondary">
-            Terakhir diverifikasi: 17 Agustus 2026, 23:28 WIB
-          </div>
-        )}
-
-        {/* Main Data View */}
-        {verificationStatus === 'warning' ? (
-          // Warning View
-          <div className="mt-8">
-            <div className="bg-gray-200 rounded-xl h-64 flex flex-col items-center justify-center text-gray-500 border border-gray-300">
-              <Lock className="w-10 h-10 mb-3 text-gray-400" />
-              <p className="text-sm font-medium px-4 text-center">Data tidak dapat ditampilkan karena gagal verifikasi</p>
-            </div>
-            
-            {/* Environment Cards - Grayed Out */}
-            <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4 opacity-60 grayscale">
-              <div className="border border-gray-200 rounded-xl p-5 bg-white flex flex-col justify-center">
-                <span className="text-xs font-bold text-gray-500 mb-2">Suhu Gudang</span>
-                <span className="text-3xl font-bold text-jp-primary font-['Stack_Sans_Headline']">28°C</span>
-              </div>
-              <div className="border border-gray-200 rounded-xl p-5 bg-white flex flex-col justify-center">
-                <span className="text-xs font-bold text-gray-500 mb-2">Kelembaban</span>
-                <span className="text-3xl font-bold text-jp-primary font-['Stack_Sans_Headline']">55%</span>
-              </div>
-            </div>
-          </div>
-        ) : (
-          // Verified View
-          <div className="mt-8">
-            {showDistributorForm && isDistributor ? (
-              // Compact Layout when form is expanded
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="border border-gray-200 rounded-xl p-5 bg-white">
-                   <div className="bg-gray-200 rounded-lg h-48 flex items-center justify-center text-gray-400 mb-4 text-sm font-medium">
-                      Foto Kemasan Beras
-                   </div>
-                   <h3 className="font-bold text-base text-jp-primary font-['Stack_Sans_Headline'] mb-1">Pandan Wangi - 25 Kg</h3>
-                   <p className="text-xs text-gray-500">Gresik, Jawa Timur</p>
-                </div>
-                
-                <div className="flex flex-col gap-4">
-                   <div className="border border-gray-200 rounded-xl p-5 bg-white flex flex-col justify-center flex-1">
-                     <span className="text-xs font-bold text-gray-500 mb-2">Suhu Gudang</span>
-                     <span className="text-3xl font-bold text-jp-primary font-['Stack_Sans_Headline']">28°C</span>
-                   </div>
-                   <div className="border border-gray-200 rounded-xl p-5 bg-white flex flex-col justify-center flex-1">
-                     <span className="text-xs font-bold text-gray-500 mb-2">Kelembaban</span>
-                     <span className="text-3xl font-bold text-jp-primary font-['Stack_Sans_Headline']">55%</span>
-                   </div>
-                </div>
-              </div>
-            ) : (
-              // Expanded Layout when form is not expanded
-              <>
-                <div className="border border-gray-200 rounded-xl bg-white overflow-hidden flex flex-col md:flex-row">
-                  <div className="md:w-1/2 bg-gray-200 p-8 flex items-center justify-center text-gray-400 min-h-[300px] text-sm font-medium">
-                    Foto Kemasan Beras
-                  </div>
-                  <div className="md:w-1/2 p-6 md:p-8 flex flex-col justify-center space-y-4">
-                    <div className="border-b border-gray-100 pb-3">
-                      <div className="text-xs text-gray-400 font-medium">Varietas</div>
-                      <div className="text-sm font-bold text-jp-primary mt-1">Pandan Wangi</div>
-                    </div>
-                    <div className="border-b border-gray-100 pb-3">
-                      <div className="text-xs text-gray-400 font-medium">Asal Daerah</div>
-                      <div className="text-sm font-bold text-jp-primary mt-1">Gresik, Jawa Timur</div>
-                    </div>
-                    <div className="border-b border-gray-100 pb-3">
-                      <div className="text-xs text-gray-400 font-medium">Tanggal Panen</div>
-                      <div className="text-sm font-bold text-jp-primary mt-1">12 Juni 2026</div>
-                    </div>
-                    <div className="border-b border-gray-100 pb-3">
-                      <div className="text-xs text-gray-400 font-medium">Tanggal Giling</div>
-                      <div className="text-sm font-bold text-jp-primary mt-1">15 Juni 2026</div>
-                    </div>
-                    <div>
-                      <div className="text-xs text-gray-400 font-medium">Berat Bersih</div>
-                      <div className="text-sm font-bold text-jp-primary mt-1">25 Kg</div>
-                    </div>
-                  </div>
-                </div>
-                
-                <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="border border-gray-200 rounded-xl p-5 bg-white flex flex-col justify-center">
-                    <span className="text-xs font-bold text-gray-500 mb-2">Suhu Gudang</span>
-                    <span className="text-3xl font-bold text-jp-primary font-['Stack_Sans_Headline']">28°C</span>
-                  </div>
-                  <div className="border border-gray-200 rounded-xl p-5 bg-white flex flex-col justify-center">
-                    <span className="text-xs font-bold text-gray-500 mb-2">Kelembaban</span>
-                    <span className="text-3xl font-bold text-jp-primary font-['Stack_Sans_Headline']">55%</span>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* Distributor Form Tabs */}
-        {showDistributorForm && isDistributor && verificationStatus === 'verified' && (
-          <div className="mt-8 border border-gray-200 rounded-xl bg-white overflow-hidden shadow-sm">
-            <div className="flex border-b border-gray-200">
-              <button 
-                onClick={() => setActiveTab('terima')}
-                className={`flex-1 py-4 text-sm font-bold flex items-center justify-center gap-2 ${activeTab === 'terima' ? 'text-jp-primary border-b-2 border-jp-primary' : 'text-gray-400 hover:bg-gray-50'}`}
-                style={{ minHeight: '44px' }}
-              >
-                <CheckCircle className="w-4 h-4" /> Terima Batch
-              </button>
-              <button 
-                onClick={() => setActiveTab('tolak')}
-                className={`flex-1 py-4 text-sm font-bold flex items-center justify-center gap-2 ${activeTab === 'tolak' ? 'text-red-600 border-b-2 border-red-600' : 'text-gray-400 hover:bg-gray-50'}`}
-                style={{ minHeight: '44px' }}
-              >
-                <XCircle className="w-4 h-4" /> Tolak Batch
-              </button>
-            </div>
-            
-            <div className="p-6 md:p-8">
-              {activeTab === 'terima' ? (
-                <form onSubmit={handleTerima} className="space-y-6">
-                  <div>
-                    <label className="block text-xs font-bold text-jp-primary mb-2">Kondisi Fisik Produk <span className="text-red-600">*</span></label>
-                    <select 
-                      value={terimaCondition}
-                      onChange={(e) => setTerimaCondition(e.target.value)}
-                      className="w-full border border-gray-300 rounded-md p-3 text-sm focus:ring-1 focus:ring-jp-primary outline-none bg-gray-50"
-                    >
-                      <option value="Baik (Sesuai Standar)">Baik (Sesuai Standar)</option>
-                      <option value="Cukup">Cukup</option>
-                      <option value="Rusak">Rusak</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-jp-primary mb-2">Catatan (Opsional)</label>
-                    <textarea 
-                      value={terimaNotes}
-                      onChange={(e) => setTerimaNotes(e.target.value)}
-                      placeholder="Tambahkan catatan mengenai kondisi batch saat tiba..."
-                      className="w-full border border-gray-300 rounded-md p-3 text-sm h-24 focus:ring-1 focus:ring-jp-primary outline-none bg-gray-50"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-jp-primary mb-2">Upload Foto Bukti</label>
-                    <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 flex flex-col items-center justify-center text-gray-400 bg-gray-50 cursor-pointer hover:bg-gray-100 transition-colors">
-                      <UploadCloud className="w-6 h-6 mb-2" />
-                      <p className="text-xs font-medium text-gray-500">Klik untuk upload atau tarik foto ke sini</p>
-                      <p className="text-[10px] mt-1">Format: JPG, PNG (Maks. 5MB)</p>
-                    </div>
-                  </div>
-                  <button type="submit" className="w-full py-4 bg-jp-primary text-white rounded-lg font-bold text-sm hover:bg-opacity-90 flex items-center justify-center gap-2 transition-colors">
-                    <CheckCircle className="w-5 h-5" /> Konfirmasi Terima
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleTolak} className="space-y-6">
-                  <div>
-                    <label className="block text-xs font-bold text-jp-primary mb-2">Alasan Penolakan <span className="text-red-600">*</span></label>
-                    <select 
-                      required
-                      value={rejectReason}
-                      onChange={(e) => setRejectReason(e.target.value)}
-                      className="w-full border border-gray-300 rounded-md p-3 text-sm focus:ring-1 focus:ring-red-500 outline-none bg-gray-50"
-                    >
-                      <option value="">Pilih alasan utama penolakan...</option>
-                      <option value="Beras berbau tidak normal / apek">Beras berbau tidak normal / apek</option>
-                      <option value="Ditemukan kutu atau kontaminan">Ditemukan kutu atau kontaminan</option>
-                      <option value="Berat tidak sesuai yang tertera">Berat tidak sesuai yang tertera</option>
-                      <option value="Kemasan rusak / QR Code tidak terbaca">Kemasan rusak / QR Code tidak terbaca</option>
-                      <option value="Kondisi lainnya">Kondisi lainnya</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-jp-primary mb-2">Kondisi Fisik Produk <span className="text-red-600">*</span></label>
-                    <select 
-                      required
-                      value={physicalCondition}
-                      onChange={(e) => setPhysicalCondition(e.target.value)}
-                      className="w-full border border-gray-300 rounded-md p-3 text-sm focus:ring-1 focus:ring-red-500 outline-none bg-gray-50"
-                    >
-                      <option value="">Pilih kondisi...</option>
-                      <option value="Baik (Sesuai Standar)">Baik (Sesuai Standar)</option>
-                      <option value="Cukup">Cukup</option>
-                      <option value="Rusak">Rusak</option>
-                    </select>
-                  </div>
-                  
-                  <div>
-                    <label className="block text-xs font-bold text-jp-primary mb-2">
-                      Catatan Detail {rejectReason === 'Kondisi lainnya' ? <span className="text-red-600">*</span> : <span className="text-gray-400 font-normal ml-1">(Wajib jika Kondisi Lainnya)</span>}
-                    </label>
-                    <textarea 
-                      required={rejectReason === 'Kondisi lainnya'}
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Berikan detail mengenai ketidaksesuaian yang ditemukan..."
-                      className="w-full border border-gray-300 rounded-md p-3 text-sm h-24 focus:ring-1 focus:ring-red-500 outline-none bg-gray-50"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-jp-primary mb-2">Upload Foto Bukti Masalah</label>
-                    <div className="border-2 border-dashed border-red-200 rounded-lg p-8 flex flex-col items-center justify-center text-gray-400 bg-red-50 cursor-pointer hover:bg-red-100 transition-colors">
-                      <Camera className="w-8 h-8 mb-2 text-red-300" />
-                      <p className="text-xs font-medium text-red-500">Klik untuk upload atau tarik foto bukti</p>
-                      <p className="text-[10px] mt-1 text-red-400">Pastikan area yang bermasalah terlihat jelas</p>
-                    </div>
-                  </div>
-                  <button type="submit" className="w-full py-4 bg-red-700 text-white rounded-lg font-bold text-sm hover:bg-red-800 flex items-center justify-center gap-2 transition-colors">
-                    <XCircle className="w-5 h-5" /> Konfirmasi Tolak
-                  </button>
-                </form>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Bottom Actions */}
-        <div className="mt-12 flex flex-col md:flex-row gap-4 justify-center items-center">
-          <button className="w-full md:w-auto px-8 py-3.5 bg-jp-primary text-white font-bold text-sm rounded-lg hover:bg-opacity-90 transition-colors">
-            Cek Data Asli di PolygonScan
-          </button>
-          
-          {(!showDistributorForm || !isDistributor) && (
-            <div className="w-full md:w-auto relative flex flex-col items-center">
-              <button 
-                onClick={handleDistributorClick}
-                className="w-full md:w-auto px-8 py-3.5 bg-white border-2 border-jp-primary text-jp-primary font-bold text-sm rounded-lg hover:bg-gray-50 transition-colors"
-              >
-                Konfirmasi Khusus Distributor
-              </button>
-              
-              {showLoginPrompt && !isDistributor && (
-                <div className="mt-3 md:absolute md:-bottom-14 w-full bg-white border border-gray-200 rounded-md shadow-lg p-3 text-xs text-center z-10">
-                  Silakan login sebagai distributor <Link to="/login" className="text-green-600 font-bold ml-1 hover:underline">Login</Link>
-                </div>
-              )}
-            </div>
+        <div className="flex items-center gap-2 flex-wrap text-xs text-jp-hijau-sekunder">
+          <span>Terakhir diverifikasi: {formatDateTime(verify.verifiedAt)}</span>
+          {verify.blockchain?.simulated && <SimulatedBadge />}
+          {showNetworkLabel && (
+            <span className="inline-flex items-center px-2 py-1 rounded-md border border-jp-hijau-garis text-jp-hijau-tua">
+              Jaringan uji: {verify.blockchain.network}
+            </span>
           )}
         </div>
-        
+
+        {verify.photos && verify.photos.length > 0 && (
+          <div className="grid grid-cols-3 gap-2">
+            {verify.photos.map((p) => (
+              <a key={p.cid} href={p.url} target="_blank" rel="noreferrer" className="block aspect-square">
+                <img src={p.url} alt="" className="w-full h-full object-cover rounded-lg border border-jp-hijau-garis" />
+              </a>
+            ))}
+          </div>
+        )}
+
+        <Section title="Produk">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <Info label="Varietas" value={verify.product?.riceVariety} />
+            <Info label="Kelas mutu" value={verify.product?.qualityClassLabel ?? 'Tidak lengkap'} />
+            <Info label="Tanggal panen" value={formatDate(verify.product?.harvestDate)} />
+            <Info label="Tanggal giling" value={formatDate(verify.product?.millingDate)} />
+            <Info label="Berat" value={formatWeight(verify.product?.weightKg)} />
+            <Info label="Jumlah kemasan" value={verify.product?.unitCount ?? '-'} />
+            {verify.product?.millName && <Info label="Penggilingan" value={verify.product.millName} full />}
+          </dl>
+        </Section>
+
+        <Section title="Asal">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <Info
+              label="Produsen"
+              value={verify.origin?.nameDisclosed ? verify.origin?.producerName : 'Tidak diungkapkan'}
+            />
+            <Info label="Desa" value={verify.origin?.villageName} />
+            <Info label="Kode wilayah" value={verify.origin?.regionCode} />
+          </dl>
+        </Section>
+
+        {verify.quality?.params?.length > 0 && (
+          <Section title="Parameter mutu">
+            <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-sm">
+              {verify.quality.params.map((p) => (
+                <div key={p.key}>
+                  <dt className="text-xs text-jp-hijau-sekunder">{p.label}</dt>
+                  <dd className="text-jp-hijau-tua">
+                    {p.value !== null && p.value !== undefined ? `${formatNumber(p.value)} ${p.unit}` : '-'}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </Section>
+        )}
+
+        <Section title="Data sensor">
+          {verify.iot?.available && verify.iot?.dataFlag && verify.iot.averages?.length > 0 ? (
+            <div className="grid grid-cols-2 gap-3">
+              {verify.iot.averages.map((m) => (
+                <div key={m.key} className="rounded-lg border border-jp-hijau-garis p-3">
+                  <p className="text-xs text-jp-hijau-sekunder">{m.label}</p>
+                  <p className="text-xl font-bold text-jp-hijau-tua font-['Stack_Sans_Headline']">
+                    {formatNumber(m.average)} {m.unit}
+                  </p>
+                  <p className="text-[11px] text-jp-hijau-sekunder">
+                    min {formatNumber(m.min)} · maks {formatNumber(m.max)} · {m.samples} sampel
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-jp-hijau-sekunder">Data sensor tidak tersedia untuk batch ini.</p>
+          )}
+        </Section>
+
+        <Section title="Blockchain">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <Info label="Jaringan" value={verify.blockchain?.network} />
+            <Info label="Hash transaksi" value={verify.blockchain?.txHash ? shorten(verify.blockchain.txHash) : '-'} />
+          </dl>
+          {explorerHref && (
+            <a
+              href={explorerHref}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-3 inline-flex items-center gap-1.5 text-sm text-jp-hijau-tua underline"
+            >
+              <ExternalLink className="w-3.5 h-3.5" /> Lihat di explorer
+            </a>
+          )}
+        </Section>
+
+        {verify.custody && verify.custody.length > 0 && (
+          <Section title="Riwayat serah terima">
+            <ol className="flex flex-col gap-3">
+              {[...verify.custody].reverse().map((c, i) => (
+                <li key={i} className="flex gap-3">
+                  <div className="w-2 h-2 mt-1.5 rounded-full bg-jp-hijau-tua shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm text-jp-hijau-tua font-medium">
+                      {CUSTODY_LABEL[c.type] ?? c.type}
+                      {c.distributorName ? ` · ${c.distributorName}` : ''}
+                    </p>
+                    <p className="text-xs text-jp-hijau-sekunder">{formatDateTime(c.at)}</p>
+                    {c.condition && <p className="text-xs text-jp-hijau-sekunder">Kondisi: {c.condition}</p>}
+                    {c.reason && <p className="text-xs text-jp-merah-tanah">{c.reason}</p>}
+                    {c.explorerUrl && (
+                      <a
+                        href={c.explorerUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-jp-hijau-tua underline"
+                      >
+                        Lihat transaksi
+                      </a>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Section>
+        )}
+
+        <DistributorPanel tokenId={tokenId} onActionApplied={applyAction} />
       </div>
     </div>
+  );
+}
+
+function Section({ title, children }) {
+  return (
+    <div className="rounded-xl border border-jp-hijau-garis bg-jp-krem p-4">
+      <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-3">{title}</h2>
+      {children}
+    </div>
+  );
+}
+
+function Info({ label, value, full }) {
+  return (
+    <div className={full ? 'col-span-2' : ''}>
+      <dt className="text-xs text-jp-hijau-sekunder">{label}</dt>
+      <dd className="text-jp-hijau-tua">{value || '-'}</dd>
+    </div>
+  );
+}
+
+function shorten(hash) {
+  if (!hash || hash.length < 14) return hash;
+  return `${hash.slice(0, 8)}...${hash.slice(-6)}`;
+}
+
+// Cadangan R2 (enum dari GET /reference, hardcode hanya cadangan) --
+// kontrak-api.md bagian 3 (`services/handoff.js:18,20-26`).
+const RECEIPT_CONDITION_FALLBACK = ['Baik', 'Cukup', 'Rusak'];
+const REJECT_REASON_FALLBACK = [
+  'Beras berbau tidak normal / apek',
+  'Ditemukan kutu atau kontaminan',
+  'Berat tidak sesuai yang tertera',
+  'Kemasan rusak / QR Code tidak terbaca',
+  'Kondisi lainnya',
+];
+
+// L04. Panel aksi distributor -- menyatu di halaman L03 (user-flow.md bagian
+// 3.2 dan 6.3). Butuh panggilan terpisah GET /batches/:tokenId (bukan
+// GET /verify, yang tidak membawa `availableActions`) -- user-flow.md L04:
+// "Endpoint ... GET /batches/:tokenId".
+function DistributorPanel({ tokenId, onActionApplied }) {
+  const hasRole = useAuthStore((s) => s.hasRole);
+  const user = useAuthStore((s) => s.user);
+  const isDistributor = hasRole('distributor');
+
+  const [reasons, setReasons] = useState(REJECT_REASON_FALLBACK);
+  const [conditions, setConditions] = useState(RECEIPT_CONDITION_FALLBACK);
+
+  useEffect(() => {
+    if (!isDistributor) return;
+    api
+      .get('/reference')
+      .then((response) => {
+        const data = response.data?.data ?? {};
+        if (Array.isArray(data.rejectReasons) && data.rejectReasons.length > 0) setReasons(data.rejectReasons);
+        if (Array.isArray(data.receiptConditions) && data.receiptConditions.length > 0) {
+          setConditions(data.receiptConditions);
+        }
+      })
+      .catch(() => {});
+  }, [isDistributor]);
+
+  const [batch, setBatch] = useState(null);
+  const [loadState, setLoadState] = useState('loading'); // loading | ready | forbidden | error
+  const [errorMsg, setErrorMsg] = useState('');
+  const [done, setDone] = useState(null); // { message } | null
+
+  const loadBatch = useCallback(() => {
+    if (!isDistributor) return;
+    setLoadState('loading');
+    api
+      .get(`/batches/${tokenId}`)
+      .then((response) => {
+        setBatch(response.data?.data ?? null);
+        setLoadState('ready');
+      })
+      .catch((err) => {
+        if (err.response?.status === 403) {
+          setLoadState('forbidden');
+        } else {
+          setErrorMsg(err.friendlyMessage || 'Gagal memuat status batch untuk akun distributor.');
+          setLoadState('error');
+        }
+      });
+  }, [isDistributor, tokenId]);
+
+  useEffect(() => {
+    const timer = setTimeout(loadBatch, 0);
+    return () => clearTimeout(timer);
+  }, [loadBatch]);
+
+  if (!isDistributor) {
+    return (
+      <div className="rounded-xl border border-jp-hijau-tua p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <p className="text-sm text-jp-hijau-tua text-center sm:text-left">
+          Petugas distributor? Masuk untuk menerima atau menolak batch ini.
+        </p>
+        <Link
+          to={`/login?next=/verify/${tokenId}`}
+          className="shrink-0 min-h-[44px] px-5 inline-flex items-center justify-center gap-2 rounded-lg border-2 border-jp-hijau-tua text-jp-hijau-tua font-bold text-sm hover:bg-jp-hijau-muda transition-colors"
+        >
+          <LogIn className="w-4 h-4" /> Konfirmasi Khusus Distributor
+        </Link>
+      </div>
+    );
+  }
+
+  if (loadState === 'loading') {
+    return (
+      <div className="flex justify-center py-4">
+        <div className="w-6 h-6 border-4 border-jp-amber border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (loadState === 'forbidden') {
+    return (
+      <div className="rounded-xl border border-jp-hijau-garis bg-jp-krem p-4 text-sm text-jp-hijau-sekunder">
+        Batch ini belum bisa dilihat oleh akun distributor Anda.
+      </div>
+    );
+  }
+
+  if (loadState === 'error') {
+    return <ErrorState message={errorMsg} onRetry={loadBatch} />;
+  }
+
+  if (done) {
+    return (
+      <div className="rounded-xl border border-jp-hijau-garis bg-jp-krem p-4 text-sm text-jp-hijau-tua">
+        {done.message}
+      </div>
+    );
+  }
+
+  const actions = batch?.availableActions ?? [];
+  const canAccept = actions.includes('accept');
+  const canReject = actions.includes('reject');
+
+  if (!canAccept && !canReject) {
+    return (
+      <div className="rounded-xl border border-jp-hijau-garis bg-jp-krem p-4 text-sm text-jp-hijau-sekunder">
+        Tidak ada tindakan yang diperlukan untuk batch ini. Status saat ini: {batch?.statusLabel}.
+      </div>
+    );
+  }
+
+  return (
+    <DistributorForms
+      tokenId={tokenId}
+      canAccept={canAccept}
+      canReject={canReject}
+      conditions={conditions}
+      reasons={reasons}
+      onSuccess={(action, response, formValues) => {
+        onActionApplied(action, response, formValues, user?.name);
+        setDone({
+          message:
+            action === 'accept'
+              ? 'Batch berhasil diterima. Status diperbarui di atas.'
+              : 'Batch berhasil ditolak. Status diperbarui di atas.',
+        });
+      }}
+    />
+  );
+}
+
+function DistributorForms({ tokenId, canAccept, canReject, conditions, reasons, onSuccess }) {
+  const [tab, setTab] = useState(canAccept ? 'terima' : 'tolak');
+
+  return (
+    <div className="rounded-xl border border-jp-hijau-garis bg-jp-krem overflow-hidden">
+      {canAccept && canReject && (
+        <div className="flex border-b border-jp-hijau-garis">
+          <button
+            type="button"
+            onClick={() => setTab('terima')}
+            className={`flex-1 min-h-[48px] text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+              tab === 'terima' ? 'bg-jp-hijau-tua text-jp-krem' : 'text-jp-hijau-tua hover:bg-jp-hijau-muda'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4" /> Terima Batch
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('tolak')}
+            className={`flex-1 min-h-[48px] text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+              tab === 'tolak' ? 'bg-jp-merah-tanah text-jp-krem' : 'text-jp-hijau-tua hover:bg-jp-hijau-muda'
+            }`}
+          >
+            <XCircle className="w-4 h-4" /> Tolak Batch
+          </button>
+        </div>
+      )}
+
+      <div className="p-4">
+        {tab === 'terima' && canAccept && (
+          <TerimaForm tokenId={tokenId} conditions={conditions} onSuccess={onSuccess} />
+        )}
+        {tab === 'tolak' && canReject && <TolakForm tokenId={tokenId} reasons={reasons} onSuccess={onSuccess} />}
+      </div>
+    </div>
+  );
+}
+
+// Dipakai TerimaForm dan TolakForm -- POST /upload/photo (field tunggal
+// `photo`, kontrak-api.md bagian 2.2), opsional di kedua form (T10, ditutup).
+function usePhotoUpload() {
+  const [file, setFile] = useState(null);
+  const [cid, setCid] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
+
+  const pick = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = null;
+    if (!f) return;
+    setError('');
+    if (f.size > 5 * 1024 * 1024) {
+      setError('Ukuran foto maksimal 5 MB.');
+      return;
+    }
+    setFile(f);
+    setCid(null);
+    setUploading(true);
+    const fd = new FormData();
+    fd.append('photo', f);
+    try {
+      const response = await api.post('/upload/photo', fd);
+      setCid(response.data?.data?.cid ?? null);
+    } catch (err) {
+      setError(err.friendlyMessage || 'Gagal mengunggah foto.');
+      setFile(null);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const clear = () => {
+    setFile(null);
+    setCid(null);
+    setError('');
+  };
+
+  return { file, cid, uploading, error, pick, clear };
+}
+
+function PhotoField({ photo, label }) {
+  return (
+    <div>
+      <label className="block text-xs font-bold text-jp-hijau-tua mb-2">{label}</label>
+      {photo.file ? (
+        <div className="flex items-center gap-3 p-3 rounded-lg border border-jp-hijau-garis">
+          <span className="text-sm text-jp-hijau-tua truncate flex-1">{photo.file.name}</span>
+          {photo.uploading && <span className="text-xs text-jp-hijau-sekunder shrink-0">Mengunggah...</span>}
+          {photo.cid && <CheckCircle2 className="w-4 h-4 text-jp-hijau-tua shrink-0" />}
+          <button type="button" onClick={photo.clear} className="text-xs text-jp-merah-tanah shrink-0">
+            Hapus
+          </button>
+        </div>
+      ) : (
+        <label className="flex flex-col items-center justify-center gap-1.5 p-5 rounded-lg border-2 border-dashed border-jp-hijau-garis text-jp-hijau-sekunder cursor-pointer hover:bg-jp-hijau-muda transition-colors">
+          <UploadCloud className="w-5 h-5" />
+          <span className="text-xs font-medium">Klik untuk unggah foto (opsional)</span>
+          <span className="text-[10px]">JPG, PNG, WEBP · maks 5 MB</span>
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={photo.pick} />
+        </label>
+      )}
+      {photo.error && <p className="text-jp-merah-tanah text-xs mt-1">{photo.error}</p>}
+    </div>
+  );
+}
+
+function ConflictNotice() {
+  return (
+    <div className="p-3 bg-jp-amber-muda border border-jp-amber rounded-lg text-jp-hijau-tua text-sm">
+      Status batch ini sudah berubah sejak halaman dibuka.{' '}
+      <button type="button" onClick={() => window.location.reload()} className="underline font-medium">
+        Muat ulang halaman
+      </button>
+    </div>
+  );
+}
+
+function TerimaForm({ tokenId, conditions, onSuccess }) {
+  const [condition, setCondition] = useState(conditions[0] ?? 'Baik');
+  const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [conflict, setConflict] = useState(false);
+  const photo = usePhotoUpload();
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (photo.uploading) return;
+    setError('');
+    setConflict(false);
+    setSubmitting(true);
+    try {
+      const response = await api.post(`/batches/${tokenId}/accept`, {
+        condition,
+        notes: notes.trim() || undefined,
+        photoCid: photo.cid || undefined,
+      });
+      onSuccess('accept', response.data?.data ?? {}, { condition, notes: notes.trim() });
+    } catch (err) {
+      if (err.response?.status === 409) {
+        setConflict(true);
+      } else {
+        const fieldErrors = getFieldErrors(err);
+        setError(fieldErrors.condition || fieldErrors.notes || err.friendlyMessage || 'Gagal memproses penerimaan batch.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (conflict) return <ConflictNotice />;
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      {error && (
+        <div className="p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">
+          {error}
+        </div>
+      )}
+      <div>
+        <label className="block text-xs font-bold text-jp-hijau-tua mb-2">Kondisi Fisik Produk</label>
+        <select
+          value={condition}
+          onChange={(e) => setCondition(e.target.value)}
+          className="w-full min-h-[44px] px-3 rounded-lg border border-jp-hijau-garis bg-jp-krem text-jp-hijau-tua text-sm focus:outline-none focus:border-jp-amber focus:ring-1 focus:ring-jp-amber"
+        >
+          {conditions.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {condition === 'Rusak' && (
+        <div className="p-3 bg-jp-amber-muda border border-jp-amber rounded-lg text-jp-hijau-tua text-sm">
+          Batch dengan kondisi Rusak tetap diterima, tetapi tercatat sebagai cacat (Defect) di blockchain.
+        </div>
+      )}
+
+      <div>
+        <label className="block text-xs font-bold text-jp-hijau-tua mb-2">Catatan (opsional)</label>
+        <textarea
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          maxLength={500}
+          rows={3}
+          placeholder="Catatan mengenai kondisi batch saat tiba..."
+          className="w-full px-3 py-2.5 rounded-lg border border-jp-hijau-garis bg-jp-krem text-jp-hijau-tua text-sm focus:outline-none focus:border-jp-amber focus:ring-1 focus:ring-jp-amber"
+        />
+      </div>
+
+      <PhotoField photo={photo} label="Foto bukti (opsional)" />
+
+      <button
+        type="submit"
+        disabled={submitting || photo.uploading}
+        className="w-full min-h-[48px] bg-jp-hijau-tua text-jp-krem rounded-lg font-bold text-sm hover:opacity-90 active:scale-[0.98] disabled:opacity-70 transition-all inline-flex items-center justify-center gap-2"
+      >
+        <CheckCircle2 className="w-5 h-5" /> {submitting ? 'Memproses...' : 'Konfirmasi Terima'}
+      </button>
+    </form>
+  );
+}
+
+function TolakForm({ tokenId, reasons, onSuccess }) {
+  const [reason, setReason] = useState('');
+  const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [reasonError, setReasonError] = useState('');
+  const [notesError, setNotesError] = useState('');
+  const [conflict, setConflict] = useState(false);
+  const photo = usePhotoUpload();
+
+  const needsNotes = reason === 'Kondisi lainnya';
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (photo.uploading) return;
+    setError('');
+    setReasonError('');
+    setNotesError('');
+    setConflict(false);
+
+    if (!reason) {
+      setReasonError('Pilih salah satu alasan.');
+      return;
+    }
+    if (needsNotes && notes.trim().length === 0) {
+      setNotesError('Catatan wajib diisi untuk "Kondisi lainnya".');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await api.post(`/batches/${tokenId}/reject`, {
+        reason,
+        notes: notes.trim() || undefined,
+        photoCid: photo.cid || undefined,
+      });
+      onSuccess('reject', response.data?.data ?? {}, { reason, notes: notes.trim() });
+    } catch (err) {
+      if (err.response?.status === 409) {
+        setConflict(true);
+      } else {
+        const fieldErrors = getFieldErrors(err);
+        if (fieldErrors.reason) setReasonError(fieldErrors.reason);
+        if (fieldErrors.notes) setNotesError(fieldErrors.notes);
+        if (!fieldErrors.reason && !fieldErrors.notes) {
+          setError(err.friendlyMessage || 'Gagal memproses penolakan batch.');
+        }
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (conflict) return <ConflictNotice />;
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      {error && (
+        <div className="p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">
+          {error}
+        </div>
+      )}
+      <div>
+        <label className="block text-xs font-bold text-jp-hijau-tua mb-2">Alasan Penolakan</label>
+        <select
+          value={reason}
+          onChange={(e) => {
+            setReason(e.target.value);
+            setReasonError('');
+          }}
+          className={`w-full min-h-[44px] px-3 rounded-lg border bg-jp-krem text-jp-hijau-tua text-sm focus:outline-none ${
+            reasonError ? 'border-jp-merah-tanah' : 'border-jp-hijau-garis focus:border-jp-amber focus:ring-1 focus:ring-jp-amber'
+          }`}
+        >
+          <option value="">Pilih alasan utama penolakan...</option>
+          {reasons.map((r) => (
+            <option key={r} value={r}>
+              {r}
+            </option>
+          ))}
+        </select>
+        {reasonError && <p className="text-jp-merah-tanah text-xs mt-1">{reasonError}</p>}
+      </div>
+
+      <div>
+        <label className="block text-xs font-bold text-jp-hijau-tua mb-2">
+          Catatan{' '}
+          {needsNotes ? (
+            <span className="text-jp-merah-tanah">*</span>
+          ) : (
+            <span className="text-jp-hijau-sekunder font-normal">(opsional)</span>
+          )}
+        </label>
+        <textarea
+          value={notes}
+          onChange={(e) => {
+            setNotes(e.target.value);
+            setNotesError('');
+          }}
+          maxLength={500}
+          rows={3}
+          placeholder="Detail ketidaksesuaian yang ditemukan..."
+          className={`w-full px-3 py-2.5 rounded-lg border bg-jp-krem text-jp-hijau-tua text-sm focus:outline-none ${
+            notesError ? 'border-jp-merah-tanah' : 'border-jp-hijau-garis focus:border-jp-amber focus:ring-1 focus:ring-jp-amber'
+          }`}
+        />
+        {notesError && <p className="text-jp-merah-tanah text-xs mt-1">{notesError}</p>}
+      </div>
+
+      <PhotoField photo={photo} label="Foto bukti (opsional)" />
+
+      <button
+        type="submit"
+        disabled={submitting || photo.uploading}
+        className="w-full min-h-[48px] bg-jp-merah-tanah text-jp-krem rounded-lg font-bold text-sm hover:opacity-90 active:scale-[0.98] disabled:opacity-70 transition-all inline-flex items-center justify-center gap-2"
+      >
+        <XCircle className="w-5 h-5" /> {submitting ? 'Memproses...' : 'Konfirmasi Tolak'}
+      </button>
+    </form>
   );
 }

@@ -22,10 +22,8 @@ export function getStatusLabel(status) {
 }
 
 // Kelompok warna pill status, persis user-flow.md R13 ("Warna pill status
-// batch, per kelompok"). Bentuk kembalian {bg,text,border,dot} dipertahankan
-// dari versi sebelumnya supaya pemanggil yang sudah ada (mis. Riwayat.jsx)
-// tidak perlu diubah -- lihat catatan di status.md soal Riwayat.jsx memakai
-// status lama yang sudah tidak berlaku, jadi akan jatuh ke default di sini.
+// batch, per kelompok"). Bentuk kembalian {bg,text,border,dot} dipakai
+// StatusPill (components/pabrik/StatusPill.jsx, Chat 4).
 export function getStatusStyle(status) {
   switch (status) {
     // Berproses: queued, milling, iot_complete
