@@ -3,6 +3,11 @@
 //   npm run broker --workspace Backend
 //   MQTT_DEV_PORT=1884 npm run broker --workspace Backend   # kalau 1883 terpakai (Git Bash)
 //   $env:MQTT_DEV_PORT=1884; npm run broker --workspace Backend   # (PowerShell)
+//   node Backend/scripts/dev-broker.mjs --if-free   # dipakai `npm run dev:all`
+//
+// --if-free: kalau port sudah dipakai (biasanya Mosquitto yang terpasang),
+// pakai broker itu dan keluar tanpa error, supaya `npm run dev:all` tetap
+// jalan di laptop yang punya Mosquitto maupun yang tidak.
 //
 // HANYA untuk laptop. Tanpa autentikasi, tanpa TLS, data di memori. Server
 // pilot tetap memakai Mosquitto dengan password + ACL (lihat Backend/README.md).
@@ -14,6 +19,10 @@ const broker = await Aedes.createBroker();
 const server = createServer(broker.handle);
 
 server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE' && process.argv.includes('--if-free')) {
+    console.log(`Port ${port} sudah dipakai broker lain (Mosquitto?). Backend dan simulator memakai broker itu.`);
+    process.exit(0);
+  }
   if (err.code === 'EADDRINUSE') {
     console.error(
       [

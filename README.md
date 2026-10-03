@@ -30,7 +30,9 @@ Semua perintah dijalankan dari **root**:
 
 | Perintah | Fungsi |
 |---|---|
-| `npm run dev` | Menyalakan semua service sekaligus (Frontend + Backend) |
+| `npm run dev` | Menyalakan Frontend + Backend sekaligus |
+| `npm run dev:all` | Broker MQTT + Backend + Frontend + simulator IoT sekaligus, untuk uji alur lengkap tanpa perangkat keras. Broker dilewati kalau port 1883 sudah dipakai Mosquitto |
+| `npm run dev:mqtt` / `npm run dev:sim` | Broker MQTT saja / simulator IoT saja (profil `premium`) |
 | `npm run dev:fe` | Frontend saja |
 | `npm run dev:be` | Backend saja |
 | `npm run build` | Build semua workspace yang punya script `build` |
