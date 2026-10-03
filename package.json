@@ -14,9 +14,12 @@
   },
   "scripts": {
     "dev": "concurrently -n FE,BE -c cyan,magenta -p \"[{name}]\" \"npm:dev:fe\" \"npm:dev:be\"",
+    "dev:all": "concurrently -n MQTT,BE,FE,SIM -c yellow,magenta,cyan,green -p \"[{name}]\" \"npm:dev:mqtt\" \"npm:dev:be\" \"npm:dev:fe\" \"npm:dev:sim\"",
     "dev:fe": "node scripts/run-workspace.mjs Frontend dev",
     "dev:be": "node scripts/run-workspace.mjs Backend dev",
     "dev:bc": "node scripts/run-workspace.mjs Blockchain dev",
+    "dev:mqtt": "node Backend/scripts/dev-broker.mjs --if-free",
+    "dev:sim": "node Backend/scripts/simulate-device.mjs --fast --profile premium",
     "build": "npm run build --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",

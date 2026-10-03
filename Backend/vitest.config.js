@@ -29,6 +29,8 @@ export default defineConfig({
       WORKERS_ENABLED: 'false',
       MILL_DEVICE_ID: 'gateway-test',
       PUBLIC_VERIFY_BASE_URL: 'https://jejakpangan.id',
+      // Test tidak boleh bergantung pada Nominatim di internet.
+      GEOCODER_URL: '',
     },
     // Test integrasi berbagi satu database dan satu antrean giling -- tidak
     // boleh jalan paralel satu sama lain.
