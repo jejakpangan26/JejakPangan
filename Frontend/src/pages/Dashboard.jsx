@@ -1,15 +1,17 @@
-import { Outlet } from 'react-router-dom';
+import { Outlet, useMatches } from 'react-router-dom';
+import DashboardLayout from '../components/dashboard/DashboardLayout';
 
+// Layout L12-L15 (Admin Sistem) -- sebelumnya sidebar placeholder
+// inline-style tanpa token warna. Diganti DashboardLayout (padanan
+// PabrikLayout, Chat 4) supaya konsisten dengan modul lain. Judul header
+// diambil dari `handle.title` tiap route anak (App.jsx), bukan nama file.
 export default function Dashboard() {
+  const matches = useMatches();
+  const title = [...matches].reverse().find((m) => m.handle?.title)?.handle?.title ?? 'Dasbor';
+
   return (
-    <div style={{ display: 'flex', minHeight: '100vh' }}>
-      <aside style={{ width: '250px', background: '#f4f4f4', padding: '1rem' }}>
-        <h2>Sidebar</h2>
-        {/* Placeholder untuk navigasi sidebar */}
-      </aside>
-      <main style={{ flex: 1, padding: '1rem' }}>
-        <Outlet />
-      </main>
-    </div>
+    <DashboardLayout title={title}>
+      <Outlet />
+    </DashboardLayout>
   );
 }
