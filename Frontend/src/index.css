@@ -28,3 +28,27 @@ body {
   background-color: var(--color-jp-bg);
   color: var(--color-jp-primary);
 }
+
+/* Kontrol bawaan Leaflet (PemilihTitik) memakai putih murni dan abu-abu;
+   diganti token palet. Tile peta sendiri berasal dari OpenStreetMap. */
+.leaflet-container {
+  background: var(--color-jp-hijau-garis);
+  font-family: inherit;
+}
+.leaflet-bar a,
+.leaflet-bar a:hover,
+.leaflet-bar a:focus {
+  background-color: var(--color-jp-krem);
+  color: var(--color-jp-hijau-tua);
+  border-bottom-color: var(--color-jp-hijau-garis);
+}
+.leaflet-bar {
+  border-color: var(--color-jp-hijau-garis);
+}
+.leaflet-control-attribution {
+  background: var(--color-jp-krem);
+  color: var(--color-jp-hijau-sekunder);
+}
+.leaflet-control-attribution a {
+  color: var(--color-jp-hijau-tua);
+}

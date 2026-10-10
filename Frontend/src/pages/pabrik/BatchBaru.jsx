@@ -261,7 +261,7 @@ export default function BatchBaru() {
           <LokasiSawah
             lat={farmer.fieldLocation.lat}
             lng={farmer.fieldLocation.lng}
-            caption="Lokasi sawah otomatis dari data petani"
+            caption="Lokasi sawah dari data petani. Titik ditunjuk di peta, bukan hasil ukur GPS"
           />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
