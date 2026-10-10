@@ -97,6 +97,14 @@ const schema = z.object({
   REDIS_URL: z.string().default(''),
   VERIFY_CACHE_TTL_SEC: z.coerce.number().int().positive().default(300),
 
+  // ── Nama wilayah dari koordinat (GET /geo/wilayah) ────────────────────
+  // Server Nominatim untuk kecamatan & kel/desa. Kosong = dimatikan; kab/kota
+  // tetap dicari dari Backend/data/indonesia-kabkota.json.
+  GEOCODER_URL: z.string().default('https://nominatim.openstreetmap.org'),
+  // Kebijakan Nominatim mewajibkan User-Agent yang mengenali aplikasi. Untuk
+  // server pilot, tambahkan kontak tim, mis. "JejakPangan/0.1 (email-tim)".
+  GEOCODER_USER_AGENT: z.string().default('JejakPangan/0.1'),
+
   // Pekerja latar (antrean, timeout IoT, retry commit). Dimatikan saat test.
   WORKERS_ENABLED: bool(true),
   WORKER_INTERVAL_SEC: z.coerce.number().int().positive().default(15),

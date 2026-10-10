@@ -1,7 +1,8 @@
 import { config } from '../config.js';
 import { logger } from '../lib/logger.js';
 
-// Cache untuk PEMBACAAN BLOCKCHAIN saja -- bukan cache putusan verifikasi.
+// Cache untuk PEMBACAAN BLOCKCHAIN dan nama wilayah (services/wilayah.js) --
+// bukan cache putusan verifikasi.
 //
 // PRD F-05 meminta hasil verifikasi di-cache 5 menit di Redis. Kalau yang
 // di-cache adalah putusannya, data yang dirusak di database akan tetap tampil

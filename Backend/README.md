@@ -206,6 +206,20 @@ postgresql://postgres.<project-ref>:<PASSWORD>@aws-0-<region>.pooler.supabase.co
 Backend bicara ke Postgres lewat `pg`, bukan PostgREST: butuh SQL mentah,
 transaksi multi-tabel, dan agregasi JSONB.
 
+## Nama wilayah dari koordinat
+
+`GET /geo/wilayah?lat=&lng=` (wajib login) mengembalikan `provinsi`, `kabKota`,
+`kecamatan`, `kelDesa`, dan `sumber` untuk kartu lokasi sawah di Frontend.
+
+- Kecamatan dan kel/desa dari **Nominatim (OpenStreetMap)**. Data OSM di
+  pedesaan Indonesia masih bolong, jadi field yang tidak ketemu bernilai `null`
+  dan Frontend menandainya sebagai perkiraan. Request ke Nominatim diantre
+  maksimal 1/detik (kebijakan pemakaian) dan hasilnya di-cache 30 hari.
+- Kab/kota cadangan dari `data/indonesia-kabkota.json` (GADM, 394 kab/kota,
+  sebelum pemekaran terbaru), dipakai kalau Nominatim gagal atau tidak
+  menjawab kab/kota.
+- `GEOCODER_URL` kosong mematikan Nominatim (test memakai ini).
+
 ## Test
 
 ```bash
@@ -214,7 +228,7 @@ npm test --workspace Backend            # unit + integrasi (integrasi dilewati k
 
 | Jenis          | File                                                   | Butuh                                            |
 | -------------- | ------------------------------------------------------ | ------------------------------------------------ |
-| Unit           | `app`, `hash`, `hash-v2`, `quality`, `units` | tidak ada                                        |
+| Unit           | `app`, `hash`, `hash-v2`, `quality`, `units`, `wilayah` | tidak ada                                        |
 | Integrasi HTTP | `flow.int.test.js`                                   | Postgres yang sudah dimigrasi                    |
 | Integrasi MQTT | `mqtt.int.test.js`                                   | Postgres (broker aedes dijalankan di dalam test) |
 
@@ -243,7 +257,7 @@ src/
 ├── config.js              validasi env saat boot
 ├── app.js / index.js      express app / server + MQTT + worker
 ├── auth/providers/        phonePin.js | wallet.js (EIP-4361)
-├── routes/                auth, users, farmers, batches, milling, verify (+QR), iot, reports
+├── routes/                auth, users, farmers, batches, milling, verify (+QR), iot, reports, geo
 └── services/
     ├── milling.js         pendaftaran, antrean per mesin, finalisasi, timeout
     ├── iot.js             ingestion bersama MQTT & HTTP
@@ -252,6 +266,7 @@ src/
     ├── commit.js          metadata IPFS → hash v2 → mint
     ├── handoff.js         serah terima & penolakan distributor
     ├── verify.js          verifikasi publik
+    ├── wilayah.js         nama wilayah dari koordinat (Nominatim + data/indonesia-kabkota.json)
     ├── hash/              canonical.js, v1.js, v2.js
     ├── chain/             simulated.js | polygon.js, abi.js, custody.js
     ├── ipfs/              pinata.js | simulated.js

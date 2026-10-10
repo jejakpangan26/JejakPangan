@@ -9,6 +9,7 @@ import { verifyRouter } from './verify.js';
 import { iotRouter } from './iot.js';
 import { reportsRouter } from './reports.js';
 import { filesRouter } from './files.js';
+import { geoRouter } from './geo.js';
 
 export const router = Router();
 
@@ -22,3 +23,4 @@ router.use(verifyRouter);
 router.use(iotRouter);
 router.use(reportsRouter);
 router.use(filesRouter);
+router.use(geoRouter);

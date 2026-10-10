@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { UploadCloud, X } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
 import FarmerPicker from '../../components/pabrik/FarmerPicker';
+import LokasiSawah from '../../components/LokasiSawah';
 import api, { getFieldErrors } from '../../services/api';
 import { todayWIB, daysAgoWIB } from '../../utils/format';
 
@@ -257,9 +258,11 @@ export default function BatchBaru() {
         </div>
 
         {farmerHasLocation ? (
-          <div className="p-3 rounded-lg bg-jp-hijau-muda text-sm text-jp-hijau-tua">
-            Lokasi sawah otomatis dari data petani ({farmer.fieldLocation.lat}, {farmer.fieldLocation.lng}).
-          </div>
+          <LokasiSawah
+            lat={farmer.fieldLocation.lat}
+            lng={farmer.fieldLocation.lng}
+            caption="Lokasi sawah otomatis dari data petani"
+          />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Lintang sawah" error={errors.locationLat} required={Boolean(farmer)}>
