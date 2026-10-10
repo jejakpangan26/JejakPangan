@@ -5,6 +5,7 @@ import Verify from './pages/Verify';
 import Dashboard from './pages/Dashboard';
 import Overview from './pages/dashboard/Overview';
 import ManajemenBatch from './pages/dashboard/ManajemenBatch';
+import DetailBatchAdmin from './pages/dashboard/DetailBatchAdmin';
 import MonitoringIot from './pages/dashboard/MonitoringIot';
 import Pengguna from './pages/dashboard/Pengguna';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -123,10 +124,11 @@ function App() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<Overview />} />
-        <Route path="batch" element={<ManajemenBatch />} />
-        <Route path="iot" element={<MonitoringIot />} />
-        <Route path="pengguna" element={<Pengguna />} />
+        <Route index element={<Overview />} handle={{ title: 'Ringkasan' }} />
+        <Route path="batch" element={<ManajemenBatch />} handle={{ title: 'Manajemen Batch' }} />
+        <Route path="batch/:batchId" element={<DetailBatchAdmin />} handle={{ title: 'Detail Batch' }} />
+        <Route path="iot" element={<MonitoringIot />} handle={{ title: 'Monitoring IoT' }} />
+        <Route path="pengguna" element={<Pengguna />} handle={{ title: 'Pengguna' }} />
       </Route>
 
       {/* L17 */}
