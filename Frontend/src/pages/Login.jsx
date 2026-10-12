@@ -1,17 +1,33 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, lazy, Suspense } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import useAuthStore from '../store/useAuthStore';
 import { default as logo } from '../assets/logo.png';
 import api, { getFieldErrors } from '../services/api';
 import { getLoginDestination } from '../utils/roles';
 
-// Ditulis ulang untuk dua jalur login (user-flow.md bagian 3.1.B dan L02):
-// - Nomor HP + PIN: aktif penuh, dipakai mill_operator, distributor, admin.
-// - Wallet (Reown AppKit -> SIWE): dibangun sebagai tab, tapi nonaktif
-//   dengan pesan "menunggu konfigurasi" karena Project ID Reown belum
-//   dibuat (keputusan.md bagian 12). Belum memanggil
-//   POST /auth/wallet/challenge atau /verify sama sekali -- tidak ada
-//   alamat wallet sungguhan untuk dikirim tanpa Reown AppKit terpasang.
+// Reown AppKit berat. Dimuat hanya saat tab wallet dibuka, supaya bundel
+// utama (termasuk halaman verifikasi publik /verify) tidak ikut memuatnya.
+// Bila file-nya gagal diunduh (koneksi putus), tampilkan pesan, bukan layar kosong.
+const LoginWallet = lazy(() =>
+  import('../components/login/LoginWallet').catch(() => ({
+    default: function GagalMuatWallet() {
+      return (
+        <div role="alert" className="p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">
+          Login wallet tidak bisa dimuat. Periksa internet, lalu muat ulang halaman.
+        </div>
+      );
+    },
+  }))
+);
+
+// Dua jalur login (user-flow.md bagian 1 dan 3.1.B, L02):
+// - Nomor HP + PIN: untuk distributor dan Admin Sistem. Handler di bawah
+//   hanya menolak role `farmer`; akun mill_operator yang punya nomor HP dan
+//   PIN tetap diteruskan ke /pabrik. Wallet-only untuk mill_operator belum
+//   ditegakkan di FE maupun Backend (status.md bagian D, D3) -- keputusan
+//   Fasa dan Hans, sengaja tidak diubah di sini.
+// - Wallet (Reown AppKit -> tantangan -> personal_sign -> verify): untuk
+//   Admin Pabrik, lihat components/login/LoginWallet.jsx.
 export default function Login() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -265,30 +281,15 @@ export default function Login() {
         )}
 
         {activeTab === 'wallet' && showWalletTab && (
-          <div className="flex flex-col gap-4">
-            <div className="p-4 bg-jp-hijau-muda border border-jp-hijau-garis rounded-lg text-jp-hijau-tua text-sm">
-              Login wallet menunggu konfigurasi Project ID Reown. Sampai project
-              ini dibuat, Admin Pabrik masuk lewat tab &quot;Nomor HP&quot;.
-            </div>
-            <button
-              type="button"
-              disabled
-              className="w-full min-h-[44px] bg-jp-hijau-muda text-jp-hijau-nonaktif font-medium rounded-lg cursor-not-allowed"
-            >
-              Hubungkan Wallet
-            </button>
-            <details className="text-sm text-jp-hijau-sekunder">
-              <summary className="cursor-pointer text-jp-hijau-tua font-medium">
-                Belum punya wallet?
-              </summary>
-              <p className="mt-2">
-                Pasang aplikasi MetaMask di HP, buat atau impor wallet, lalu
-                berikan alamatnya ke Admin Sistem supaya didaftarkan sebagai
-                akun Admin Pabrik. Cara menghubungkan wallet ditangani otomatis
-                oleh Reown AppKit begitu fitur ini aktif.
+          <Suspense
+            fallback={
+              <p className="text-sm text-center text-jp-hijau-sekunder py-6" aria-live="polite">
+                Menyiapkan login wallet...
               </p>
-            </details>
-          </div>
+            }
+          >
+            <LoginWallet next={next} />
+          </Suspense>
         )}
       </div>
     </div>
