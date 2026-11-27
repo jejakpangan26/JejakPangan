@@ -348,7 +348,7 @@ export default function FormPetani() {
           />
         </Field>
 
-        <Field label="Nomor kontak (opsional)" error={errors.contact}>
+        <Field label="Nomor kontak" error={errors.contact}>
           <input
             type="tel"
             value={form.contact}
@@ -360,7 +360,7 @@ export default function FormPetani() {
 
         <section className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-medium text-jp-hijau-tua">Lokasi sawah (opsional)</h2>
+            <h2 className="text-sm font-medium text-jp-hijau-tua">Lokasi sawah</h2>
             {titik && (
               <button
                 type="button"
@@ -383,7 +383,7 @@ export default function FormPetani() {
           <p className="text-xs text-jp-hijau-sekunder">
             {titik
               ? `Titik ditunjuk di peta (${titik.lat}, ${titik.lng}). Bukan hasil ukur GPS di sawah. Ketuk peta atau seret penanda untuk menggesernya.`
-              : 'Ketuk peta untuk menunjuk titik sawah bersama petani. Boleh dikosongkan. Dipakai sebagai lokasi bawaan saat mendaftarkan batch.'}
+              : 'Ketuk peta untuk menunjuk titik sawah bersama petani. Dipakai sebagai lokasi bawaan saat mendaftarkan batch.'}
           </p>
           <StatusWilayah
             wilayah={wilayah}
@@ -393,7 +393,7 @@ export default function FormPetani() {
         </section>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field label="Nama desa (opsional)" error={errors.villageName}>
+          <Field label="Nama desa" error={errors.villageName}>
             <input
               type="text"
               maxLength={MAKS_DESA}
@@ -419,7 +419,7 @@ export default function FormPetani() {
               </p>
             )}
           </Field>
-          <Field label="Kode wilayah (opsional)" error={errors.regionCode}>
+          <Field label="Kode wilayah" error={errors.regionCode}>
             <input
               type="text"
               maxLength={20}
