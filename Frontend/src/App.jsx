@@ -124,11 +124,11 @@ function App() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<Overview />} handle={{ title: 'Ringkasan' }} />
-        <Route path="batch" element={<ManajemenBatch />} handle={{ title: 'Manajemen Batch' }} />
-        <Route path="batch/:batchId" element={<DetailBatchAdmin />} handle={{ title: 'Detail Batch' }} />
-        <Route path="iot" element={<MonitoringIot />} handle={{ title: 'Monitoring IoT' }} />
-        <Route path="pengguna" element={<Pengguna />} handle={{ title: 'Pengguna' }} />
+        <Route index element={<Overview />} />
+        <Route path="batch" element={<ManajemenBatch />} />
+        <Route path="batch/:batchId" element={<DetailBatchAdmin />} />
+        <Route path="iot" element={<MonitoringIot />} />
+        <Route path="pengguna" element={<Pengguna />} />
       </Route>
 
       {/* L17 */}
