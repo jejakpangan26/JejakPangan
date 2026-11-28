@@ -76,6 +76,8 @@ const PESAN = {
   metodeMati: 'Masuk dengan wallet sedang tidak tersedia. Hubungi Admin Sistem.',
   serverBermasalah: 'Server JejakPangan sedang bermasalah. Coba lagi beberapa saat lagi.',
   akunLama: 'Akun ini tidak dipakai lagi di JejakPangan.',
+  masihTertunda:
+    'Masih ada permintaan tanda tangan sebelumnya di wallet. Buka MetaMask, tolak atau setujui permintaan itu, lalu tekan tombol lagi.',
   umum: 'Masuk dengan wallet gagal. Coba lagi.',
 };
 
@@ -142,6 +144,9 @@ export default function LoginWallet({ next }) {
   const [fase, setFase] = useState('idle');
   const [galat, setGalat] = useState(null);
   const [alamatGagal, setAlamatGagal] = useState('');
+  // Alamat yang terakhir dibaca langsung dari wallet (eth_accounts). Catatan
+  // AppKit bisa tertinggal bila akun di MetaMask diganti.
+  const [alamatTerbaca, setAlamatTerbaca] = useState(null);
 
   // Nomor percobaan. Percobaan yang dibatalkan (tombol Batalkan, atau
   // percobaan baru) diabaikan saat hasilnya datang terlambat.
@@ -156,6 +161,17 @@ export default function LoginWallet({ next }) {
   // dulu: bila connect baru dikirim ke MetaMask selagi pemutusan belum
   // selesai, MetaMask menolaknya dan modal menampilkan "Connection declined".
   const pemutusan = useRef(null);
+  // Kunci tombol secara sinkron: klik cepat dua kali tidak boleh memulai dua
+  // percobaan (dua tantangan, dua permintaan tanda tangan di wallet).
+  const kunci = useRef(false);
+  // Permintaan personal_sign yang belum dijawab wallet. Aplikasi tidak bisa
+  // membatalkannya di wallet, jadi percobaan baru ditahan sampai yang lama
+  // dijawab, supaya antrean di MetaMask tidak menumpuk.
+  const tandaTanganTertunda = useRef(null);
+
+  useEffect(() => {
+    if (fase === 'idle') kunci.current = false;
+  }, [fase]);
 
   const gagal = (info, alamat = '') => {
     setGalat(info);
@@ -163,13 +179,37 @@ export default function LoginWallet({ next }) {
     setFase('idle');
   };
 
-  const jalankan = async (alamat) => {
+  const jalankan = async (alamatAppKit) => {
     const id = ++percobaan.current;
     const aktif = () => percobaan.current === id;
     setGalat(null);
     setAlamatGagal('');
 
+    const provider = appKit.getWalletProvider();
+    if (!provider?.request) {
+      gagal({ teks: PESAN.walletGagal });
+      return;
+    }
+
     setFase('challenge');
+    // Tanya wallet akun mana yang aktif sekarang. Tantangan dan tanda tangan
+    // memakai alamat ini, bukan catatan AppKit yang bisa basi.
+    let alamat;
+    try {
+      const akun = await provider.request({ method: 'eth_accounts' });
+      alamat = Array.isArray(akun) && akun[0] ? akun[0] : null;
+    } catch {
+      alamat = null;
+    }
+    if (!aktif()) return;
+    if (!alamat) {
+      gagal({ teks: PESAN.belumTerhubung, jenis: 'info' });
+      return;
+    }
+    if (alamat.toLowerCase() !== String(alamatAppKit ?? '').toLowerCase()) {
+      setAlamatTerbaca(alamat);
+    }
+
     let tantangan;
     try {
       const res = await api.post('/auth/wallet/challenge', { address: alamat });
@@ -180,19 +220,19 @@ export default function LoginWallet({ next }) {
     }
     if (!aktif()) return;
 
-    const provider = appKit.getWalletProvider();
-    if (!provider?.request) {
-      gagal({ teks: PESAN.walletGagal });
-      return;
-    }
-
     setFase('signing');
     let signature;
     try {
-      signature = await provider.request({
+      const janji = provider.request({
         method: 'personal_sign',
         params: [utf8KeHex(tantangan.message), alamat],
       });
+      tandaTanganTertunda.current = janji;
+      const lepas = () => {
+        if (tandaTanganTertunda.current === janji) tandaTanganTertunda.current = null;
+      };
+      janji.then(lepas, lepas);
+      signature = await janji;
     } catch (err) {
       if (aktif()) gagal(pesanGalatWallet(err));
       return;
@@ -241,6 +281,7 @@ export default function LoginWallet({ next }) {
       const alamat = appKit.getAddress('eip155');
       if (!menungguKoneksi.current || !alamat) return false;
       menungguKoneksi.current = false;
+      setAlamatTerbaca(null);
       appKit.close();
       jalankanRef.current(alamat);
       return true;
@@ -288,6 +329,12 @@ export default function LoginWallet({ next }) {
   }, []);
 
   const mulai = async () => {
+    if (kunci.current) return;
+    if (tandaTanganTertunda.current) {
+      setGalat({ teks: PESAN.masihTertunda, jenis: 'info' });
+      return;
+    }
+    kunci.current = true;
     setGalat(null);
     setAlamatGagal('');
     // Setelah menunggu pemutusan, isConnected/address di closure ini sudah
@@ -324,6 +371,7 @@ export default function LoginWallet({ next }) {
   const gantiWallet = async () => {
     setGalat(null);
     setAlamatGagal('');
+    setAlamatTerbaca(null);
     try {
       await disconnect();
     } catch {
@@ -390,7 +438,7 @@ export default function LoginWallet({ next }) {
       {isConnected && address && !sibuk && (
         <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-jp-hijau-garis text-sm">
           <span className="text-jp-hijau-sekunder">
-            Wallet terhubung: <span className="font-mono text-jp-hijau-tua">{ringkasAlamat(address)}</span>
+            Wallet terhubung: <span className="font-mono text-jp-hijau-tua">{ringkasAlamat(alamatTerbaca ?? address)}</span>
           </span>
           <button
             type="button"
