@@ -71,6 +71,38 @@ npm install -D prettier -w
 - **File `.env` tidak di-commit.** Setiap workspace yang butuh env sebaiknya
   menyertakan `.env.example` — file itu dikecualikan dari `.gitignore`.
 
+## Keamanan dependency
+
+Cek dengan `npm audit`. Hostinger juga memindai paket yang terpasang di hosting.
+
+- **Jangan `npm audit fix --force`.** Perintah itu menurunkan Hardhat ke 2.x dan
+  merusak workspace Blockchain.
+- Perbarui hanya ke versi yang **sudah dirilis minimal 14 hari**. Paket yang
+  baru dibajak biasanya ketahuan dan ditarik dalam hitungan hari.
+
+  ```powershell
+  npm audit fix --before=$((Get-Date).AddDays(-14).ToString('yyyy-MM-dd'))
+  ```
+
+  ```bash
+  npm audit fix --before=$(date -d '-14 days' +%F)
+  ```
+
+- `overrides` di `package.json` root memaksa versi aman untuk dependency yang
+  belum diperbarui pembuatnya: zod 4 untuk `@reown/appkit-wallet` dan
+  `@coinbase/cdp-sdk`, serta glob 14 + minimatch 11 untuk mocha. Hapus
+  override bila paket induknya sudah memakai versi aman sendiri.
+- npm tidak menerapkan override baru ke entri yang sudah ada di lockfile.
+  Hapus dulu entri `packages[...]` terkait di `package-lock.json`, lalu
+  `npm install`.
+- **Sisa yang diketahui (29 Nov 2026):** 13 temuan high, semuanya zod 3 milik
+  Hardhat 3 (alat compile dan test smart contract). Belum ada zod 3 yang
+  ditambal, dan Hardhat belum pindah ke zod 4. Paket ini tidak ikut ke browser
+  maupun API.
+- Windows: bila `npm install` gagal `EBUSY ... edr.win32-x64-msvc.node`, file
+  itu sedang dipakai ekstensi VS Code **Hardhat Solidity**. Pilih *Disable
+  (Workspace)* pada ekstensi itu, jalankan install, lalu *Enable* lagi.
+
 ## Alur kerja tim
 
 Branch protection GitHub tidak tersedia untuk repo privat di paket gratis, jadi
