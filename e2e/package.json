@@ -1,0 +1,13 @@
+{
+  "name": "jejakpangan-e2e",
+  "private": true,
+  "description": "Test end-to-end (Cypress) JejakPangan. Sengaja di luar npm workspaces supaya binary Cypress tidak ikut terpasang saat build di hosting.",
+  "type": "module",
+  "scripts": {
+    "test": "cypress run",
+    "open": "cypress open"
+  },
+  "devDependencies": {
+    "cypress": "16.3.0"
+  }
+}

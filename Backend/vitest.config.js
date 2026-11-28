@@ -37,5 +37,13 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 30_000,
     hookTimeout: 60_000,
+    // `npm run test:coverage` (CI, untuk SonarQube). Jalur di lcov ditulis
+    // relatif ke root repo (Backend/src/...), karena SonarScanner jalan dari root.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.js', 'scripts/**/*.mjs'],
+      reporter: [['lcov', { projectRoot: '..' }], 'text-summary'],
+      reportsDirectory: 'coverage',
+    },
   },
 });

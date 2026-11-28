@@ -15,7 +15,7 @@ export const healthRouter = Router();
 // Mode adapter sengaja ditampilkan supaya tidak ada yang salah mengira batch
 // sudah on-chain sungguhan padahal masih simulasi.
 healthRouter.get('/health', async (_req, res) => {
-  let database = 'down';
+  let database;
   try {
     await query('SELECT 1');
     database = 'up';

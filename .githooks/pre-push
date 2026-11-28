@@ -1,0 +1,5 @@
+#!/bin/sh
+# Pemeriksaan sebelum `git push`: lint + unit test (scripts/pre-push.mjs).
+# Diaktifkan otomatis oleh `npm install` (scripts/pasang-hook.mjs).
+# Darurat, lewati sekali saja: git push --no-verify (CI di GitHub tetap memeriksa).
+exec node scripts/pre-push.mjs "$@"
