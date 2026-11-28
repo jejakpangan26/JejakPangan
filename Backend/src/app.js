@@ -48,6 +48,13 @@ export function createApp() {
   app.use(pinoHttp({ logger }));
 
   // Semua endpoint diberi prefix versi, sesuai konvensi PRD 5.1.
+  // Respons API (sesi, data pengguna, batch) tidak boleh disimpan browser
+  // atau CDN hosting. Rute yang memang aman di-cache (file IPFS, gambar QR)
+  // menimpa header ini sendiri.
+  app.use('/api/v1', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
   app.use('/api/v1', router);
 
   if (sajikanFrontend) {

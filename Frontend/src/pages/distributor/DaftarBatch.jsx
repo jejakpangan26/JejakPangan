@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, LogOut } from 'lucide-react';
 import useAuthStore from '../../store/useAuthStore';
+import { keluar } from '../../services/sesi';
 import StatusPill from '../../components/pabrik/StatusPill';
 import ErrorState from '../../components/ErrorState';
 import SimulatedBadge from '../../components/SimulatedBadge';
@@ -28,7 +29,6 @@ const TABS = [
 export default function DaftarBatch() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const logout = useAuthStore((s) => s.logout);
 
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
@@ -65,8 +65,8 @@ export default function DaftarBatch() {
   }, [load]);
 
   const handleLogout = () => {
-    logout();
-    navigate('/login');
+    keluar();
+    navigate('/login', { replace: true });
   };
 
   return (

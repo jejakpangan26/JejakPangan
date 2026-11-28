@@ -43,7 +43,8 @@ const schema = z.object({
   // (diagram v1.2), distributor dan Admin Sistem memakai HP + PIN.
   AUTH_PROVIDERS: z.string().default('phone_pin,wallet'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET minimal 32 karakter'),
-  JWT_EXPIRES_IN: z.string().default('24h'),
+  // Sesi maksimal 1 jam (keputusan Hans, 2026-11-28); Frontend juga membatasi.
+  JWT_EXPIRES_IN: z.string().default('1h'),
   // Isi pesan Sign-In with Ethereum (EIP-4361). Domain dan URI harus sama
   // dengan origin Frontend -- wallet menampilkannya ke pengguna, dan wallet
   // modern memperingatkan kalau keduanya tidak cocok dengan situs yang membuka.

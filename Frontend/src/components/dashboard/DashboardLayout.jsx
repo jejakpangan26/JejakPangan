@@ -1,6 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { LogOut, LayoutDashboard, Package, Gauge, Users } from 'lucide-react';
 import useAuthStore from '../../store/useAuthStore';
+import { keluar } from '../../services/sesi';
 
 // Navigasi bersama L12-L15 (Admin Sistem), padanan PabrikLayout
 // (components/pabrik/PabrikLayout.jsx, Chat 4) supaya tampilan konsisten
@@ -16,11 +17,10 @@ const NAV_ITEMS = [
 export default function DashboardLayout({ title, children }) {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
-  const logout = useAuthStore((state) => state.logout);
 
   const handleLogout = () => {
-    logout();
-    navigate('/login');
+    keluar();
+    navigate('/login', { replace: true });
   };
 
   return (

@@ -18,6 +18,30 @@ import { getLoginDestination } from '../../utils/roles';
 //      "Metode signing wallet").
 //   3. POST /auth/wallet/verify {nonce, signature} -> {token, user}.
 
+// Penanda bahwa staf menekan tombol masuk di tab ini, bertahan 5 menit di
+// sessionStorage: di HP, kembali dari aplikasi wallet bisa me-reload tab,
+// dan sambungan yang baru dibuat itu tidak boleh ikut diputus.
+const KUNCI_MULAI = 'jp-wallet-mulai';
+const MULAI_BERLAKU_MS = 5 * 60_000;
+
+function tandaiMulai(aktif) {
+  try {
+    if (aktif) sessionStorage.setItem(KUNCI_MULAI, String(Date.now()));
+    else sessionStorage.removeItem(KUNCI_MULAI);
+  } catch {
+    // Storage diblokir: penanda hanya hidup di memori.
+  }
+}
+
+function baruSajaMulai() {
+  try {
+    const t = Number(sessionStorage.getItem(KUNCI_MULAI));
+    return Number.isFinite(t) && Date.now() - t < MULAI_BERLAKU_MS;
+  } catch {
+    return false;
+  }
+}
+
 const TAHAP = ['Hubungkan wallet', 'Tanda tangani di wallet', 'Diperiksa server'];
 
 const TAHAP_PER_FASE = { connecting: 0, challenge: 1, signing: 1, verifying: 2, done: 2 };
@@ -124,6 +148,10 @@ export default function LoginWallet({ next }) {
   const percobaan = useRef(0);
   const menungguKoneksi = useRef(false);
   const modalTerbuka = useRef(false);
+  // Sambungan wallet yang dipulihkan otomatis dari kunjungan sebelumnya
+  // diputus: setiap login harus connect dan tanda tangan ulang (keputusan
+  // Hans, 2026-11-28). Setelah tombol ditekan, sambungan dibiarkan.
+  const penggunaMulai = useRef(baruSajaMulai());
 
   const gagal = (info, alamat = '') => {
     setGalat(info);
@@ -191,8 +219,9 @@ export default function LoginWallet({ next }) {
     }
 
     setFase('done');
+    tandaiMulai(false);
     setCredentials(data.user, data.token);
-    navigate(getLoginDestination(data.user.role, next));
+    navigate(getLoginDestination(data.user.role, next), { replace: true });
   };
 
   // Callback langganan selalu memanggil versi `jalankan` terbaru.
@@ -214,7 +243,12 @@ export default function LoginWallet({ next }) {
     };
 
     const lepasAkun = appKit.subscribeAccount((akun) => {
-      if (akun.isConnected) lanjutBilaTerhubung();
+      if (!akun.isConnected) return;
+      if (!penggunaMulai.current) {
+        appKit.disconnect().catch(() => {});
+        return;
+      }
+      lanjutBilaTerhubung();
     }, 'eip155');
 
     const lepasState = appKit.subscribeState((state) => {
@@ -243,6 +277,8 @@ export default function LoginWallet({ next }) {
   }, []);
 
   const mulai = async () => {
+    penggunaMulai.current = true;
+    tandaiMulai(true);
     setGalat(null);
     setAlamatGagal('');
     if (isConnected && address) {

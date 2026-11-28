@@ -1,51 +1,77 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { isValidRole } from '../utils/roles';
+import { hitungKedaluwarsa, sesiBerlaku } from '../utils/sesi';
 
-// Sebelumnya store ini hanya hidup di memori, sementara services/api.js membaca
-// token dari localStorage -- dan tidak ada satu baris pun yang menulis ke sana.
-// Akibatnya semua request terkirim tanpa header Authorization, dan refresh
-// halaman melempar user kembali ke /login.
+// Store ini satu-satunya sumber token; api.js membacanya dari sini.
 //
-// Sekarang store-nya sendiri yang jadi satu-satunya sumber token, dan
-// middleware persist yang mengurus localStorage. api.js membaca dari store,
-// bukan dari localStorage secara langsung -- jadi tidak ada lagi dua sumber
-// kebenaran yang bisa berbeda isi.
+// Aturan sesi (utils/sesi.js): paling lama 1 jam, disimpan per tab di
+// sessionStorage. Refresh tetap masuk (status wallet tidak berpengaruh:
+// sesi = token server, bukan sambungan wallet), tapi menutup tab atau lewat
+// 1 jam = harus login lagi.
+
+const KUNCI = 'jejakpangan-auth';
+
+// Versi lama menyimpan sesi 24 jam di localStorage. Dibuang sekali, supaya
+// token lama tidak tertinggal di perangkat bersama.
+try {
+  localStorage.removeItem(KUNCI);
+} catch {
+  // Storage diblokir: tidak ada yang perlu dibersihkan.
+}
+
+const KOSONG = { user: null, token: null, role: null, kedaluwarsa: null };
+
 const useAuthStore = create(
   persist(
     (set, get) => ({
-      user: null,
-      token: null,
-      role: null,
+      ...KOSONG,
+      // Alasan sesi terakhir berakhir ('kedaluwarsa' | 'keluar' | null).
+      // Tidak disimpan; dipakai halaman login untuk menjelaskan kenapa user
+      // diminta masuk lagi.
+      alasanKeluar: null,
 
-      // Role yang tidak dikenal (mis. akun `farmer` lama, kalau pernah lolos
-      // dari backend) disimpan sebagai null, bukan string aslinya -- supaya
-      // tidak ada kode lain yang diam-diam memperlakukannya sebagai role
-      // sah. Lihat utils/roles.js untuk daftar role yang berlaku (3: admin,
-      // mill_operator, distributor).
-      setCredentials: (user, token) =>
+      // Role yang tidak dikenal (mis. akun `farmer` lama) disimpan sebagai
+      // null, supaya tidak diperlakukan sebagai role sah (utils/roles.js).
+      //
+      // Token yang sama (sinkronisasi dari /auth/me) TIDAK memperpanjang
+      // sesi: batas 1 jam dihitung dari login, bukan dari refresh terakhir.
+      setCredentials: (user, token) => {
+        const lama = get();
+        const kedaluwarsa =
+          lama.token === token && lama.kedaluwarsa ? lama.kedaluwarsa : hitungKedaluwarsa(token);
         set({
           user,
           token,
           role: isValidRole(user?.role) ? user.role : null,
-        }),
+          kedaluwarsa,
+          alasanKeluar: null,
+        });
+      },
 
-      logout: () => set({ user: null, token: null, role: null }),
+      logout: (alasan = 'keluar') => set({ ...KOSONG, alasanKeluar: alasan }),
 
       hasRole: (role) => get().role === role,
 
-      isAuthenticated: () => Boolean(get().token),
+      isAuthenticated: () => sesiBerlaku(get().token, get().kedaluwarsa),
     }),
     {
-      name: 'jejakpangan-auth',
-      storage: createJSONStorage(() => localStorage),
-      // Hanya tiga field ini yang disimpan. Kalau nanti ada state sementara
-      // di store ini, jangan ikut tertulis ke localStorage.
+      name: KUNCI,
+      storage: createJSONStorage(() => sessionStorage),
       partialize: (state) => ({
         user: state.user,
         token: state.token,
         role: state.role,
+        kedaluwarsa: state.kedaluwarsa,
       }),
+      // Sesi yang sudah lewat 1 jam saat halaman dibuka ulang langsung dibuang.
+      merge: (tersimpan, sekarang) => {
+        const s = tersimpan ?? {};
+        if (!sesiBerlaku(s.token, s.kedaluwarsa)) {
+          return { ...sekarang, ...KOSONG, alasanKeluar: s.token ? 'kedaluwarsa' : null };
+        }
+        return { ...sekarang, ...s };
+      },
     }
   )
 );

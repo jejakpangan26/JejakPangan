@@ -28,7 +28,7 @@ api.interceptors.response.use(
       error.code = response.data.error?.code;
       
       if (error.code === 'UNAUTHORIZED' || response.status === 401) {
-        useAuthStore.getState().logout();
+        useAuthStore.getState().logout('kedaluwarsa');
       }
 
       error.friendlyMessage =
@@ -42,7 +42,7 @@ api.interceptors.response.use(
     // Token kedaluwarsa atau dicabut: bersihkan sesi supaya ProtectedRoute
     // langsung mengarahkan ke /login, bukan menampilkan halaman kosong.
     if (error.response?.status === 401 || error.response?.data?.error?.code === 'UNAUTHORIZED') {
-      useAuthStore.getState().logout();
+      useAuthStore.getState().logout('kedaluwarsa');
     }
 
     // Backend selalu menjawab dengan { success, data, message, error }.

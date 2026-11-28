@@ -1,14 +1,19 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Lock, Phone, QrCode, ShieldCheck } from 'lucide-react';
 import useAuthStore from '../store/useAuthStore';
 import logo from '../assets/logo.png';
 import api, { getFieldErrors } from '../services/api';
 import { getLoginDestination } from '../utils/roles';
+import { sesiBerlaku } from '../utils/sesi';
 
 // Reown AppKit berat. Dimuat hanya saat tab wallet dibuka, supaya bundel
 // utama (termasuk halaman verifikasi publik /verify) tidak ikut memuatnya.
 // Bila file-nya gagal diunduh (koneksi putus), tampilkan pesan, bukan layar kosong.
+//
+// Setelah deploy baru, tab lama bisa meminta file chunk yang sudah diganti.
+// Dimuat ulang sekali (main.jsx, vite:preloadError); pesan di bawah hanya
+// muncul bila memuat ulang pun tetap gagal (koneksi benar-benar putus).
 const LoginWallet = lazy(() =>
   import('../components/login/LoginWallet').catch(() => ({
     default: function GagalMuatWallet() {
@@ -58,6 +63,10 @@ export default function Login() {
   const [searchParams] = useSearchParams();
   const next = searchParams.get('next') || '';
   const setCredentials = useAuthStore((state) => state.setCredentials);
+  const token = useAuthStore((state) => state.token);
+  const role = useAuthStore((state) => state.role);
+  const kedaluwarsa = useAuthStore((state) => state.kedaluwarsa);
+  const alasanKeluar = useAuthStore((state) => state.alasanKeluar);
 
   // GET /auth/methods menentukan tab mana yang ditampilkan (L02: "hanya
   // menampilkan metode yang aktif"). null = masih memuat.
@@ -151,7 +160,8 @@ export default function Login() {
       }
 
       setCredentials(data.user, data.token);
-      navigate(getLoginDestination(data.user.role, next));
+      // replace: tombol Back dari halaman tujuan tidak kembali ke /login.
+      navigate(getLoginDestination(data.user.role, next), { replace: true });
     } catch (error) {
       const fieldErrors = getFieldErrors(error);
 
@@ -165,6 +175,12 @@ export default function Login() {
       setIsLoading(false);
     }
   };
+
+  // Masih punya sesi aktif (mis. menekan Back ke /login): langsung ke
+  // halamannya, tanpa menambah riwayat.
+  if (role && sesiBerlaku(token, kedaluwarsa)) {
+    return <Navigate to={getLoginDestination(role, next)} replace />;
+  }
 
   return (
     <div className="min-h-screen bg-jp-krem font-body text-jp-hijau-tua lg:grid lg:grid-cols-[43fr_57fr]">
@@ -230,6 +246,12 @@ export default function Login() {
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {alasanKeluar === 'kedaluwarsa' && (
+            <div role="status" className="mt-6 p-3 bg-jp-amber-muda border border-jp-amber rounded-xl text-jp-hijau-tua text-sm">
+              Sesi Anda sudah berakhir (maksimal 1 jam). Silakan masuk lagi.
             </div>
           )}
 
