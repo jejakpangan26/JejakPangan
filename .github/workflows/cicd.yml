@@ -1,12 +1,15 @@
-name: CI
+name: CI/CD
 
-# Pipeline JejakPangan: ESLint, unit test (Vitest + Hardhat), Slither, E2E
-# (Cypress), dan SonarQube. Berjalan setiap push ke main dan cabang kerja tim,
-# setiap pull request ke main, atau manual (tab Actions > CI > Run workflow).
+# Pipeline JejakPangan.
+#   CI: ESLint, unit test (Vitest + Hardhat), Slither, E2E (Cypress), SonarQube.
+#       Berjalan setiap push ke main dan cabang kerja tim, setiap pull request
+#       ke main, atau manual (tab Actions > CI/CD > Run workflow).
+#   CD: job "deploy", hanya untuk main dan hanya bila semua pemeriksaan lolos.
+#       Migrasi Supabase, lalu memajukan branch production. Hostinger men-deploy
+#       otomatis dari branch production ke https://jejakpangan.com.
 #
-# GitHub Actions berjalan SETELAH push diterima GitHub. Supaya kode yang gagal
-# tidak masuk ke main, aktifkan branch protection: Settings > Branches > main >
-# "Require status checks to pass before merging", lalu centang job di bawah.
+# Branch protection tidak tersedia untuk repo privat paket gratis, jadi kode
+# dijaga hook pre-push di laptop (.githooks/pre-push) dan job-job di bawah.
 on:
   push:
     branches: [main, backend, frontend-dev]
@@ -14,10 +17,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Push baru ke cabang yang sama membatalkan run lama yang belum selesai.
+# Push baru ke cabang kerja membatalkan run lama yang belum selesai. Di main
+# run lama TIDAK dibatalkan (antre), supaya deploy tidak terhenti di tengah jalan.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -257,3 +261,56 @@ jobs:
       - name: SonarQube belum disiapkan
         if: env.SONAR_TOKEN == ''
         run: echo "::notice title=SonarQube dilewati::Secret SONAR_TOKEN belum diisi. Buat proyek di SonarQube Cloud, lalu tambahkan SONAR_TOKEN di Settings > Secrets and variables > Actions."
+
+  # ── CD ─────────────────────────────────────────────────────────────────
+  # Hostinger men-deploy otomatis setiap ada push ke branch production
+  # (hPanel: Git/deploy diarahkan ke branch production, BUKAN main). Job ini
+  # yang memajukan production, jadi deploy hanya terjadi bila semua job lolos.
+  # SonarQube tidak menjadi syarat: analisis mutu bukan gerbang deploy.
+  # Rollback: git push --force origin <sha-yang-baik>:production
+  deploy:
+    name: Deploy ke Hostinger (jejakpangan.com)
+    needs: [lint, test-backend, test-frontend, test-blockchain, slither, e2e]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # Satu deploy pada satu waktu; deploy yang sedang jalan tidak dibatalkan.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: write # memajukan branch production
+    env:
+      PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Migrasi dijalankan SEBELUM versi baru menyala, jadi migrasi harus tetap
+      # cocok dengan versi lama yang masih berjalan (menambah, bukan menghapus).
+      # Migrasi yang sudah jalan dicatat di schema_migrations dan tidak diulang.
+      - name: Migrasi database production (Supabase)
+        if: env.PROD_DATABASE_URL != ''
+        run: npm run migrate --workspace Backend
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+      - name: Migrasi production dilewati
+        if: env.PROD_DATABASE_URL == ''
+        run: echo "::warning title=Migrasi production dilewati::Secret PROD_DATABASE_URL belum diisi, jadi migrasi baru tidak dijalankan ke Supabase."
+      - name: Catat waktu deploy
+        id: waktu
+        run: echo "mulai=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - name: Majukan branch production (memicu deploy Hostinger)
+        run: git push origin "HEAD:refs/heads/production"
+      - name: Tunggu versi baru berjalan, lalu cek kesehatan
+        run: >-
+          node scripts/tunggu-deploy.mjs
+          --url https://jejakpangan.com
+          --commit "${{ github.sha }}"
+          --sejak "${{ steps.waktu.outputs.mulai }}"
+          --batas-menit 15
