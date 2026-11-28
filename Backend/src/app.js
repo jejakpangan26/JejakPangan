@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
 import { config } from './config.js';
+import { parseTrustProxy } from './lib/trustProxy.js';
 import { logger } from './lib/logger.js';
 import { router } from './routes/index.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
@@ -11,6 +12,8 @@ export function createApp() {
   const app = express();
 
   app.disable('x-powered-by');
+  // Supaya req.ip = IP pengunjung, bukan IP proxy hosting (pembatas login).
+  app.set('trust proxy', parseTrustProxy(config.TRUST_PROXY));
   // CORP cross-origin: QR, foto, dan metadata dimuat lewat <img>/<a> dari
   // origin Frontend yang berbeda port/domain. Default helmet (same-origin)
   // membuat browser memblokirnya diam-diam.

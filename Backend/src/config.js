@@ -22,6 +22,8 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(5000),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  // Di hosting dengan reverse proxy (Hostinger) isi 1. Lihat lib/trustProxy.js.
+  TRUST_PROXY: z.string().default(''),
 
   DATABASE_URL: z.string().min(1, 'DATABASE_URL wajib diisi'),
   // 'auto' menyalakan SSL untuk host non-lokal (Supabase mewajibkannya) dan
