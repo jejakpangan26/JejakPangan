@@ -24,9 +24,15 @@ export const ROLE_HOME = {
   [ROLES.DISTRIBUTOR]: '/distributor',
 };
 
+// `next` hanya boleh path di dalam aplikasi ini: diawali satu "/", bukan
+// "//" atau "/\" (dibaca browser sebagai alamat situs lain).
+export function isPathInternal(path) {
+  return typeof path === 'string' && /^\/(?![/\\])/.test(path);
+}
+
 export function getLoginDestination(role, nextPath) {
   if (role === ROLES.DISTRIBUTOR) {
-    return nextPath || ROLE_HOME[ROLES.DISTRIBUTOR];
+    return isPathInternal(nextPath) ? nextPath : ROLE_HOME[ROLES.DISTRIBUTOR];
   }
   return ROLE_HOME[role] ?? '/login';
 }
