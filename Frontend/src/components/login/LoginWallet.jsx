@@ -352,7 +352,7 @@ export default function LoginWallet({ next }) {
         <button
           type="button"
           onClick={mulai}
-          className="w-full min-h-[44px] bg-jp-hijau-tua text-jp-krem font-medium rounded-lg hover:opacity-90 active:scale-[0.98] transition-all shadow-sm"
+          className="w-full min-h-[48px] bg-jp-hijau-tua text-jp-krem font-medium rounded-full hover:opacity-90 active:scale-[0.98] transition-all shadow-sm"
         >
           {isConnected && address ? 'Masuk dengan wallet ini' : 'Hubungkan Wallet'}
         </button>
@@ -362,7 +362,7 @@ export default function LoginWallet({ next }) {
         <button
           type="button"
           onClick={batalkan}
-          className="w-full min-h-[44px] bg-jp-krem border border-jp-hijau-garis text-jp-hijau-tua font-medium rounded-lg"
+          className="w-full min-h-[48px] bg-white border border-jp-hijau-garis text-jp-hijau-tua font-medium rounded-full"
         >
           Batalkan
         </button>

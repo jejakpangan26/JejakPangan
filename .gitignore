@@ -54,3 +54,10 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# ─── Rahasia tanpa titik (Backend/env berisi kunci privat) ─────
+Backend/env
+
+# ─── Ekspor desain & state alat lokal ─────────────────────────
+*.zip
+.superpowers/
