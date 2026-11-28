@@ -152,6 +152,10 @@ export default function LoginWallet({ next }) {
   // diputus: setiap login harus connect dan tanda tangan ulang (keputusan
   // Hans, 2026-11-28). Setelah tombol ditekan, sambungan dibiarkan.
   const penggunaMulai = useRef(baruSajaMulai());
+  // Pemutusan sambungan lama yang sedang berjalan. Tombol masuk menunggunya
+  // dulu: bila connect baru dikirim ke MetaMask selagi pemutusan belum
+  // selesai, MetaMask menolaknya dan modal menampilkan "Connection declined".
+  const pemutusan = useRef(null);
 
   const gagal = (info, alamat = '') => {
     setGalat(info);
@@ -245,7 +249,14 @@ export default function LoginWallet({ next }) {
     const lepasAkun = appKit.subscribeAccount((akun) => {
       if (!akun.isConnected) return;
       if (!penggunaMulai.current) {
-        appKit.disconnect().catch(() => {});
+        if (!pemutusan.current) {
+          pemutusan.current = appKit
+            .disconnect()
+            .catch(() => {})
+            .finally(() => {
+              pemutusan.current = null;
+            });
+        }
         return;
       }
       lanjutBilaTerhubung();
@@ -277,11 +288,18 @@ export default function LoginWallet({ next }) {
   }, []);
 
   const mulai = async () => {
-    penggunaMulai.current = true;
-    tandaiMulai(true);
     setGalat(null);
     setAlamatGagal('');
-    if (isConnected && address) {
+    // Setelah menunggu pemutusan, isConnected/address di closure ini sudah
+    // basi; jalur "pakai wallet yang terhubung" dilewati, selalu connect baru.
+    const baruDiputus = Boolean(pemutusan.current);
+    if (baruDiputus) {
+      setFase('connecting');
+      await pemutusan.current;
+    }
+    penggunaMulai.current = true;
+    tandaiMulai(true);
+    if (!baruDiputus && isConnected && address) {
       jalankan(address);
       return;
     }
