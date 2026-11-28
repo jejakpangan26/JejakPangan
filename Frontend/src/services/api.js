@@ -19,6 +19,12 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+// 401 dari endpoint login berarti kredensial salah, bukan sesi habis. Sesi
+// yang masih aktif tidak boleh ikut dibuang (dan pesan "sesi berakhir" tidak
+// boleh muncul) karenanya.
+const ENDPOINT_LOGIN = ['/auth/login', '/auth/wallet/challenge', '/auth/wallet/verify'];
+const dariEndpointLogin = (config) => ENDPOINT_LOGIN.some((p) => config?.url?.endsWith(p));
+
 api.interceptors.response.use(
   (response) => {
     // Tangani jika backend mengembalikan HTTP 200 tapi membawa flag success: false
@@ -27,7 +33,7 @@ api.interceptors.response.use(
       error.response = response;
       error.code = response.data.error?.code;
       
-      if (error.code === 'UNAUTHORIZED' || response.status === 401) {
+      if ((error.code === 'UNAUTHORIZED' || response.status === 401) && !dariEndpointLogin(response.config)) {
         useAuthStore.getState().logout('kedaluwarsa');
       }
 
@@ -41,7 +47,9 @@ api.interceptors.response.use(
   (error) => {
     // Token kedaluwarsa atau dicabut: bersihkan sesi supaya ProtectedRoute
     // langsung mengarahkan ke /login, bukan menampilkan halaman kosong.
-    if (error.response?.status === 401 || error.response?.data?.error?.code === 'UNAUTHORIZED') {
+    const tidakSah =
+      error.response?.status === 401 || error.response?.data?.error?.code === 'UNAUTHORIZED';
+    if (tidakSah && !dariEndpointLogin(error.config)) {
       useAuthStore.getState().logout('kedaluwarsa');
     }
 
