@@ -30,5 +30,17 @@
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
+  },
+  "overrides": {
+    "@reown/appkit-wallet": {
+      "zod": "^4.6.7"
+    },
+    "@coinbase/cdp-sdk": {
+      "zod": "^4.6.7"
+    },
+    "mocha": {
+      "glob": "^14.0.2",
+      "minimatch": "^11.0.5"
+    }
   }
 }
