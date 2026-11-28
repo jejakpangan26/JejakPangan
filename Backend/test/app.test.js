@@ -22,6 +22,11 @@ describe('smoke test API', () => {
     expect(res.body.data.mqtt).toEqual({ enabled: false, connected: false });
   });
 
+  it('respons API tidak boleh di-cache browser atau CDN', async () => {
+    const res = await request(app).get('/api/v1/health');
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
   it('endpoint tak dikenal tetap memakai envelope yang sama', async () => {
     const res = await request(app).get('/api/v1/tidak-ada');
 

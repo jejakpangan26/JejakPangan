@@ -1,6 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { LogOut, Package, ListOrdered, Users } from 'lucide-react';
 import useAuthStore from '../../store/useAuthStore';
+import { keluar } from '../../services/sesi';
 
 // Navigasi bersama L06-L11 (Admin Pabrik), padanan sidebar F-01 lama
 // (Input Batch/Riwayat/Settings -> Antrean/Batch/Petani, user-flow.md 6.1).
@@ -16,11 +17,10 @@ const NAV_ITEMS = [
 export default function PabrikLayout({ title, children }) {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
-  const logout = useAuthStore((state) => state.logout);
 
   const handleLogout = () => {
-    logout();
-    navigate('/login');
+    keluar();
+    navigate('/login', { replace: true });
   };
 
   return (

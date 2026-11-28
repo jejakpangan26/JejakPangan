@@ -14,6 +14,7 @@ import NotFound from './pages/shared/NotFound';
 import SplashScreen from './components/splash/SplashScreen';
 import { splashPerluTampil, storageSesi, tandaiSplashTampil } from './components/splash/splashSesi';
 import { judulHalaman } from './utils/judulHalaman';
+import { useJagaSesi } from './services/sesi';
 
 // Distributor (L05)
 import DistributorDaftarBatch from './pages/distributor/DaftarBatch';
@@ -52,6 +53,7 @@ function App() {
     setSplashTampil(false);
   }, []);
 
+  useJagaSesi();
   const { pathname } = useLocation();
   useEffect(() => {
     document.title = judulHalaman(pathname);

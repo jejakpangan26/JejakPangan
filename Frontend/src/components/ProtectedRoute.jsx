@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import useAuthStore from '../store/useAuthStore';
 import api from '../services/api';
+import { keluar } from '../services/sesi';
+import { sesiBerlaku } from '../utils/sesi';
 import Forbidden from '../pages/shared/Forbidden';
 
 // Sebelumnya komponen ini memanggil GET /auth/me tapi membuang hasilnya --
@@ -17,15 +19,21 @@ import Forbidden from '../pages/shared/Forbidden';
 // langsung terjadi di render berikutnya tanpa harus menunggu effect lain.
 export default function ProtectedRoute({ allowedRoles, children }) {
   const token = useAuthStore((state) => state.token);
+  const kedaluwarsa = useAuthStore((state) => state.kedaluwarsa);
   const setCredentials = useAuthStore((state) => state.setCredentials);
-  const logout = useAuthStore((state) => state.logout);
   const location = useLocation();
+
+  // Sesi lewat 1 jam (utils/sesi.js) dianggap tidak ada, tanpa menunggu server.
+  const berlaku = sesiBerlaku(token, kedaluwarsa);
+  useEffect(() => {
+    if (token && !berlaku) keluar('kedaluwarsa');
+  }, [token, berlaku]);
 
   const [status, setStatus] = useState('checking'); // checking | ok | forbidden
   const [serverRole, setServerRole] = useState(null);
 
   useEffect(() => {
-    if (!token) return;
+    if (!berlaku) return;
     let mounted = true;
 
     api
@@ -44,21 +52,25 @@ export default function ProtectedRoute({ allowedRoles, children }) {
       })
       .catch(() => {
         if (!mounted) return;
-        // 401 (token kedaluwarsa/tidak valid) sudah ditangani interceptor
-        // api.js (logout otomatis, token di store jadi null). Galat lain
-        // (jaringan, 500) diperlakukan sama: tidak bisa dipastikan sesi
-        // masih sah, jadi diarahkan ke /login supaya user tidak melihat
-        // halaman kosong (R6).
-        logout();
+        // 401 (token kedaluwarsa/dicabut) sudah ditangani interceptor api.js:
+        // sesi dibuang dan render berikutnya mengarah ke /login.
+        //
+        // Galat lain (jaringan putus sesaat, server lambat) TIDAK membuang
+        // sesi: refresh di tengah pekerjaan tidak boleh memaksa login ulang
+        // (keputusan Hans, 2026-11-28). Akses diputuskan dari role tersimpan;
+        // server tetap menolak setiap request bila token sebenarnya tidak sah.
+        const role = useAuthStore.getState().role;
+        setServerRole(role);
+        setStatus(allowedRoles.includes(role) ? 'ok' : 'forbidden');
       });
 
     return () => {
       mounted = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, [token, berlaku]);
 
-  if (!token) {
+  if (!berlaku) {
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?next=${next}`} replace />;
   }

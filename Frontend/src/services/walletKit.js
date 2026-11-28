@@ -56,14 +56,15 @@ export const appKit = createAppKit({
     pay: false,
     reownAuthentication: false,
   },
-  themeMode: 'light',
-  // Modal milik Reown. Hanya aksen dan campuran warna yang bisa diatur; warna
-  // di dalam modal (ikon wallet, teks abu bawaan) di luar aturan palet,
-  // sama seperti iframe peta (keputusan.md bagian 4).
+  // Modal gelap (permintaan Hans, 2026-11-28), mengikuti tampilan wallet.
+  // Tanpa color-mix: campuran krem membuat latar gelap jadi abu-abu.
+  themeMode: 'dark',
+  // Modal milik Reown. Hanya aksen yang diatur; warna di dalam modal (ikon
+  // wallet, teks bawaan) di luar aturan palet, sama seperti iframe peta
+  // (keputusan.md bagian 4). Aksen amber, karena hijau tua (#243E1F) hampir
+  // tak terlihat di atas latar gelap.
   themeVariables: {
-    '--apkt-accent': '#243E1F',
-    '--apkt-color-mix': '#FBFAF8',
-    '--apkt-color-mix-strength': 40,
+    '--apkt-accent': '#F8AD2D',
     '--apkt-border-radius-master': '2px',
   },
 });
