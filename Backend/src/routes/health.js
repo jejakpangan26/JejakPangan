@@ -8,6 +8,7 @@ import { CURRENT_HASH_VERSION } from '../services/hash/index.js';
 import { ipfs } from '../services/ipfs/index.js';
 import { mqttStatus } from '../services/mqtt.js';
 import { cacheMode } from '../services/cache.js';
+import { versi } from '../lib/versi.js';
 
 export const healthRouter = Router();
 
@@ -34,6 +35,9 @@ healthRouter.get('/health', async (_req, res) => {
     mqtt: mqttStatus(),
     verifyCache: cacheMode(),
     hashVersion: CURRENT_HASH_VERSION,
+    // Dipakai job Deploy untuk memastikan versi baru sudah berjalan.
+    commit: versi.commit,
+    startedAt: versi.startedAt,
     time: new Date().toISOString(),
   });
 });

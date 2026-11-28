@@ -81,9 +81,9 @@ Branch protection GitHub tidak tersedia untuk repo privat di paket gratis, jadi
    Hardhat (sekitar satu menit). Bila ada yang gagal, push dibatalkan dan
    penyebabnya ditampilkan. Jalankan manual dengan `npm run cek:push`.
    Hanya untuk darurat: `git push --no-verify` (CI tetap memeriksa).
-2. **CI di GitHub Actions** ([.github/workflows/ci.yml](.github/workflows/ci.yml))
+2. **CI/CD di GitHub Actions** ([.github/workflows/cicd.yml](.github/workflows/cicd.yml))
    setelah push: ESLint, unit test + coverage, Slither, E2E Cypress
-   ([e2e/](e2e/README.md)), dan SonarQube.
+   ([e2e/](e2e/README.md)), SonarQube, lalu deploy otomatis (bagian berikut).
 
 Kesepakatan tim:
 
@@ -93,6 +93,29 @@ Kesepakatan tim:
 
 Push lewat tombol Sync/Push di VS Code juga menjalankan pemeriksaan ini. Bila
 gagal, rinciannya ada di panel **Output → Git**.
+
+## Deploy otomatis (CD)
+
+Job **Deploy** di [cicd.yml](.github/workflows/cicd.yml) berjalan setelah push
+ke `main` lolos semua pemeriksaan (ESLint, unit test, Slither, E2E):
+
+1. Migrasi database production (Supabase) memakai secret `PROD_DATABASE_URL`.
+2. Memajukan branch **`production`** ke commit itu. Hostinger men-deploy
+   otomatis dari branch `production` (hPanel: pengaturan Git website memakai
+   branch `production`, bukan `main`).
+3. Menunggu https://jejakpangan.com/api/v1/health melaporkan commit yang baru
+   (field `commit`), lalu memastikan status `healthy`, database `up`, dan
+   halaman utama tersaji. Bila gagal, job merah dan email terkirim.
+
+- **Jangan push langsung ke `production`.** Branch itu hanya dimajukan job Deploy.
+- **Rollback:** `git push --force origin <sha-yang-baik>:production`, lalu
+  perbaiki di `main`. Deploy berikutnya memajukan `production` seperti biasa.
+- **Migrasi harus tetap cocok dengan versi lama**, karena dijalankan sebelum
+  versi baru menyala. Menambah tabel atau kolom boleh; menghapus atau mengganti
+  nama kolom dilakukan bertahap di deploy berikutnya.
+- **Tidak ikut CD:** smart contract (manual, `npm run deploy:amoy`, karena
+  contract baru berarti alamat baru), jembatan RiceGrader (server LAN pabrik),
+  dan env/rahasia production (diatur di hPanel).
 
 ## Akun & layanan
 

@@ -1,7 +1,7 @@
 # Test end-to-end (Cypress)
 
 Menguji aplikasi utuh di browser: Backend menyajikan build Frontend, sama seperti
-di hosting. Di CI dijalankan job **E2E (Cypress)** (`.github/workflows/ci.yml`)
+di hosting. Di CI dijalankan job **E2E (Cypress)** (`.github/workflows/cicd.yml`)
 terhadap database Postgres yang dibuat dan dibuang di setiap run.
 
 Folder ini **sengaja di luar npm workspaces**. Binary Cypress berukuran ratusan
