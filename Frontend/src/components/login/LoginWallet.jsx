@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppKitAccount, useDisconnect } from '@reown/appkit/react';
-import { appKit } from '../../services/walletKit';
+import { appKit, PENANDA_GALAT } from '../../services/walletKit';
 import api from '../../services/api';
 import useAuthStore from '../../store/useAuthStore';
 import { getLoginDestination } from '../../utils/roles';
@@ -57,6 +57,9 @@ const KETERANGAN_FASE = {
 
 const PESAN = {
   ditolakDiWallet: 'Permintaan tanda tangan dibatalkan di wallet. Tekan tombol di bawah untuk mencoba lagi.',
+  sambungDibatalkan: 'Permintaan sambung dibatalkan di wallet. Tekan tombol di bawah, lalu setujui di wallet.',
+  belumDiizinkan:
+    'MetaMask belum mengizinkan akun ini untuk situs ini. Tekan "Ganti wallet", lalu hubungkan lagi dan pilih akun yang terdaftar.',
   belumTerhubung: 'Wallet belum terhubung. Tekan tombol di bawah untuk mencoba lagi.',
   belumTerdaftar:
     'Wallet ini belum terdaftar sebagai akun Admin Pabrik. Berikan alamat wallet di bawah ke Admin Sistem untuk didaftarkan.',
@@ -100,11 +103,27 @@ function pesanGalatWallet(err) {
   if (kode === 4001 || kode === 5000 || kode === 'ACTION_REJECTED' || /reject|denied|declin|cancel/i.test(teks)) {
     return { teks: PESAN.ditolakDiWallet, jenis: 'info' };
   }
+  // -32002: masih ada permintaan lain yang menunggu jawaban di wallet.
+  if (kode === -32002) return { teks: PESAN.masihTertunda, jenis: 'info' };
+  // 4100: akun/metode belum diizinkan untuk situs ini.
+  if (kode === 4100) return { teks: PESAN.belumDiizinkan };
   // 4901 terputus dari jaringan, 4902 jaringan tidak dikenal wallet.
   if (kode === 4901 || kode === 4902 || /chain|network/i.test(teks)) {
     return { teks: PESAN.jaringan };
   }
-  return { teks: PESAN.walletGagal };
+  // Penyebab lain: sertakan kode dan pesan asli wallet supaya bisa ditelusuri.
+  return { teks: `${PESAN.walletGagal} (kode ${kode ?? '-'}: ${teks.slice(0, 160) || 'tanpa keterangan'})` };
+}
+
+// Galat saat menyambungkan wallet di modal AppKit (event CONNECT_ERROR /
+// USER_REJECTED). Pesan dari persiapan wallet (services/walletKit.js) sudah
+// berbahasa Indonesia; selain itu pesan aslinya ikut ditampilkan.
+function pesanKoneksiGagal(ev) {
+  const pesan = String(ev?.properties?.message ?? '');
+  const i = pesan.indexOf(PENANDA_GALAT);
+  if (i >= 0) return pesan.slice(i + PENANDA_GALAT.length);
+  if (ev?.event === 'USER_REJECTED') return PESAN.sambungDibatalkan;
+  return `${PESAN.walletGagal} (${pesan || 'tanpa keterangan'})`;
 }
 
 // Galat dari Backend. Semua kegagalan login wallet memakai kode yang sama
@@ -234,6 +253,7 @@ export default function LoginWallet({ next }) {
       janji.then(lepas, lepas);
       signature = await janji;
     } catch (err) {
+      console.warn('[JejakPangan] personal_sign gagal', err?.code, err?.message, err);
       if (aktif()) gagal(pesanGalatWallet(err));
       return;
     }
@@ -322,9 +342,22 @@ export default function LoginWallet({ next }) {
       }, 500);
     });
 
+    // Connect gagal di modal: tutup modal "Connection declined" yang tidak
+    // menjelaskan apa-apa, lalu tampilkan penyebabnya di halaman ini.
+    const lepasEvent = appKit.subscribeEvents((keadaan) => {
+      const ev = keadaan?.data;
+      if (!menungguKoneksi.current || (ev?.event !== 'CONNECT_ERROR' && ev?.event !== 'USER_REJECTED')) return;
+      menungguKoneksi.current = false;
+      percobaan.current += 1;
+      appKit.close();
+      setGalat({ teks: pesanKoneksiGagal(ev), jenis: 'info' });
+      setFase('idle');
+    });
+
     return () => {
       lepasAkun();
       lepasState();
+      lepasEvent();
     };
   }, []);
 

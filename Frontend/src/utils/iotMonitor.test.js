@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+import {
+  bacaMetrik,
+  batasNormal,
+  formatNilai,
+  jenisDariCatatan,
+  jenisMasalah,
+  masalahAktif,
+  nilaiTidakWajar,
+  relatif,
+  rincianMasalah,
+  ringkasSemua,
+  statusAlat,
+} from './iotMonitor';
+
+const NOW = new Date('2026-11-29T03:00:00Z').getTime();
+const menitLalu = (m) => new Date(NOW - m * 60_000).toISOString();
+const KADAR_AIR = { key: 'moistureContentPct', label: 'Kadar air', unit: '%', decimals: 2, validRange: { min: 0, max: 100 }, anomalyRange: { min: null, max: 14 } };
+const BUTIR_KEPALA = { key: 'headRicePct', label: 'Butir kepala', unit: '%', decimals: 2, validRange: { min: 0, max: 100 }, anomalyRange: { min: 75, max: null } };
+const alat = (ubah = {}) => ({ deviceId: 'ricegrader-001', isMillDevice: true, lastSeenAt: null, activeBatch: null, ...ubah });
+
+describe('statusAlat', () => {
+  it('belum pernah terhubung', () => {
+    expect(statusAlat(alat(), [], NOW)).toMatchObject({ kode: 'belum', nada: 'abu' });
+  });
+
+  it('normal bila ada data dalam 24 jam dan tanpa masalah', () => {
+    expect(statusAlat(alat({ lastSeenAt: menitLalu(10) }), [], NOW)).toMatchObject({ kode: 'normal', nada: 'hijau', alasan: 'Data terakhir 10 menit lalu, tanpa masalah.' });
+  });
+
+  it('tidak ada kabar bila data terakhir lebih dari sehari', () => {
+    expect(statusAlat(alat({ lastSeenAt: menitLalu(60 * 30) }), [], NOW)).toMatchObject({ kode: 'diam', label: 'Tidak ada kabar' });
+  });
+
+  it('menunggu hasil saat batch digiling dan alat belum mengirim sejak itu', () => {
+    const s = statusAlat(alat({ lastSeenAt: menitLalu(120), activeBatch: { tokenId: 68, millingStartedAt: menitLalu(15) } }), [], NOW);
+    expect(s).toMatchObject({ kode: 'menunggu', nada: 'abu' });
+    expect(s.alasan).toContain('Batch #68');
+  });
+
+  it('masalah berat membuat alat bermasalah; alert yang sudah ditandai tidak dihitung', () => {
+    const masalah = [
+      { source: 'orphan', type: 'hasil_tidak_valid', deviceId: 'ricegrader-001', at: menitLalu(5) },
+      { source: 'alert', type: 'sensor_silent', deviceId: 'ricegrader-001', at: menitLalu(50), acknowledgedAt: menitLalu(40) },
+    ];
+    expect(statusAlat(alat({ lastSeenAt: menitLalu(5) }), masalah, NOW)).toMatchObject({ kode: 'bermasalah', alasan: 'Data dari alat tidak bisa dibaca' });
+  });
+
+  it('masalah ringan membuat perlu dicek; data ditolak lebih dari 24 jam tidak dihitung', () => {
+    const masalah = [
+      { source: 'alert', type: 'metric_anomaly', deviceId: 'ricegrader-001', at: menitLalu(30), acknowledgedAt: null },
+      { source: 'orphan', type: 'hasil_tidak_valid', deviceId: 'ricegrader-001', at: menitLalu(60 * 25) },
+    ];
+    expect(statusAlat(alat({ lastSeenAt: menitLalu(30) }), masalah, NOW)).toMatchObject({ kode: 'perlu_dicek', nada: 'kuning' });
+  });
+});
+
+describe('ringkasSemua', () => {
+  it('menghitung alat per status dan masalah aktif', () => {
+    const daftar = [alat({ lastSeenAt: menitLalu(5) }), alat({ deviceId: 'gateway-01', isMillDevice: false })];
+    const masalah = [{ source: 'result', type: 'nilai_tidak_wajar', deviceId: 'ricegrader-001', at: menitLalu(5) }];
+    expect(ringkasSemua(daftar, masalah, NOW)).toEqual({ total: 2, aktifHariIni: 1, bermasalah: 1, perluDicek: 0, masalahAktif: 1 });
+  });
+});
+
+describe('parameter mutu', () => {
+  it('membaca nilai terhadap batas normal dan batas sensor', () => {
+    expect(bacaMetrik(13.5, KADAR_AIR).status).toBe('normal');
+    expect(bacaMetrik(15.1, KADAR_AIR)).toMatchObject({ status: 'tinggi', nada: 'kuning' });
+    expect(bacaMetrik(15.1, KADAR_AIR).petunjuk).toMatch(/berjamur/);
+    expect(bacaMetrik(70.59, BUTIR_KEPALA).status).toBe('rendah');
+    expect(bacaMetrik(150, KADAR_AIR)).toMatchObject({ status: 'tidak_wajar', nada: 'merah' });
+    expect(bacaMetrik(undefined, KADAR_AIR).status).toBe('kosong');
+  });
+
+  it('menulis nilai dan batas dengan satuan', () => {
+    expect(formatNilai(13.5, KADAR_AIR)).toBe('13,5%');
+    expect(batasNormal(KADAR_AIR)).toBe('maksimal 14%');
+    expect(batasNormal(BUTIR_KEPALA)).toBe('minimal 75%');
+  });
+
+  it('menyebut parameter yang angkanya di luar kemampuan sensor', () => {
+    expect(nilaiTidakWajar({ moistureContentPct: 150, headRicePct: 72 }, [KADAR_AIR, BUTIR_KEPALA])).toEqual([
+      { key: 'moistureContentPct', label: 'Kadar air', teks: '150%', rentang: '0% sampai 100%' },
+    ]);
+  });
+});
+
+describe('jenis masalah', () => {
+  it('memetakan catatan hasil yang ditolak', () => {
+    expect(jenisDariCatatan('ditolak: Nilai metrik tidak valid')).toBe('nilai_tidak_wajar');
+    expect(jenisDariCatatan('tidak_ada_batch_aktif')).toBe('tidak_ada_batch_aktif');
+  });
+
+  it('punya judul untuk setiap jenis, termasuk yang belum dikenal', () => {
+    expect(jenisMasalah({ type: 'payload_tidak_valid' }).judul).toBe('Data dari alat tidak bisa dibaca');
+    expect(jenisMasalah({ type: 'sesuatu_baru' }).judul).toBe('Kejadian lain');
+  });
+
+  it('alert aktif sampai ditandai; data ditolak aktif 24 jam', () => {
+    expect(masalahAktif({ source: 'alert', acknowledgedAt: null, at: menitLalu(60 * 48) }, NOW)).toBe(true);
+    expect(masalahAktif({ source: 'orphan', at: menitLalu(60 * 23) }, NOW)).toBe(true);
+    expect(masalahAktif({ source: 'orphan', at: menitLalu(60 * 25) }, NOW)).toBe(false);
+  });
+});
+
+describe('rincianMasalah', () => {
+  const defs = [KADAR_AIR, BUTIR_KEPALA];
+
+  it('anomali mutu: nilai, batas, dan petunjuk', () => {
+    const r = rincianMasalah({ source: 'alert', type: 'metric_anomaly', metricKey: 'moistureContentPct', actualValue: 15.1, message: 'x' }, defs);
+    expect(r[0]).toBe('Kadar air terukur 15,1% (batas normal maksimal 14%).');
+    expect(r[1]).toMatch(/dikeringkan/);
+  });
+
+  it('nilai tidak wajar menyebut sensor yang bermasalah', () => {
+    expect(rincianMasalah({ source: 'result', type: 'nilai_tidak_wajar', metrics: { moistureContentPct: 150 } }, defs)).toEqual([
+      'Kadar air 150%, padahal sensor hanya bisa mengukur 0% sampai 100%.',
+    ]);
+  });
+
+  it('data ditolak jembatan: rincian teknis ditujukan ke tim IoT', () => {
+    expect(rincianMasalah({ source: 'orphan', type: 'hasil_tidak_valid', details: ['moisture.value bukan angka'] }, defs)).toEqual([
+      'Untuk tim IoT: moisture.value bukan angka',
+    ]);
+  });
+});
+
+describe('relatif', () => {
+  it('menulis waktu yang mudah dibaca', () => {
+    expect(relatif(menitLalu(0), NOW)).toBe('baru saja');
+    expect(relatif(menitLalu(5), NOW)).toBe('5 menit lalu');
+    expect(relatif(menitLalu(180), NOW)).toBe('3 jam lalu');
+    expect(relatif(menitLalu(60 * 50), NOW)).toBe('2 hari lalu');
+    expect(relatif(null, NOW)).toBe('belum pernah');
+  });
+});
