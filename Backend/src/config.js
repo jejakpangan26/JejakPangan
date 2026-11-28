@@ -24,6 +24,9 @@ const schema = z.object({
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   // Di hosting dengan reverse proxy (Hostinger) isi 1. Lihat lib/trustProxy.js.
   TRUST_PROXY: z.string().default(''),
+  // Hosting satu-aplikasi: path build Frontend (relatif ke root repo), mis.
+  // Frontend/dist. Kosong = backend hanya API. Lihat lib/frontendStatic.js.
+  FRONTEND_DIST: z.string().default(''),
 
   DATABASE_URL: z.string().min(1, 'DATABASE_URL wajib diisi'),
   // 'auto' menyalakan SSL untuk host non-lokal (Supabase mewajibkannya) dan
