@@ -155,6 +155,112 @@ Untuk server pilot, pakai Mosquitto dengan `allow_anonymous false`,
 `password_file`, dan ACL: gateway hanya boleh publish ke topiknya sendiri dan
 subscribe `state`/`cmd`-nya sendiri.
 
+## Jembatan RiceGrader (go-live)
+
+Perangkat asli adalah RiceGrader ("Dokumentasi Teknis RiceGrader v1.0"):
+Raspberry Pi menerbitkan `ricegrader/<device_id>/telemetry` ke Mosquitto di
+server Ubuntu **di LAN pabrik**. Backend berjalan di hosting, dan dokumen
+RiceGrader melarang port 1883 dibuka ke internet. Karena itu Backend tidak
+subscribe ke broker itu: [`scripts/jembatan-ricegrader.mjs`](scripts/jembatan-ricegrader.mjs)
+berjalan di server RiceGrader dan meneruskan setiap telemetry ke
+`POST /iot/results` lewat HTTPS. Satu-satunya koneksi dari LAN adalah HTTPS keluar.
+
+```
+Pi --MQTT LAN--> Mosquitto --+--> mqtt_subscriber C++ -> SQLite -> dashboard RiceGrader (tidak diubah)
+                             +--> jembatan --HTTPS + X-IoT-Key--> Backend -> Supabase -> hash -> Amoy
+```
+
+| Payload RiceGrader v1          | Backend                                                        |
+| ------------------------------ | -------------------------------------------------------------- |
+| `moisture.value`               | `metrics.moistureContentPct`                                   |
+| `intact / total_grains x 100`  | `metrics.headRicePct`                                          |
+| `broken / total_grains x 100`  | `metrics.brokenGrainPct`                                       |
+| `menir / total_grains x 100`   | `metrics.menirPct`                                             |
+| `total_grains`                 | `grainCount`                                                   |
+| `timestamp`                    | `recordedAt`                                                   |
+| `device_id:sample_id`          | `ingestId`: kiriman ulang tidak menggandakan data              |
+| `batch_id`                     | tidak dipakai: batch = yang sedang digiling di `MILL_DEVICE_ID` |
+| `yellow`, `damaged`            | belum dikirim: belum ada metrik aktif (menambahnya mengubah isi hash, keputusan tim) |
+
+- Persentase RiceGrader dihitung dari **jumlah butir**, sedangkan SNI 6128:2020
+  berbasis **bobot** (dokumen RiceGrader bagian 10.2).
+- Derajat sosoh, butir gabah, dan benda asing tidak diukur RiceGrader. QA
+  mengisinya lewat `PATCH /batches/:id/quality` sebelum batch dinilai.
+- Urutan kerja: operator memulai penggilingan batch di aplikasi, **baru**
+  menjalankan `rice_publisher`. Hasil yang datang tanpa batch aktif dicatat
+  sebagai ditolak (`tidak_ada_batch_aktif`).
+
+### Pasang di server RiceGrader
+
+1. Akun Mosquitto khusus jembatan, hanya boleh membaca. Tanpa `-c`, karena
+   opsi itu menimpa file password (dokumen RiceGrader bagian 4.2):
+
+   ```bash
+   sudo mosquitto_passwd /etc/mosquitto/passwd jp_bridge
+   # tambahkan ke /etc/mosquitto/acl:
+   #   user jp_bridge
+   #   topic read ricegrader/+/telemetry
+   sudo systemctl restart mosquitto
+   ```
+
+2. Node.js dan jembatan (satu file, dependensinya hanya `mqtt`):
+
+   ```bash
+   sudo apt install -y nodejs npm
+   mkdir -p ~/jembatan-ricegrader && cd ~/jembatan-ricegrader
+   cp /path/ke/JejakPangan/Backend/scripts/jembatan-ricegrader.mjs .
+   npm init -y >/dev/null && npm install mqtt@5
+   node jembatan-ricegrader.mjs --contoh    # hasil pemetaan contoh payload, tanpa koneksi
+   ```
+
+3. Rahasia di `/etc/jejakpangan/jembatan.env` (`chmod 600`):
+
+   ```
+   JP_API_URL=https://<domain-backend>/api/v1
+   JP_IOT_KEY=<sama dengan IOT_API_KEY Backend>
+   MQTT_URL=mqtt://127.0.0.1:1883
+   MQTT_USER=jp_bridge
+   MQTT_PASSWORD=<password jp_bridge>
+   ```
+
+4. Service `/etc/systemd/system/jembatan-ricegrader.service`:
+
+   ```ini
+   [Unit]
+   Description=Jembatan RiceGrader ke JejakPangan
+   After=network-online.target mosquitto.service
+   Wants=network-online.target
+
+   [Service]
+   User=<user server>
+   WorkingDirectory=/home/<user server>/jembatan-ricegrader
+   EnvironmentFile=/etc/jejakpangan/jembatan.env
+   ExecStart=/usr/bin/node jembatan-ricegrader.mjs
+   Restart=always
+   RestartSec=5
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   ```bash
+   sudo systemctl daemon-reload && sudo systemctl enable --now jembatan-ricegrader
+   journalctl -fu jembatan-ricegrader
+   ```
+
+Di Backend (hosting): `MQTT_URL` kosong, `MILL_DEVICE_ID` sama dengan
+`DEVICE_ID` Raspberry Pi (`ricegrader-001`), dan `IOT_API_KEY` acak minimal 32
+karakter. Periksa dengan `npm run cek`.
+
+**Tidak ada data yang hilang.** Jembatan memakai sesi persisten (QoS 1,
+`clean: false`) dan baru mengirim PUBACK setelah Backend menjawab. Selama
+internet atau Backend mati, pesan antre di Mosquitto (`persistence true`) dan
+dikirim ulang berurutan. Pesan yang terus membuat Backend error 5xx dipindah ke
+`gagal-kirim.jsonl` setelah 30 percobaan supaya tidak memblokir pesan lain.
+Skenario yang sudah diuji: retry saat 503; jembatan dimatikan paksa lalu hidup
+lagi (pesan tidak hilang dan tidak ganda); payload rusak tercatat di
+`orphan_readings`; dan kontrak dengan validasi Backend yang sungguhan.
+
 ## Hashing (v2, PRD v1.2)
 
 Field yang di-hash persis daftar PRD F-03 ditambah `hashVersion`: `batchId`

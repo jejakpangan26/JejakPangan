@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Wifi, WifiOff, Bell, Search, ChevronLeft, ChevronRight, FileDown, X } from 'lucide-react';
+import { AlertTriangle, Cpu, Bell, Search, ChevronLeft, ChevronRight, FileDown, X } from 'lucide-react';
 import StatusPill from '../../components/pabrik/StatusPill';
 import SimulatedBadge from '../../components/SimulatedBadge';
 import ErrorState from '../../components/ErrorState';
 import api from '../../services/api';
 import { formatDate } from '../../utils/format';
 import { STATUS_LABEL } from '../../utils/batchStatus';
+import { ringkasSemua } from '../../utils/iotMonitor';
 
 const POLL_MS = 30_000;
 
@@ -42,7 +43,7 @@ export default function Overview() {
   const timerRef = useRef(null);
 
   const load = useCallback(() => {
-    Promise.all([api.get('/reports/summary'), api.get('/iot/status').catch(() => null)])
+    Promise.all([api.get('/reports/summary'), api.get('/iot/monitor').catch(() => null)])
       .then(([summaryRes, iotRes]) => {
         setSummary(summaryRes.data?.data ?? null);
         if (iotRes) setIotStatus(iotRes.data?.data ?? null);
@@ -90,8 +91,9 @@ export default function Overview() {
   const batch = summary?.batch ?? { total: 0, byStatus: {}, rejectedBy: {} };
   const scan = summary?.scan ?? {};
   const alerts = summary?.alerts ?? {};
-  const devices = iotStatus?.devices ?? [];
-  const onlineCount = devices.filter((d) => d.online).length;
+  // Ringkasan yang sama dengan halaman Monitoring Alat IoT (utils/iotMonitor.js).
+  const alatIot = ringkasSemua(iotStatus?.devices ?? [], iotStatus?.problems ?? []);
+  const adaMasalahAlat = alatIot.bermasalah + alatIot.perluDicek > 0;
 
   const scanPct =
     scan.yesterday ? Math.round(((scan.today - scan.yesterday) / scan.yesterday) * 100) : null;
@@ -165,20 +167,21 @@ export default function Overview() {
 
       <div className="rounded-xl border border-jp-hijau-garis bg-jp-krem p-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          {devices.length > 0 && onlineCount > 0 ? (
-            <Wifi className="w-5 h-5 text-jp-hijau-tua" />
+          {adaMasalahAlat ? (
+            <AlertTriangle className={`w-5 h-5 ${alatIot.bermasalah ? 'text-jp-merah-tanah' : 'text-jp-hijau-tua'}`} />
           ) : (
-            <WifiOff className="w-5 h-5 text-jp-merah-tanah" />
+            <Cpu className="w-5 h-5 text-jp-hijau-tua" />
           )}
           <div>
             <p className="text-sm font-medium text-jp-hijau-tua">
-              Status gateway IoT: {onlineCount}/{devices.length || 0} online
+              Alat IoT: {alatIot.total} alat
+              {adaMasalahAlat
+                ? ` · ${alatIot.bermasalah} bermasalah · ${alatIot.perluDicek} perlu dicek`
+                : alatIot.total
+                  ? ' · tidak ada masalah'
+                  : ''}
             </p>
-            {iotStatus?.orphanReadings24h > 0 && (
-              <p className="text-xs text-jp-hijau-sekunder">
-                {iotStatus.orphanReadings24h} pembacaan tanpa batch aktif (24 jam terakhir)
-              </p>
-            )}
+            <p className="text-xs text-jp-hijau-sekunder">{alatIot.aktifHariIni} alat mengirim data hari ini</p>
           </div>
         </div>
         <Link to="/dashboard/iot" className="text-sm text-jp-hijau-tua underline shrink-0">

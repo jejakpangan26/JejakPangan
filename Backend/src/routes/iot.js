@@ -8,6 +8,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { query } from '../db/pool.js';
 import { loadDefinitions } from '../services/metrics.js';
 import { activeBatchFor, ingestReading, ingestResult, ingestStatus } from '../services/iot.js';
+import { ambilMonitor } from '../services/iotMonitor.js';
 import { ambilBatch } from '../services/batches.js';
 import { mqttStatus } from '../services/mqtt.js';
 import { config } from '../config.js';
@@ -143,6 +144,12 @@ iotRouter.get('/iot/status', requireAuth, PEMANTAU, async (_req, res) => {
     orphanReadings24h: orphan.rows[0].n,
     unacknowledgedAlerts: alert.rows[0].n,
   });
+});
+
+// Halaman "Pemantauan Alat IoT": alat, hasil terakhir, dan masalah dalam satu
+// panggilan (services/iotMonitor.js).
+iotRouter.get('/iot/monitor', requireAuth, PEMANTAU, async (_req, res) => {
+  return ok(res, await ambilMonitor());
 });
 
 // ─── Alert (F-08) ──────────────────────────────────────────────────────
