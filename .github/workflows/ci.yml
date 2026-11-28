@@ -248,9 +248,10 @@ jobs:
       # SonarQube Cloud (sonarcloud.io) secara bawaan. Untuk SonarQube Server,
       # isi repository variable SONAR_HOST_URL. Konfigurasi analisis:
       # sonar-project.properties.
+      # v5 ditandai GitHub sebagai tidak didukung dan bercelah keamanan.
       - name: Analisis SonarQube
         if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@v5
+        uses: SonarSource/sonarqube-scan-action@v8.4.1
         env:
           SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || 'https://sonarcloud.io' }}
       - name: SonarQube belum disiapkan

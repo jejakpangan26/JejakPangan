@@ -10,11 +10,14 @@ Cypress.Commands.add('kunjungi', (url) => {
   });
 });
 
-// Login Admin Sistem lewat tab Nomor HP.
-Cypress.Commands.add('masukAdmin', (pin = Cypress.env('ADMIN_PIN')) => {
-  cy.kunjungi('/login');
-  cy.contains('[role="tab"]', 'Nomor HP').click();
-  cy.get('#phone').type(Cypress.env('ADMIN_PHONE'));
-  cy.get('#pin').type(pin, { log: false });
-  cy.contains('button[type="submit"]', 'Masuk').click();
+// Login Admin Sistem lewat tab Nomor HP. `pinLain` untuk menguji PIN salah.
+// Cypress 16 menghapus Cypress.env(); nilai sensitif dibaca lewat cy.env().
+Cypress.Commands.add('masukAdmin', (pinLain) => {
+  cy.env(['ADMIN_PHONE', 'ADMIN_PIN']).then(({ ADMIN_PHONE, ADMIN_PIN }) => {
+    cy.kunjungi('/login');
+    cy.contains('[role="tab"]', 'Nomor HP').click();
+    cy.get('#phone').type(ADMIN_PHONE);
+    cy.get('#pin').type(pinLain ?? ADMIN_PIN, { log: false });
+    cy.contains('button[type="submit"]', 'Masuk').click();
+  });
 });
