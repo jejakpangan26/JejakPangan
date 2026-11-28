@@ -22,6 +22,57 @@
   --color-jp-amber-muda: #FAE7C5;
   --color-jp-merah-tanah: #8B3123;
   --color-jp-merah-muda: #F0E6E3;
+  /* Eyebrow amber di Figma landing (UNTUK SIAPA) gagal kontras di atas krem
+     (1,9:1). Versi gelap ini 5,1:1, dipakai hanya untuk teks kecil amber. */
+  --color-jp-amber-teks: #94600A;
+  /* Status "On-chain" dan hash transaksi (Figma Foundations). 6,6:1 di putih. */
+  --color-jp-ungu: #6B3FC9;
+
+  /* Font dari Figma "Foundations & Components": Stack Sans Headline untuk
+     heading, Stack Sans Text untuk body. Dipakai lewat font-heading /
+     font-body; layar lama belum dipindah ke token ini. */
+  --font-heading: "Stack Sans Headline", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Stack Sans Text", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Nav landing: blur diganti latar solid bila pengguna minta transparansi
+   dikurangi atau kontras lebih tinggi. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .jp-nav {
+    background-color: #fff;
+    backdrop-filter: none;
+  }
+}
+
+/* Hero landing (components/landing/HeroLanding.jsx) */
+.jp-hero {
+  background:
+    radial-gradient(ellipse 60% 55% at 0% 100%, rgb(248 173 45 / 0.1), rgb(248 173 45 / 0) 70%),
+    var(--color-jp-krem);
+}
+.jp-hero-cahaya {
+  background: radial-gradient(circle at 55% 48%, rgb(248 173 45 / 0.22), rgb(248 173 45 / 0) 55%);
+}
+
+/* Splash (components/splash/SplashScreen.jsx) */
+.jp-splash-cahaya {
+  background: radial-gradient(circle at 50% 46%, rgb(248 173 45 / 0.2), rgb(248 173 45 / 0) 38%);
+}
+.jp-splash-bar {
+  transform-origin: left center;
+  animation-name: jp-isi-bar;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  animation-fill-mode: forwards;
+}
+@keyframes jp-isi-bar {
+  from { transform: scaleX(0.08); }
+  to { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jp-splash-bar {
+    animation: none;
+    transform: scaleX(1);
+  }
 }
 
 body {

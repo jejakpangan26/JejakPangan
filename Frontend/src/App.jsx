@@ -1,4 +1,5 @@
-import { Routes, Route } from 'react-router-dom';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Verify from './pages/Verify';
@@ -10,6 +11,9 @@ import MonitoringIot from './pages/dashboard/MonitoringIot';
 import Pengguna from './pages/dashboard/Pengguna';
 import ProtectedRoute from './components/ProtectedRoute';
 import NotFound from './pages/shared/NotFound';
+import SplashScreen from './components/splash/SplashScreen';
+import { splashPerluTampil, storageSesi, tandaiSplashTampil } from './components/splash/splashSesi';
+import { judulHalaman } from './utils/judulHalaman';
 
 // Distributor (L05)
 import DistributorDaftarBatch from './pages/distributor/DaftarBatch';
@@ -21,6 +25,11 @@ import PabrikBatchBaru from './pages/pabrik/BatchBaru';
 import PabrikDetailBatch from './pages/pabrik/DetailBatch';
 import PabrikDaftarPetani from './pages/pabrik/DaftarPetani';
 import PabrikFormPetani from './pages/pabrik/FormPetani';
+
+// Pratinjau set ilustrasi landing; tidak ikut build produksi.
+const LembarIlustrasi = import.meta.env.DEV
+  ? lazy(() => import('./components/landing/ilustrasi/LembarIlustrasi'))
+  : null;
 
 // Skeleton routing sesuai daftar layar L01-L17, user-flow.md bagian 5.
 // Path dan role guard diambil persis dari sana.
@@ -34,7 +43,24 @@ import PabrikFormPetani from './pages/pabrik/FormPetani';
 // sudah tidak terjangkau lewat UI mana pun sejak Chat 3, dan bukan bagian
 // dari inventaris L01-L17.
 function App() {
+  // Splash sekali per sesi browser, di atas rute yang tetap dimuat di bawahnya.
+  // Selama splash tampil, app di bawahnya `inert` agar fokus keyboard tidak
+  // masuk ke halaman yang belum terlihat.
+  const [splashTampil, setSplashTampil] = useState(() => splashPerluTampil(storageSesi()));
+  const selesaiSplash = useCallback(() => {
+    tandaiSplashTampil(storageSesi());
+    setSplashTampil(false);
+  }, []);
+
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document.title = judulHalaman(pathname);
+  }, [pathname]);
+
   return (
+    <>
+    {splashTampil && <SplashScreen onSelesai={selesaiSplash} />}
+    <div inert={splashTampil}>
     <Routes>
       {/* L01 */}
       <Route path="/" element={<Landing />} />
@@ -131,9 +157,22 @@ function App() {
         <Route path="pengguna" element={<Pengguna />} />
       </Route>
 
+      {LembarIlustrasi && (
+        <Route
+          path="/dev/ilustrasi"
+          element={
+            <Suspense fallback={null}>
+              <LembarIlustrasi />
+            </Suspense>
+          }
+        />
+      )}
+
       {/* L17 */}
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </div>
+    </>
   );
 }
 

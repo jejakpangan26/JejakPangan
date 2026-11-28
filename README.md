@@ -13,7 +13,7 @@ JejakPangan/
 
 ## Setup (untuk QA / anggota baru)
 
-Butuh **Node.js 20.19+** dan **npm 10+**. Cek dengan `node -v` dan `npm -v`.
+Butuh **Node.js 22.13+** (syarat Hardhat 3 di workspace Blockchain) dan **npm 10+**. Cek dengan `node -v` dan `npm -v`.
 
 ```bash
 git clone <url-repo>
