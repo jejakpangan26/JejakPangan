@@ -1,0 +1,3 @@
+# Hook git dijalankan oleh sh, juga di Windows, jadi wajib berakhir baris LF.
+# Tanpa ini core.autocrlf=true mengubahnya jadi CRLF dan hook gagal jalan.
+.githooks/* text eol=lf

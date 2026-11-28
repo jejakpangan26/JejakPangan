@@ -28,7 +28,7 @@ function dariPustaka(err) {
   return null;
 }
 
-// eslint-disable-next-line no-unused-vars -- Express mengenali error handler dari 4 argumen
+// Express mengenali error handler dari 4 argumen; _next sengaja tidak dipakai.
 export function errorHandler(err, req, res, _next) {
   const dikenal = err instanceof AppError ? err : dariPustaka(err);
 

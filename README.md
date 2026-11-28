@@ -38,6 +38,8 @@ Semua perintah dijalankan dari **root**:
 | `npm run build` | Build semua workspace yang punya script `build` |
 | `npm run lint` | Lint semua workspace yang punya script `lint` |
 | `npm run test` | Test semua workspace yang punya script `test` |
+| `npm run cek` | Cek kesiapan integrasi: Supabase, blockchain, Pinata, IoT |
+| `npm run cek:push` | Pemeriksaan sebelum push (lint + unit test), tanpa push |
 | `npm run clean` | Hapus semua `node_modules` dan hasil build |
 
 Workspace yang belum dibuat akan dilewati secara otomatis, bukan menggagalkan
@@ -68,6 +70,29 @@ npm install -D prettier -w
   supaya versi dependensi QA persis sama dengan versi tim.
 - **File `.env` tidak di-commit.** Setiap workspace yang butuh env sebaiknya
   menyertakan `.env.example` — file itu dikecualikan dari `.gitignore`.
+
+## Alur kerja tim
+
+Branch protection GitHub tidak tersedia untuk repo privat di paket gratis, jadi
+`main` dijaga dua lapis:
+
+1. **Pemeriksaan sebelum push, otomatis di laptop.** Setelah `npm install`,
+   setiap `git push` menjalankan ESLint dan unit test Frontend, Backend, dan
+   Hardhat (sekitar satu menit). Bila ada yang gagal, push dibatalkan dan
+   penyebabnya ditampilkan. Jalankan manual dengan `npm run cek:push`.
+   Hanya untuk darurat: `git push --no-verify` (CI tetap memeriksa).
+2. **CI di GitHub Actions** ([.github/workflows/ci.yml](.github/workflows/ci.yml))
+   setelah push: ESLint, unit test + coverage, Slither, E2E Cypress
+   ([e2e/](e2e/README.md)), dan SonarQube.
+
+Kesepakatan tim:
+
+- Kerjakan perubahan di branch sendiri, lalu buka **Pull Request** ke `main`.
+- **Merge hanya bila semua centang CI di halaman PR hijau.**
+- Bila CI di `main` merah, memperbaikinya didahulukan sebelum fitur baru.
+
+Push lewat tombol Sync/Push di VS Code juga menjalankan pemeriksaan ini. Bila
+gagal, rinciannya ada di panel **Output → Git**.
 
 ## Akun & layanan
 

@@ -1,16 +1,57 @@
 name: CI
 
+# Pipeline JejakPangan: ESLint, unit test (Vitest + Hardhat), Slither, E2E
+# (Cypress), dan SonarQube. Berjalan setiap push ke main dan cabang kerja tim,
+# setiap pull request ke main, atau manual (tab Actions > CI > Run workflow).
+#
+# GitHub Actions berjalan SETELAH push diterima GitHub. Supaya kode yang gagal
+# tidak masuk ke main, aktifkan branch protection: Settings > Branches > main >
+# "Require status checks to pass before merging", lalu centang job di bawah.
 on:
   push:
     branches: [main, backend, frontend-dev]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+# Push baru ke cabang yang sama membatalkan run lama yang belum selesai.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# Env Backend untuk test dan E2E. Bukan rahasia: hanya berlaku di database CI
+# yang dibuat dan dibuang di setiap run.
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jejakpangan_test
+  JWT_SECRET: secret-khusus-ci-minimal-32-karakter-panjang
+  IOT_API_KEY: ci-iot-key-minimal-24-karakter
+  CHAIN_MODE: simulated
+  AUTH_PROVIDERS: phone_pin,wallet
 
 jobs:
-  verifikasi:
-    name: Lint, build, dan test semua workspace
+  lint:
+    name: ESLint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # npm ci memakai package-lock.json apa adanya. Kalau lockfile tidak
+      # sinkron dengan package.json, di sinilah ketahuan.
+      - run: npm ci
+      - name: ESLint (Frontend + Backend)
+        run: npm run lint
 
+  test-backend:
+    name: Unit + integrasi Backend (Vitest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -25,40 +66,193 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jejakpangan_test
-      JWT_SECRET: secret-khusus-ci-minimal-32-karakter-panjang
-      IOT_API_KEY: ci-iot-key
-      CHAIN_MODE: simulated
-      AUTH_PROVIDERS: phone_pin,wallet
-
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
-
-      # npm ci memakai package-lock.json apa adanya. Kalau lockfile tidak
-      # sinkron dengan package.json, di sinilah ketahuan -- bukan di laptop
-      # anggota tim yang baru clone.
-      - name: Install dependencies
-        run: npm ci
-
+      - run: npm ci
       - name: Migrasi database
         run: npm run migrate --workspace Backend
+      # Artefak contract dipakai test ABI Backend (test/units.test.js). Tanpa
+      # langkah ini test tersebut dilewati diam-diam.
+      - name: Compile smart contract
+        run: npm run build --workspace Blockchain
+      # Unit + integrasi (alur PRD v1.2 end-to-end, HTTP dan MQTT) terhadap
+      # Postgres service di atas.
+      - name: Vitest + coverage
+        run: npm run test:coverage --workspace Backend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-backend
+          path: Backend/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Lint
-        run: npm run lint
+  test-frontend:
+    name: Unit Frontend (Vitest) + build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Vitest + coverage
+        run: npm run test:coverage --workspace Frontend
+      - name: Build Frontend
+        run: npm run build --workspace Frontend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-frontend
+          path: Frontend/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 7
 
-      # Termasuk compile contract (Blockchain). Artefaknya dipakai test Backend
-      # untuk memastikan ABI yang ditulis tangan di Backend tidak menyimpang.
-      - name: Build
-        run: npm run build
+  test-blockchain:
+    name: Unit test smart contract (Hardhat)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Compile
+        run: npm run build --workspace Blockchain
+      - name: Hardhat test
+        run: npm run test --workspace Blockchain
 
-      # Backend: unit + integrasi (alur PRD v1.2 end-to-end, HTTP dan MQTT)
-      # terhadap Postgres service di atas. Blockchain: test contract Hardhat.
-      - name: Test
-        run: npm test
+  slither:
+    name: Slither (keamanan smart contract)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # OpenZeppelin diambil dari node_modules.
+      - run: npm ci
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # Versi dikunci sama dengan yang sudah diuji. Compiler sama dengan
+      # Blockchain/hardhat.config.js (solc 0.8.34, evmVersion cancun).
+      - name: Pasang Slither + solc 0.8.34
+        run: |
+          pip install slither-analyzer==0.11.6 solc-select==1.2.0
+          solc-select install 0.8.34
+          solc-select use 0.8.34
+      # Gagal bila ada temuan berdampak medium atau high. Temuan di dalam
+      # OpenZeppelin (node_modules) tidak dihitung.
+      - name: Analisis Slither
+        run: |
+          for kontrak in Blockchain/contracts/*.sol; do
+            echo "::group::$kontrak"
+            slither "$kontrak" \
+              --solc-remaps "@openzeppelin/=node_modules/@openzeppelin/" \
+              --solc-args "--evm-version cancun" \
+              --filter-paths "node_modules" \
+              --fail-medium
+            echo "::endgroup::"
+          done
+
+  e2e:
+    name: E2E (Cypress)
+    needs: [test-backend, test-frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: jejakpangan_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      PORT: 5000
+      # Backend menyajikan build Frontend, sama seperti di hosting.
+      FRONTEND_DIST: Frontend/dist
+      MILL_DEVICE_ID: ricegrader-001
+      MQTT_URL: ''
+      WORKERS_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Akun demo dari seed hanya ada di database CI ini, yang dibuang di akhir run.
+      - name: Migrasi + seed akun uji
+        run: |
+          npm run migrate --workspace Backend
+          npm run seed --workspace Backend
+      - name: Build Frontend
+        run: npm run build --workspace Frontend
+        env:
+          VITE_API_URL: /api/v1
+      - name: Jalankan Backend
+        run: nohup node Backend/src/index.js > backend.log 2>&1 &
+      - name: Cypress
+        uses: cypress-io/github-action@v6
+        with:
+          working-directory: e2e
+          wait-on: http://localhost:5000/api/v1/health
+          wait-on-timeout: 90
+      - name: Simpan screenshot dan log Backend bila gagal
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-gagal
+          path: |
+            e2e/cypress/screenshots
+            backend.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  sonarqube:
+    name: SonarQube
+    needs: [test-backend, test-frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Riwayat lengkap, untuk analisis "kode baru" dan blame.
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage-backend
+          path: Backend/coverage
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage-frontend
+          path: Frontend/coverage
+      # SonarQube Cloud (sonarcloud.io) secara bawaan. Untuk SonarQube Server,
+      # isi repository variable SONAR_HOST_URL. Konfigurasi analisis:
+      # sonar-project.properties.
+      - name: Analisis SonarQube
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || 'https://sonarcloud.io' }}
+      - name: SonarQube belum disiapkan
+        if: env.SONAR_TOKEN == ''
+        run: echo "::notice title=SonarQube dilewati::Secret SONAR_TOKEN belum diisi. Buat proyek di SonarQube Cloud, lalu tambahkan SONAR_TOKEN di Settings > Secrets and variables > Actions."

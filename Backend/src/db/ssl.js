@@ -33,7 +33,7 @@ function supabaseCa() {
 export function resolveSsl(url, mode = 'auto') {
   if (mode === 'false') return false;
 
-  let host = '';
+  let host;
   try {
     host = new URL(url).hostname;
   } catch {

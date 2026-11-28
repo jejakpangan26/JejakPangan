@@ -24,6 +24,8 @@
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "cek": "node Backend/scripts/cek-integrasi.mjs",
+    "cek:push": "node scripts/pre-push.mjs",
+    "prepare": "node scripts/pasang-hook.mjs",
     "clean": "node scripts/clean.mjs"
   },
   "devDependencies": {
