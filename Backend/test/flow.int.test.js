@@ -336,6 +336,31 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
     });
   });
 
+  describe('manajemen pengguna (F-09)', () => {
+    const daftarUser = (params) => request(app).get('/api/v1/users').query(params).set(auth(akun.tokens.admin));
+
+    it('mencari nama, nomor HP, dan alamat wallet; jumlah per role tidak ikut filter', async () => {
+      const nama = await daftarUser({ q: 'test cv distri' });
+      expect(nama.status).toBe(200);
+      expect(nama.body.data.items.map((u) => u.id)).toContain(akun.ids.distributor);
+      expect(nama.body.data.items.every((u) => /test cv distri/i.test(u.name))).toBe(true);
+      expect(nama.body.data.roleCounts.distributor).toBeGreaterThanOrEqual(1);
+      expect(nama.body.data.roleCounts.mill_operator).toBeGreaterThanOrEqual(1);
+
+      const hp = await daftarUser({ q: akun.phones.admin.slice(-6) });
+      expect(hp.body.data.items.map((u) => u.id)).toContain(akun.ids.admin);
+
+      const wallet = await daftarUser({ q: akun.operatorWallet.address.slice(2, 12).toUpperCase(), role: 'mill_operator' });
+      expect(wallet.body.data.items.map((u) => u.id)).toEqual([akun.ids.operator]);
+    });
+
+    it('% dan _ dicari sebagai karakter biasa, bukan pola', async () => {
+      const res = await daftarUser({ q: '%_' });
+      expect(res.status).toBe(200);
+      expect(res.body.data.items.every((u) => [u.name, u.phone, u.walletAddress].some((v) => v?.includes('%_')))).toBe(true);
+    });
+  });
+
   describe('laporan (F-09 / F-11)', () => {
     it('ringkasan dan CSV bulanan', async () => {
       const s = await request(app).get('/api/v1/reports/summary').set(auth(akun.tokens.admin));

@@ -64,20 +64,46 @@ function tanganiDuplikat(err) {
 
 usersRouter.use('/users', requireAuth, requireRole('admin'));
 
+// `q` mencari nama, nomor HP, atau alamat wallet (sebagian, tanpa beda huruf
+// besar-kecil). `roleCounts` = jumlah akun per role di seluruh tabel, tidak
+// ikut filter, untuk tab peran di halaman Pengguna.
+const skemaDaftar = z.object({
+  role: z.enum([...ROLE, 'farmer']).optional(),
+  q: z.string().trim().max(100).optional(),
+});
+
 usersRouter.get('/users', async (req, res) => {
   const page = parseOrThrow(paginationSchema, req.query);
-  const { role } = parseOrThrow(z.object({ role: z.enum([...ROLE, 'farmer']).optional() }), req.query);
+  const { role, q } = parseOrThrow(skemaDaftar, req.query);
   const { limit, offset } = toOffset(page);
-  const { rows } = await query(
-    `SELECT u.*, (SELECT max(created_at) FROM login_events l WHERE l.user_id = u.id AND l.success) AS last_login_at,
-            count(*) OVER() AS total_baris
-       FROM users u
-      ${role ? 'WHERE u.role = $3' : ''}
-      ORDER BY u.created_at DESC LIMIT $1 OFFSET $2`,
-    role ? [limit, offset, role] : [limit, offset]
-  );
+
+  const nilai = [limit, offset];
+  const syarat = [];
+  if (role) {
+    nilai.push(role);
+    syarat.push(`u.role = $${nilai.length}`);
+  }
+  if (q) {
+    // % dan _ dari pengguna dicari apa adanya, bukan sebagai pola LIKE.
+    nilai.push(`%${q.replace(/[\\%_]/g, '\\$&')}%`);
+    const n = nilai.length;
+    syarat.push(`(u.name ILIKE $${n} OR u.phone ILIKE $${n} OR u.wallet_address ILIKE $${n})`);
+  }
+
+  const [{ rows }, perRole] = await Promise.all([
+    query(
+      `SELECT u.*, (SELECT max(created_at) FROM login_events l WHERE l.user_id = u.id AND l.success) AS last_login_at,
+              count(*) OVER() AS total_baris
+         FROM users u
+        ${syarat.length ? `WHERE ${syarat.join(' AND ')}` : ''}
+        ORDER BY u.created_at DESC LIMIT $1 OFFSET $2`,
+      nilai
+    ),
+    query(`SELECT role, count(*)::int AS n FROM users GROUP BY role`),
+  ]);
   const total = rows.length > 0 ? Number(rows[0].total_baris) : 0;
-  return ok(res, { items: rows.map(bentukUser), meta: buildMeta(page, total) });
+  const roleCounts = Object.fromEntries(ROLE.map((r) => [r, perRole.rows.find((x) => x.role === r)?.n ?? 0]));
+  return ok(res, { items: rows.map(bentukUser), meta: buildMeta(page, total), roleCounts });
 });
 
 usersRouter.post('/users', async (req, res) => {
