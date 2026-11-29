@@ -25,11 +25,22 @@ beforeAll(() => {
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
 describe('pasangFrontend', () => {
-  it('rute React jatuh ke index.html tanpa cache', async () => {
-    const res = await request(app).get('/login').set('Accept', 'text/html');
+  it('rute React jatuh ke index.html tanpa cache sama sekali (reload = hard refresh)', async () => {
+    for (const path of ['/', '/login']) {
+      const res = await request(app).get(path).set('Accept', 'text/html');
+      expect(res.status).toBe(200);
+      expect(res.text).toContain('<title>JP</title>');
+      expect(res.headers['cache-control']).toBe('no-store, max-age=0');
+      // Tanpa validator, browser tidak bisa mendapat 304 dari cache.
+      expect(res.headers.etag).toBeUndefined();
+      expect(res.headers['last-modified']).toBeUndefined();
+    }
+  });
+
+  it('index.html yang diminta langsung juga no-store', async () => {
+    const res = await request(app).get('/index.html');
     expect(res.status).toBe(200);
-    expect(res.text).toContain('<title>JP</title>');
-    expect(res.headers['cache-control']).toBe('no-cache');
+    expect(res.headers['cache-control']).toBe('no-store, max-age=0');
   });
 
   it('aset ber-hash di-cache lama', async () => {
