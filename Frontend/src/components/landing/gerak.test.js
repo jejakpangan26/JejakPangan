@@ -1,45 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { babAktif, modeBab, PANORAMA, posisiPanorama, progresGulir, stasiun, ukurPanorama } from './gerak';
-
-describe('panorama gulir horizontal', () => {
-  it('trek lebih lebar dari layar, di HP maupun desktop', () => {
-    const hp = ukurPanorama({ lebar: 390, tinggi: 560 });
-    expect(hp.tinggiSvg).toBe(476);
-    expect(hp.lebarSvg).toBe(Math.round(476 * PANORAMA.rasio));
-    expect(hp.lebarIntro).toBe(328);
-    expect(hp.jarak).toBeGreaterThan(1800);
-
-    const laptop = ukurPanorama({ lebar: 1440, tinggi: 700 });
-    expect(laptop.tinggiSvg).toBe(PANORAMA.svgMaks);
-    expect(laptop.jarak).toBe(laptop.lebarTrek - 1440);
-    expect(laptop.jarak).toBeGreaterThan(1000);
-  });
-
-  it('layar sangat lebar dan pendek: trek muat, jarak nol', () => {
-    expect(ukurPanorama({ lebar: 4000, tinggi: 400 }).jarak).toBe(0);
-  });
-
-  it('progres gulir hanya berjalan selama panel menempel', () => {
-    const dasar = { atasPanel: 88, tinggiBagian: 2800, tinggiPanel: 800 };
-    expect(progresGulir({ ...dasar, atasBagian: 300 })).toBe(0);
-    expect(progresGulir({ ...dasar, atasBagian: 88 })).toBe(0);
-    expect(progresGulir({ ...dasar, atasBagian: 88 - 1000 })).toBe(0.5);
-    expect(progresGulir({ ...dasar, atasBagian: -5000 })).toBe(1);
-    expect(progresGulir({ ...dasar, tinggiBagian: 800, atasBagian: -50 })).toBe(0);
-  });
-
-  it('butir mulai di awal jalur, tiba di ujung, dan dekat tengah layar di antaranya', () => {
-    for (const ukuran of [{ lebar: 1440, tinggi: 700 }, { lebar: 390, tinggi: 560 }]) {
-      const u = ukurPanorama(ukuran);
-      expect(posisiPanorama(0, u)).toMatchObject({ x: -0, butir: 0 });
-      expect(posisiPanorama(1, u)).toMatchObject({ x: -u.jarak, butir: 1 });
-      // Saat tengah panorama ada di tengah layar, butir sekitar separuh jalan.
-      const tengah = (u.awalPanorama + u.lebarSvg / 2 - u.lebar / 2) / u.jarak;
-      expect(posisiPanorama(tengah, u).lokal).toBeCloseTo(0.5, 5);
-      expect(Math.abs(posisiPanorama(tengah, u).butir - 0.5)).toBeLessThan(0.05);
-    }
-  });
-});
+import { babAktif, modeBab, stasiun } from './gerak';
 
 const AMBANG = [0.04, 0.27, 0.5, 0.73, 0.96];
 

@@ -2,20 +2,14 @@ import { WARNA as W } from './warna';
 
 // Titik (x,y) = pojok kiri atas, tepat di garis cakrawala. Statis (bertekstur,
 // tidak pernah dianimasikan). `matang` = petak sawah menguning siap panen.
-// `lapis`: 'semua' (bawaan), 'jauh' (hanya bukit jauh), atau 'dekat' (tanpa
-// bukit jauh). Panorama perjalanan memisahkan keduanya untuk efek parallax.
-export default function Sawah({ x = 0, y = 0, lebar = 400, tinggi = 160, matang = false, lapis = 'semua' }) {
+export default function Sawah({ x = 0, y = 0, lebar = 400, tinggi = 160, matang = false }) {
   const L = lebar;
   const T = tinggi;
   const petak = matang ? 'url(#jp-gradasi-sawah-kuning)' : 'url(#jp-gradasi-sawah)';
-  const bukitJauh = (
-    <path d={`M 0 ${T * 0.18} Q ${L * 0.22} ${-T * 0.08} ${L * 0.45} ${T * 0.12} T ${L} ${T * 0.05} L ${L} ${T} L 0 ${T} Z`} fill="url(#jp-gradasi-bukit-jauh)" />
-  );
-  if (lapis === 'jauh') return <g transform={`translate(${x} ${y})`}>{bukitJauh}</g>;
 
   return (
     <g transform={`translate(${x} ${y})`}>
-      {lapis === 'semua' && bukitJauh}
+      <path d={`M 0 ${T * 0.18} Q ${L * 0.22} ${-T * 0.08} ${L * 0.45} ${T * 0.12} T ${L} ${T * 0.05} L ${L} ${T} L 0 ${T} Z`} fill="url(#jp-gradasi-bukit-jauh)" />
       <path d={`M 0 ${T * 0.32} Q ${L * 0.3} ${T * 0.14} ${L * 0.62} ${T * 0.3} T ${L} ${T * 0.24} L ${L} ${T} L 0 ${T} Z`} fill="url(#jp-gradasi-bukit-dekat)" opacity="0.85" />
       <g filter="url(#jp-noise)">
         <path d={`M 0 ${T * 0.46} Q ${L * 0.5} ${T * 0.36} ${L} ${T * 0.44} L ${L} ${T} L 0 ${T} Z`} fill={petak} />

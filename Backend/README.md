@@ -157,17 +157,22 @@ subscribe `state`/`cmd`-nya sendiri.
 
 ## Jembatan RiceGrader (go-live)
 
-Perangkat asli adalah RiceGrader ("Dokumentasi Teknis RiceGrader v1.0"):
-Raspberry Pi menerbitkan `ricegrader/<device_id>/telemetry` ke Mosquitto di
-server Ubuntu **di LAN pabrik**. Backend berjalan di hosting, dan dokumen
-RiceGrader melarang port 1883 dibuka ke internet. Karena itu Backend tidak
-subscribe ke broker itu: [`scripts/jembatan-ricegrader.mjs`](scripts/jembatan-ricegrader.mjs)
-berjalan di server RiceGrader dan meneruskan setiap telemetry ke
-`POST /iot/results` lewat HTTPS. Satu-satunya koneksi dari LAN adalah HTTPS keluar.
+Perangkat asli adalah RiceGrader. Sejak 29 Nov 2026 ("Dokumentasi Teknis
+RiceGrader v2.0"), Raspberry Pi menerbitkan `ricegrader/<device_id>/telemetry`
+(QoS 1, `schema_version` 1) ke **EMQX Cloud Serverless** lewat MQTTS. Mosquitto
+LAN, subscriber C++, dan SQLite sudah tidak dipakai. Topic dan payload tidak
+berubah, jadi pemetaan di bawah tetap berlaku.
+
+Backend tidak subscribe sendiri, karena dua alasan. App di hosting dimatikan saat
+sepi, dan MQTT tidak bisa membangunkannya. Selain itu, subscriber bawaan
+(`services/mqtt.js`) memakai kontrak topik `jejakpangan/devices/+/...`. Yang
+subscribe adalah [`scripts/jembatan-ricegrader.mjs`](scripts/jembatan-ricegrader.mjs).
+Skrip ini berjalan di Raspberry Pi dan meneruskan setiap telemetry ke
+`POST /iot/results` lewat HTTPS.
 
 ```
-Pi --MQTT LAN--> Mosquitto --+--> mqtt_subscriber C++ -> SQLite -> dashboard RiceGrader (tidak diubah)
-                             +--> jembatan --HTTPS + X-IoT-Key--> Backend -> Supabase -> hash -> Amoy
+Pi --MQTTS--> EMQX Cloud --+--> Rule Engine -> HTTP -> Vercel -> Neon (dashboard RiceGrader, milik tim IoT)
+                           +--> jembatan (di Pi) --HTTPS + X-IoT-Key--> Backend -> Supabase -> hash -> Amoy
 ```
 
 | Payload RiceGrader v1          | Backend                                                        |
@@ -190,18 +195,21 @@ Pi --MQTT LAN--> Mosquitto --+--> mqtt_subscriber C++ -> SQLite -> dashboard Ric
   menjalankan `rice_publisher`. Hasil yang datang tanpa batch aktif dicatat
   sebagai ditolak (`tidak_ada_batch_aktif`).
 
-### Pasang di server RiceGrader
+### Pasang di Raspberry Pi
 
-1. Akun Mosquitto khusus jembatan, hanya boleh membaca. Tanpa `-c`, karena
-   opsi itu menimpa file password (dokumen RiceGrader bagian 4.2):
+1. Akun EMQX khusus jembatan, dibuat oleh pemegang console EMQX. Di Access
+   Control → Authentication, buat user `jejakpangan`. Lalu di Authorization →
+   tab **Username** → `jejakpangan`, buat dua aturan ini saja:
 
-   ```bash
-   sudo mosquitto_passwd /etc/mosquitto/passwd jp_bridge
-   # tambahkan ke /etc/mosquitto/acl:
-   #   user jp_bridge
-   #   topic read ricegrader/+/telemetry
-   sudo systemctl restart mosquitto
-   ```
+   | Topic                    | Action    | Permission |
+   | ------------------------ | --------- | ---------- |
+   | `ricegrader/+/telemetry` | Subscribe | Allow      |
+   | `#`                      | Publish   | Deny       |
+
+   Jangan pakai deny `#` dengan Action "Publish & Subscribe". Pada uji
+   29 Nov, aturan itu mengalahkan aturan Allow apa pun urutannya, sehingga
+   semua subscribe ditolak. Jangan juga menaruh deny `#` di tab All Users,
+   karena aturan itu ikut memblokir akun publisher Pi (`ricepi`).
 
 2. Node.js dan jembatan (satu file, dependensinya hanya `mqtt`):
 
@@ -213,27 +221,38 @@ Pi --MQTT LAN--> Mosquitto --+--> mqtt_subscriber C++ -> SQLite -> dashboard Ric
    node jembatan-ricegrader.mjs --contoh    # hasil pemetaan contoh payload, tanpa koneksi
    ```
 
-3. Rahasia di `/etc/jejakpangan/jembatan.env` (`chmod 600`):
+   Jembatan butuh Node.js 18.3 atau lebih baru, karena memakai `fetch`
+   bawaan. Cek dengan `node -v`. Raspberry Pi OS Bookworm sudah memberi v18,
+   tetapi Bullseye masih v12, jadi di Bullseye pasang Node.js dari NodeSource.
+
+3. Rahasia di `/etc/jejakpangan/jembatan.env` (`chmod 600`). File CA tidak
+   diperlukan, karena sertifikat EMQX berantai ke DigiCert Global Root G2 yang
+   sudah dipercaya Node.
 
    ```
-   JP_API_URL=https://<domain-backend>/api/v1
+   JP_API_URL=https://jejakpangan.com/api/v1
    JP_IOT_KEY=<sama dengan IOT_API_KEY Backend>
-   MQTT_URL=mqtt://127.0.0.1:1883
-   MQTT_USER=jp_bridge
-   MQTT_PASSWORD=<password jp_bridge>
+   MQTT_URL=mqtts://pc611641.ala.asia-southeast1.emqxsl.com:8883
+   MQTT_USER=jejakpangan
+   MQTT_PASSWORD=<password jejakpangan>
+   MQTT_CLIENT_ID=jejakpangan-jembatan
    ```
+
+   `MQTT_CLIENT_ID` adalah kunci sesi persisten. Jangan samakan dengan client
+   ID publisher (`ricegrader-pi-ricegrader-001`). Jalankan juga hanya satu
+   jembatan dengan client ID ini, karena dua instance akan saling menendang.
 
 4. Service `/etc/systemd/system/jembatan-ricegrader.service`:
 
    ```ini
    [Unit]
    Description=Jembatan RiceGrader ke JejakPangan
-   After=network-online.target mosquitto.service
+   After=network-online.target
    Wants=network-online.target
 
    [Service]
-   User=<user server>
-   WorkingDirectory=/home/<user server>/jembatan-ricegrader
+   User=<user Pi>
+   WorkingDirectory=/home/<user Pi>/jembatan-ricegrader
    EnvironmentFile=/etc/jejakpangan/jembatan.env
    ExecStart=/usr/bin/node jembatan-ricegrader.mjs
    Restart=always
@@ -248,18 +267,29 @@ Pi --MQTT LAN--> Mosquitto --+--> mqtt_subscriber C++ -> SQLite -> dashboard Ric
    journalctl -fu jembatan-ricegrader
    ```
 
+   Kalau berhasil, log menampilkan `MQTT tersambung ke pc611641...:8883`, lalu
+   `Mendengarkan ricegrader/+/telemetry -> .../iot/results`. Kalau muncul
+   `Subscribe ... ditolak broker`, periksa aturan di langkah 1.
+
 Di Backend (hosting): `MQTT_URL` kosong, `MILL_DEVICE_ID` sama dengan
 `DEVICE_ID` Raspberry Pi (`ricegrader-001`), dan `IOT_API_KEY` acak minimal 32
 karakter. Periksa dengan `npm run cek`.
 
-**Tidak ada data yang hilang.** Jembatan memakai sesi persisten (QoS 1,
-`clean: false`) dan baru mengirim PUBACK setelah Backend menjawab. Selama
-internet atau Backend mati, pesan antre di Mosquitto (`persistence true`) dan
-dikirim ulang berurutan. Pesan yang terus membuat Backend error 5xx dipindah ke
-`gagal-kirim.jsonl` setelah 30 percobaan supaya tidak memblokir pesan lain.
-Skenario yang sudah diuji: retry saat 503; jembatan dimatikan paksa lalu hidup
-lagi (pesan tidak hilang dan tidak ganda); payload rusak tercatat di
-`orphan_readings`; dan kontrak dengan validasi Backend yang sungguhan.
+**Data tidak hilang, dengan batas dari EMQX Serverless.** Jembatan memakai sesi
+persisten (QoS 1, `clean: false`) dan baru mengirim PUBACK setelah Backend
+menjawab. Selama Backend atau internet mati, pesan antre di EMQX dan dikirim
+ulang berurutan. Bedanya dengan Mosquitto LAN, EMQX Serverless hanya menahan
+sesi yang terputus **paling lama 2 jam dan paling banyak 1000 pesan**, dan batas
+ini tidak bisa diubah. Karena itu jembatan harus menyala selama Pi mengirim
+data, dan itulah sebabnya jembatan dipasang di Pi. Pesan yang terlewat tetap
+tersimpan di Neon milik RiceGrader, tetapi tidak masuk ke JejakPangan.
+
+Pesan yang terus membuat Backend error 5xx dipindah ke `gagal-kirim.jsonl`
+setelah 30 percobaan, supaya tidak memblokir pesan lain. Skenario yang sudah
+diuji: retry saat 503; jembatan dimatikan paksa lalu hidup lagi (pesan tidak
+hilang dan tidak ganda); payload rusak tercatat di `orphan_readings`; kontrak
+dengan validasi Backend yang sungguhan; dan uji ujung ke ujung lewat EMQX
+Cloud ke Backend production (29 Nov).
 
 ## Hashing (v2, PRD v1.2)
 
