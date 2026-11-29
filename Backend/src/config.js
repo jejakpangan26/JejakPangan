@@ -21,7 +21,7 @@ const bool = (fallback) =>
 const schema = z.object({
   PORT: z.coerce.number().int().positive().default(5000),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  CORS_ORIGINS: z.string().default('http://localhost:5177'),
   // Di hosting dengan reverse proxy (Hostinger) isi 1. Lihat lib/trustProxy.js.
   TRUST_PROXY: z.string().default(''),
   // Hosting satu-aplikasi: path build Frontend (relatif ke root repo), mis.
@@ -48,8 +48,8 @@ const schema = z.object({
   // Isi pesan Sign-In with Ethereum (EIP-4361). Domain dan URI harus sama
   // dengan origin Frontend -- wallet menampilkannya ke pengguna, dan wallet
   // modern memperingatkan kalau keduanya tidak cocok dengan situs yang membuka.
-  SIWE_DOMAIN: z.string().default('localhost:5173'),
-  SIWE_URI: z.string().default('http://localhost:5173'),
+  SIWE_DOMAIN: z.string().default('localhost:5177'),
+  SIWE_URI: z.string().default('http://localhost:5177'),
   SIWE_TTL_SEC: z.coerce.number().int().min(60).max(3600).default(300),
 
   // ── IoT ───────────────────────────────────────────────────────────────
