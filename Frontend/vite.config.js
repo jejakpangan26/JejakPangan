@@ -7,8 +7,11 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  // JejakPangan selalu di 5177; 5173 dipakai proyek lain (XenoWallet) di
+  // laptop yang sama. strictPort: gagal dengan jelas, bukan pindah port diam-diam
+  // (origin harus cocok dengan CORS_ORIGINS dan SIWE_* di Backend/.env).
   server: {
-    port: 5173,
+    port: 5177,
     strictPort: true,
   },
   // `npm run test:coverage` (CI, untuk SonarQube). Jalur di lcov ditulis

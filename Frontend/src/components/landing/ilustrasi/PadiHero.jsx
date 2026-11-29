@@ -1,8 +1,9 @@
 import { WARNA as W } from './warna';
 
-// Rumpun padi besar di hero (Figma 02 · Landing Page). Statis: hero dilihat
-// setiap kunjungan, jadi tidak diberi loop gerak. Dekoratif (aria-hidden);
-// makna hero sudah ada di teks dan dua kartu di sebelahnya.
+// Rumpun padi besar di hero (Figma 02 · Landing Page). Tanpa loop gerak
+// (hero dilihat setiap kunjungan); hanya bergoyang saat mouse lewat, lewat
+// var(--angin) yang diisi useAnginPadi. Dekoratif (aria-hidden); makna hero
+// sudah ada di teks dan dua kartu di sebelahnya.
 //
 // Titik (0,0) = pangkal rumpun. viewBox digeser supaya pangkal di bawah tengah.
 
@@ -59,9 +60,26 @@ function malai({ ax, ay, arah, malai: panjang }) {
   return { butir, kurva: `M ${ax} ${ay} Q ${kx} ${ky} ${ex} ${ey}` };
 }
 
-export default function PadiHero({ className }) {
+// Setiap helai berputar dari pangkal rumpun, yaitu titik (0,0) koordinat
+// SVG. Dengan transform-box: view-box, transform-origin diukur dari titik
+// (0,0) itu, bukan dari pojok viewBox. Rumpun tetap di tempat; hanya daun dan
+// tangkai yang condong. `lentur` = seberapa jauh helai itu ikut condong.
+function goyang(lentur) {
+  return {
+    transformBox: 'view-box',
+    transformOrigin: '0px 0px',
+    transform: `rotate(calc(var(--angin, 0) * ${lentur.toFixed(2)} * 1deg))`,
+  };
+}
+
+// Helai tinggi lebih lentur; helai rendah di pinggir lebih kaku.
+const lenturDaun = ([ux, uy]) => 0.45 + (Math.hypot(ux, uy) / 390) * 0.75;
+// Tangkai + malai lebih berat di ujung: berayun paling jauh.
+const LENTUR_TANGKAI = 1.25;
+
+export default function PadiHero({ className, refSvg }) {
   return (
-    <svg viewBox="-235 -410 470 420" className={className} aria-hidden="true">
+    <svg ref={refSvg} viewBox="-235 -410 470 420" overflow="visible" className={className} aria-hidden="true">
       <defs>
         <linearGradient id="jp-padi-hero-daun" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor={W.daunTerang} />
@@ -81,6 +99,7 @@ export default function PadiHero({ className }) {
       {TANGKAI.map((t) => (
         <path
           key={`tangkai-${t.ax}`}
+          style={goyang(LENTUR_TANGKAI)}
           d={`M ${t.ax * 0.04} 0 Q ${t.ax * 0.15} ${t.ay * 0.75} ${t.ax} ${t.ay}`}
           fill="none"
           stroke={W.daunTerang}
@@ -92,6 +111,7 @@ export default function PadiHero({ className }) {
       {DAUN.map((d) => (
         <path
           key={`daun-${d[0]}-${d[1]}`}
+          style={goyang(lenturDaun(d))}
           d={pathDaun(d)}
           fill={d[3] ? 'url(#jp-padi-hero-daun-gelap)' : 'url(#jp-padi-hero-daun)'}
         />
@@ -100,7 +120,7 @@ export default function PadiHero({ className }) {
       {TANGKAI.map((t) => {
         const { butir, kurva } = malai(t);
         return (
-          <g key={`malai-${t.ax}`}>
+          <g key={`malai-${t.ax}`} style={goyang(LENTUR_TANGKAI)}>
             <path d={kurva} fill="none" stroke={W.daunTerang} strokeWidth="3" strokeLinecap="round" />
             {butir.map((b, i) => (
               <path

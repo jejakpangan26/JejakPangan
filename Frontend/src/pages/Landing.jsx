@@ -6,6 +6,7 @@ import { GerakLanding } from '../components/landing/ilustrasi/useGerak';
 import HeroLanding from '../components/landing/HeroLanding';
 import MataRantai from '../components/landing/MataRantai';
 import FooterLanding from '../components/landing/FooterLanding';
+import { gulirKe } from '../utils/gulirHalus';
 import PanoramaPerjalanan from '../components/landing/PanoramaPerjalanan';
 import BabPerjalanan from '../components/landing/BabPerjalanan';
 import logoIts from '../assets/mitra/its.png';
@@ -57,9 +58,9 @@ export default function Landing() {
           </Link>
           <div className="flex items-center gap-2 sm:gap-8">
             {/* "Dampak" di Figma tidak dipasang: bagiannya tidak ada di halaman ini. */}
-            <a href="#tentang" className="hidden text-[15px] font-medium text-gray-900 transition-colors hover:text-jp-hijau-sekunder md:block">Tentang</a>
-            <a href="#perjalanan" className="hidden text-[15px] font-medium text-gray-900 transition-colors hover:text-jp-hijau-sekunder md:block">Cara Kerja</a>
-            <a href="#mitra" className="hidden text-[15px] font-medium text-gray-900 transition-colors hover:text-jp-hijau-sekunder md:block">Mitra</a>
+            <a href="#tentang" onClick={(e) => { e.preventDefault(); gulirKe('tentang'); }} className="hidden text-[15px] font-medium text-gray-900 transition-colors hover:text-jp-hijau-sekunder md:block">Tentang</a>
+            <a href="#perjalanan" onClick={(e) => { e.preventDefault(); gulirKe('perjalanan'); }} className="hidden text-[15px] font-medium text-gray-900 transition-colors hover:text-jp-hijau-sekunder md:block">Cara Kerja</a>
+            <a href="#mitra" onClick={(e) => { e.preventDefault(); gulirKe('mitra'); }} className="hidden text-[15px] font-medium text-gray-900 transition-colors hover:text-jp-hijau-sekunder md:block">Mitra</a>
             <Link to="/login" className="inline-flex h-11 items-center rounded-full bg-jp-amber px-6 text-[15px] font-semibold text-jp-hijau-tua transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jp-hijau-tua sm:h-12">
               Masuk
             </Link>

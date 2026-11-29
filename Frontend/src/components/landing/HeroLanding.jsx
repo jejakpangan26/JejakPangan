@@ -1,6 +1,8 @@
 import { ArrowRight, Droplet, Link2, ShieldCheck } from 'lucide-react';
 import PadiHero from './ilustrasi/PadiHero';
 import TombolSegeraHadir from './TombolSegeraHadir';
+import { gulirKe } from '../../utils/gulirHalus';
+import { useAnginPadi } from './useAnginPadi';
 
 // Hero dari Figma "02 · Landing Page".
 //
@@ -13,6 +15,7 @@ const SOROTAN = [
 ];
 
 export default function HeroLanding() {
+  const angin = useAnginPadi();
   return (
     <section className="jp-hero relative overflow-hidden bg-jp-krem">
       <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-6 pt-14 pb-16 sm:px-10 lg:grid-cols-[minmax(0,600px)_1fr] lg:gap-6 lg:px-0 lg:pt-[88px] lg:pb-14">
@@ -36,6 +39,10 @@ export default function HeroLanding() {
             <TombolSegeraHadir>Scan QR Beras</TombolSegeraHadir>
             <a
               href="#perjalanan"
+              onClick={(e) => {
+                e.preventDefault();
+                gulirKe('perjalanan');
+              }}
               className="inline-flex h-12 items-center gap-2.5 rounded-full border border-jp-hijau-garis bg-white px-6 text-[15px] font-medium text-jp-hijau-tua transition-colors hover:border-jp-hijau-tua focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jp-amber"
             >
               Pelajari Cara Kerja
@@ -53,9 +60,13 @@ export default function HeroLanding() {
           </dl>
         </div>
 
-        <div className="relative mx-auto aspect-[560/460] w-full max-w-[560px]">
+        <div
+          className="relative mx-auto aspect-[560/460] w-full max-w-[560px]"
+          onPointerMove={angin.onPointerMove}
+          onPointerLeave={angin.onPointerLeave}
+        >
           <div aria-hidden="true" className="jp-hero-cahaya absolute inset-[-8%]" />
-          <PadiHero className="absolute bottom-[2%] left-[15%] w-[76%]" />
+          <PadiHero refSvg={angin.refSvg} className="absolute bottom-[2%] left-[15%] w-[76%]" />
 
           <div className="absolute left-0 top-[24%] flex items-center gap-3 rounded-xl bg-jp-hijau-tua px-4 py-3 text-jp-krem shadow-[0_12px_30px_-12px_rgb(36_62_31/0.6)]">
             <Droplet aria-hidden="true" className="size-4 text-jp-amber" strokeWidth={2.2} />

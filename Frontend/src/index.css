@@ -75,6 +75,16 @@
   }
 }
 
+/* Scrollbar halaman disembunyikan (permintaan Hans, 2026-11-29). Halaman
+   tetap bisa digulir dengan roda mouse, touchpad, sentuh, dan keyboard.
+   Hanya scrollbar dokumen; area gulir di dalam halaman (tabel, peta) tetap. */
+html {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar {
+  display: none;
+}
+
 body {
   background-color: var(--color-jp-bg);
   color: var(--color-jp-primary);
