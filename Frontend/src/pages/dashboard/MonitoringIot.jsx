@@ -468,8 +468,8 @@ function PanduanBelumTerhubung({ alat }) {
         <li>
           DEVICE_ID di Raspberry Pi adalah <code className="px-1 rounded bg-jp-hijau-muda">{alat.deviceId}</code>.
         </li>
-        <li>Jembatan RiceGrader sudah berjalan di server IoT (panduan: Backend/README.md, bagian "Jembatan RiceGrader").</li>
-        <li>Server IoT tersambung ke internet.</li>
+        <li>Jembatan RiceGrader sudah berjalan dan tersambung ke broker MQTT (panduan: Backend/README.md, bagian "Jembatan RiceGrader").</li>
+        <li>Raspberry Pi tersambung ke internet lewat Wi-Fi pabrik.</li>
       </ol>
       <p className="mt-1 text-jp-hijau-sekunder">Setelah pemeriksaan pertama dijalankan, status alat ini berubah sendiri.</p>
     </div>
