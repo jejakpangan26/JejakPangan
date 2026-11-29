@@ -102,8 +102,8 @@ body {
 
 /* Diagram alat RiceGrader (components/iot/DiagramAlat.jsx, JointJS).
    Atribut data-* diisi dari status alat: jalur data mengalir bila ada data
-   dalam 10 menit, butir jatuh di spill way selama batch digiling, lencana
-   merah berdenyut. Semua berhenti untuk "kurangi gerak". */
+   dalam 10 menit, beras mengalir (pipa giling, sampel di belt) selama batch
+   digiling, lencana merah berdenyut. Semua berhenti untuk "kurangi gerak". */
 .jp-diagram svg {
   display: block;
   overflow: visible;
@@ -120,9 +120,6 @@ body {
 .jp-diagram path[data-beras="aktif"] {
   animation: jp-alir-beras 1.4s linear infinite;
 }
-.jp-diagram .jp-butir {
-  animation: jp-butir-jatuh 2.4s linear infinite;
-}
 .jp-diagram circle[data-denyut="ya"] {
   transform-box: fill-box;
   transform-origin: center;
@@ -136,24 +133,16 @@ body {
   from { stroke-dashoffset: 18.2; }
   to { stroke-dashoffset: 0; }
 }
-@keyframes jp-butir-jatuh {
-  0% { transform: translateY(0); opacity: 0; }
-  12% { opacity: 1; }
-  85% { opacity: 1; }
-  100% { transform: translateY(330px); opacity: 0; }
-}
 @keyframes jp-denyut {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.18); }
 }
 @media (prefers-reduced-motion: reduce) {
   .jp-diagram path[data-beras="aktif"],
-  .jp-diagram .jp-butir,
   .jp-diagram circle[data-denyut="ya"] {
     animation: none;
   }
-  .jp-diagram path[data-arus="aktif"],
-  .jp-diagram .jp-butir {
+  .jp-diagram path[data-arus="aktif"] {
     display: none;
   }
 }

@@ -1,8 +1,8 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, Cpu, Package, ScanLine } from 'lucide-react';
 import PilStatus from './PilStatus';
-import { bagianAwal, kembaranAlat, KOMPONEN, ringkasanBagian } from '../../utils/kembaranAlat';
+import { bagianAwal, kembaranAlat, komponenAlat, ringkasanBagian, VARIAN_ALAT, varianSah } from '../../utils/kembaranAlat';
 import { jenisMasalah, relatif, rincianMasalah, statusAlat } from '../../utils/iotMonitor';
 import { formatNumber } from '../../utils/format';
 import { KOTAK, TEKS, TITIK } from '../../utils/nadaKelas';
@@ -10,22 +10,45 @@ import { KOTAK, TEKS, TITIK } from '../../utils/nadaKelas';
 // JointJS (~400 KB) hanya diunduh saat halaman ini dibuka.
 const DiagramAlat = lazy(() => import('./DiagramAlat'));
 
-const JENIS_LABEL = { mesin: 'Bagian mesin', sensor: 'Sensor', kendali: 'Pengendali', jaringan: 'Jalur data' };
+const JENIS_LABEL = { mesin: 'Bagian mesin', sensor: 'Sensor', kendali: 'Pengendali', listrik: 'Kelistrikan', jaringan: 'Jalur data' };
+
+// Opsi rancangan yang terakhir dilihat, hanya untuk kenyamanan di browser ini.
+const KUNCI_VARIAN = 'jp-varian-alat';
+function bacaVarian() {
+  try {
+    return varianSah(localStorage.getItem(KUNCI_VARIAN));
+  } catch {
+    return varianSah(null);
+  }
+}
+function simpanVarian(varian) {
+  try {
+    localStorage.setItem(KUNCI_VARIAN, varian);
+  } catch {
+    // Penyimpanan diblokir (mode privat): pilihan berlaku sampai halaman ditutup.
+  }
+}
 
 // Kembaran visual satu alat: gambar alat yang warnanya mengikuti data, lalu
 // daftar bagian (HTML, bisa dipakai keyboard dan pembaca layar) dan rincian
 // bagian yang dipilih. Memilih di gambar dan di daftar saling sinkron.
 export default function PanelKembaran({ alat, problems, defs, now, generatedAt, stale }) {
+  const [varian, setVarian] = useState(bacaVarian);
   const kembaran = useMemo(
-    () => kembaranAlat(alat, problems, defs, { now, generatedAt, stale }),
-    [alat, problems, defs, now, generatedAt, stale]
+    () => kembaranAlat(alat, problems, defs, { now, generatedAt, stale, varian }),
+    [alat, problems, defs, now, generatedAt, stale, varian]
   );
   const umum = statusAlat(alat, problems, now);
   const ringkas = ringkasanBagian(kembaran.bagian);
-  // Sampai admin memilih sendiri, yang tersorot selalu bagian terburuk.
+  // Sampai admin memilih sendiri, yang tersorot selalu bagian terburuk. Bagian
+  // yang tidak ada di opsi lain (mis. separator) kembali ke pilihan bawaan.
   const [pilihan, setPilihan] = useState(null);
-  const terpilih = pilihan ?? bagianAwal(kembaran.bagian);
+  const terpilih = pilihan && kembaran.bagian[pilihan] ? pilihan : bagianAwal(kembaran.bagian);
   const bagian = kembaran.bagian[terpilih];
+  const gantiVarian = (v) => {
+    setVarian(v);
+    simpanVarian(v);
+  };
 
   return (
     <section className="rounded-2xl border border-jp-hijau-garis bg-white overflow-hidden" aria-labelledby="judul-kembaran">
@@ -64,9 +87,11 @@ export default function PanelKembaran({ alat, problems, defs, now, generatedAt, 
         </ul>
       </div>
 
+      <PilihVarian varian={varian} onGanti={gantiVarian} />
+
       <div className="jp-kanvas-alat px-1 py-2 sm:px-3 sm:py-4">
         <Suspense fallback={<div className="h-[560px] sm:h-[600px] animate-pulse rounded-xl bg-jp-hijau-muda/40" />}>
-          <DiagramAlat kembaran={kembaran} terpilih={terpilih} onPilih={setPilihan} />
+          <DiagramAlat key={varian} varian={varian} kembaran={kembaran} terpilih={terpilih} onPilih={setPilihan} />
         </Suspense>
       </div>
 
@@ -77,7 +102,7 @@ export default function PanelKembaran({ alat, problems, defs, now, generatedAt, 
           <h3 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-2">Bagian alat</h3>
           <p className="text-xs text-jp-hijau-sekunder mb-2">Pilih bagian di gambar atau di daftar ini untuk melihat rinciannya.</p>
           <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2">
-            {KOMPONEN.map((k) => {
+            {komponenAlat(varian).map((k) => {
               const b = kembaran.bagian[k.id];
               const aktif = k.id === terpilih;
               return (
@@ -105,6 +130,36 @@ export default function PanelKembaran({ alat, problems, defs, now, generatedAt, 
         {bagian && <RincianBagian bagian={bagian} defs={defs} now={now} />}
       </div>
     </section>
+  );
+}
+
+// Dua opsi rancangan dari tim IoT yang belum diputuskan. Status dari data sama
+// untuk keduanya; yang berbeda hanya bagian mekanis yang digambar.
+function PilihVarian({ varian, onGanti }) {
+  const nama = useId();
+  const v = VARIAN_ALAT[varian];
+  return (
+    <fieldset className="px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 border-b border-jp-hijau-garis">
+      <legend className="sr-only">Rancangan alat</legend>
+      <div className="flex items-center gap-3 shrink-0">
+        <span className="text-xs font-bold uppercase tracking-wide text-jp-hijau-sekunder" aria-hidden="true">
+          Rancangan
+        </span>
+        <div className="inline-flex rounded-lg border border-jp-hijau-garis bg-jp-krem p-0.5">
+          {Object.entries(VARIAN_ALAT).map(([id, opsi]) => (
+            <label key={id} className="relative">
+              <input type="radio" name={nama} value={id} checked={varian === id} onChange={() => onGanti(id)} className="peer sr-only" />
+              <span className="flex items-center min-h-[40px] px-3 rounded-md text-sm font-medium cursor-pointer text-jp-hijau-sekunder transition-colors hover:text-jp-hijau-tua peer-checked:bg-jp-hijau-tua peer-checked:text-jp-krem peer-focus-visible:ring-2 peer-focus-visible:ring-jp-amber">
+                {opsi.label}
+              </span>
+            </label>
+          ))}
+        </div>
+      </div>
+      <p className="text-xs text-jp-hijau-sekunder">
+        {v.ringkas} Ukuran {v.ukuran}. Opsi final belum diputuskan tim IoT; status dari data sama untuk kedua opsi.
+      </p>
+    </fieldset>
   );
 }
 

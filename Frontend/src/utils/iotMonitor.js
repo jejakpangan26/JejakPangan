@@ -26,7 +26,7 @@ export const JENIS_MASALAH = {
     judul: 'Alat berhenti mengirim data',
     tingkat: 'bermasalah',
     arti: 'Ada batch yang sedang digiling, tetapi alat tidak mengirim data lebih lama dari batas waktu.',
-    tindakan: 'Pastikan alat menyala dan tersambung ke Wi-Fi pabrik, dan jembatan RiceGrader di server IoT berjalan.',
+    tindakan: 'Pastikan alat menyala dan tersambung ke Wi-Fi pabrik, dan jembatan RiceGrader berjalan.',
   },
   metric_anomaly: {
     judul: 'Mutu beras di luar batas normal',
