@@ -8,10 +8,22 @@ import MataRantai from '../components/landing/MataRantai';
 import FooterLanding from '../components/landing/FooterLanding';
 import PanoramaPerjalanan from '../components/landing/PanoramaPerjalanan';
 import BabPerjalanan from '../components/landing/BabPerjalanan';
-import { default as partner1 } from '../assets/partner-1.png';
-import { default as partner2 } from '../assets/partner-2.png';
-import { default as partner3 } from '../assets/partner-3.png';
-import { default as partner4 } from '../assets/partner-4.png';
+import logoIts from '../assets/mitra/its.png';
+import logoTelkom from '../assets/mitra/telkom-university.png';
+import logoPemkot from '../assets/mitra/pemkot-surabaya.png';
+import logoBrida from '../assets/mitra/brida-surabaya.png';
+
+// Logo mitra/sponsor, versi monokrom PNG (dibuat dari logo asli, latar
+// transparan). Urutan = urutan tampil di marquee.
+const MITRA = [
+  { src: logoIts, nama: 'Institut Teknologi Sepuluh Nopember (ITS)' },
+  { src: logoTelkom, nama: 'Telkom University' },
+  { src: logoPemkot, nama: 'Pemerintah Kota Surabaya' },
+  { src: logoBrida, nama: 'BRIDA Kota Surabaya' },
+];
+// Satu "set" marquee = MITRA diulang beberapa kali, supaya satu set lebih
+// lebar dari layar terlebar; dua set identik digeser -50% -> 0 tanpa celah.
+const ULANG_PER_SET = 3;
 
 export default function Landing() {
   const [dijeda, setDijeda] = useState(false);
@@ -23,9 +35,9 @@ export default function Landing() {
       <DefsIlustrasi />
       <style>
         {`
-          @keyframes translateX {
-            0% { transform: translateX(0); }
-            100% { transform: translateX(-50%); }
+          @keyframes jp-geser-kanan {
+            0% { transform: translateX(-50%); }
+            100% { transform: translateX(0); }
           }
           .jp-marquee:hover, .jp-marquee:focus-within {
             animation-play-state: paused;
@@ -74,19 +86,29 @@ export default function Landing() {
           <div className="absolute top-0 left-0 w-32 h-full bg-gradient-to-r from-jp-krem to-transparent z-10"></div>
           <div className="absolute top-0 right-0 w-32 h-full bg-gradient-to-l from-jp-krem to-transparent z-10"></div>
           
+          {/* Bergerak dari kiri ke kanan. Dua set identik: set kedua dan
+              ulangan di dalam set hanya dekoratif (alt kosong), jadi pembaca
+              layar menyebut tiap mitra satu kali. */}
           <div
-            className="jp-marquee flex items-center gap-16 sm:gap-24 min-w-max"
-            style={{ animation: 'translateX 25s linear infinite', animationPlayState: dijeda ? 'paused' : undefined }} // ryux-ignore RX-A11Y-08: berhenti lewat tombol "Jeda animasi" di bagian perjalanan, hover, fokus keyboard, dan prefers-reduced-motion (.jp-marquee).
+            className="jp-marquee flex min-w-max items-center"
+            style={{ animation: 'jp-geser-kanan 40s linear infinite', animationPlayState: dijeda ? 'paused' : undefined }} // ryux-ignore RX-A11Y-08: berhenti lewat tombol "Jeda animasi" di bagian perjalanan, hover, fokus keyboard, dan prefers-reduced-motion (.jp-marquee).
             tabIndex={0}
             role="group"
             aria-label="Logo mitra, jeda dengan hover atau fokus"
           >
-            {[1, 2, 3].map((group) => (
-              <div key={group} className="flex items-center gap-16 sm:gap-24">
-                <img src={partner1} alt="Partner 1" className="h-10 sm:h-14 object-contain grayscale opacity-40 hover:grayscale-0 hover:opacity-100 transition-[filter,opacity] duration-300" />
-                <img src={partner2} alt="Partner 2" className="h-10 sm:h-14 object-contain grayscale opacity-40 hover:grayscale-0 hover:opacity-100 transition-[filter,opacity] duration-300" />
-                <img src={partner3} alt="Partner 3" className="h-10 sm:h-14 object-contain grayscale opacity-40 hover:grayscale-0 hover:opacity-100 transition-[filter,opacity] duration-300" />
-                <img src={partner4} alt="Partner 4" className="h-10 sm:h-14 object-contain grayscale opacity-40 hover:grayscale-0 hover:opacity-100 transition-[filter,opacity] duration-300" />
+            {[0, 1].map((set) => (
+              <div key={set} className="flex shrink-0 items-center gap-16 pr-16 sm:gap-24 sm:pr-24">
+                {Array.from({ length: ULANG_PER_SET }, (_, ulang) =>
+                  MITRA.map((m) => (
+                    <img
+                      key={`${set}-${ulang}-${m.nama}`}
+                      src={m.src}
+                      alt={set === 0 && ulang === 0 ? m.nama : ''}
+                      className="h-10 w-auto object-contain opacity-60 transition-opacity duration-300 hover:opacity-100 sm:h-14"
+                      draggable="false"
+                    />
+                  ))
+                )}
               </div>
             ))}
           </div>

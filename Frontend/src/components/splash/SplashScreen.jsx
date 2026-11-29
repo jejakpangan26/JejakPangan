@@ -4,6 +4,8 @@ import { DURASI_KELUAR_MS, DURASI_SPLASH_MS } from './splashSesi';
 
 // Splash 01 / 01b (Figma "JejakPangan — UI Design"). Ditumpuk di atas app
 // (fixed), sehingga rute di bawahnya tetap dimuat selama splash tampil.
+// z-[100]: di atas navbar landing (sticky z-50), supaya layar muat menutupi
+// seluruh layar; navbar baru terlihat setelah splash selesai.
 //
 // Teks status di desain ("Menyambungkan ke jaringan Polygon...") diganti
 // "Memuat JejakPangan..." karena app tidak menyambung ke Polygon saat dibuka.
@@ -24,7 +26,7 @@ export default function SplashScreen({ onSelesai }) {
     <div
       role="status"
       aria-live="polite"
-      className={`jp-splash fixed inset-0 z-50 overflow-hidden bg-jp-hijau-tua font-body text-jp-krem transition-opacity duration-300 motion-reduce:transition-none ${
+      className={`jp-splash fixed inset-0 z-[100] overflow-hidden bg-jp-hijau-tua font-body text-jp-krem transition-opacity duration-300 motion-reduce:transition-none ${
         keluar ? 'opacity-0' : 'opacity-100'
       }`}
     >

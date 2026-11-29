@@ -5,8 +5,8 @@ import logo from '../../assets/logo.png';
 // - "Dashboard Petani" di desain diganti "Dashboard Pabrik": petani tidak
 //   punya akun (keputusan.md bagian 4); dashboard yang ada milik pabrik.
 // - "Verifikasi QR" belum punya halaman, jadi teks biasa bertanda segera.
-// - Teknologi dan kontak ditampilkan sebagai teks, bukan tautan: domain
-//   jejakpangan.id belum dipastikan aktif.
+// - Teknologi dan kontak ditampilkan sebagai teks. Domain resmi:
+//   jejakpangan.com (aktif sejak 2026-11-28).
 const kelasTautan =
   'text-[13px] text-jp-krem/80 transition-colors hover:text-jp-krem focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jp-amber rounded';
 
@@ -47,7 +47,7 @@ export default function FooterLanding() {
           <div>
             <h2 className="text-[13px] font-semibold text-jp-amber">Kontak</h2>
             <ul className="mt-4 flex flex-col gap-3 text-[13px] text-jp-krem/80">
-              <li>jejakpangan.id</li>
+              <li>jejakpangan.com</li>
               <li>ITS Surabaya</li>
             </ul>
           </div>
