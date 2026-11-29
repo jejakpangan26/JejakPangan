@@ -60,31 +60,6 @@
   background: radial-gradient(ellipse 60% 55% at 0% 100%, rgb(248 173 45 / 0.1), rgb(248 173 45 / 0) 70%);
 }
 
-/* Panel panorama yang menempel selama gulir horizontal
-   (PanoramaPerjalanan.jsx): setinggi layar dikurangi navbar. svh dipakai
-   supaya tingginya tidak berubah saat address bar HP muncul/hilang; vh
-   untuk browser lama. */
-.jp-panggung {
-  height: calc(100vh - 72px);
-  height: calc(100svh - 72px);
-}
-@media (min-width: 640px) {
-  .jp-panggung {
-    height: calc(100vh - 88px);
-    height: calc(100svh - 88px);
-  }
-}
-.jp-isyarat-geser {
-  display: inline-block;
-  animation: jp-isyarat-geser 1.6s ease-in-out infinite;
-}
-@keyframes jp-isyarat-geser {
-  0%, 100% { transform: translateX(0); }
-  50% { transform: translateX(6px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .jp-isyarat-geser { animation: none; }
-}
 .jp-hero-cahaya {
   background: radial-gradient(circle at 55% 48%, rgb(248 173 45 / 0.22), rgb(248 173 45 / 0) 55%);
 }
