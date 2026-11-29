@@ -26,7 +26,7 @@ export default function DashboardLayout({ title, children }) {
   return (
     <div className="min-h-screen bg-jp-krem pb-20 md:pb-0">
       <header className="sticky top-0 z-30 bg-jp-krem border-b border-jp-hijau-garis">
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="font-['Stack_Sans_Headline'] font-bold text-lg text-jp-hijau-tua truncate">
               {title}
@@ -64,7 +64,7 @@ export default function DashboardLayout({ title, children }) {
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 py-5">{children}</main>
+      <main className="max-w-6xl mx-auto px-4 py-5">{children}</main>
 
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-jp-krem border-t border-jp-hijau-garis flex">
         {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (

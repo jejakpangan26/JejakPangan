@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Search, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import StatusPill from '../../components/pabrik/StatusPill';
 import SimulatedBadge from '../../components/SimulatedBadge';
@@ -27,8 +27,11 @@ const EMPTY_FILTERS = {
 // (DetailBatchAdmin.jsx).
 export default function ManajemenBatch() {
   const [varieties, setVarieties] = useState(VARIETY_FALLBACK);
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [showFilters, setShowFilters] = useState(false);
+  // ?status=... dari tautan tahap alur di Ringkasan langsung jadi filter.
+  const [searchParams] = useSearchParams();
+  const statusAwal = STATUS_LABEL[searchParams.get('status')] ? searchParams.get('status') : '';
+  const [filters, setFilters] = useState(() => ({ ...EMPTY_FILTERS, status: statusAwal }));
+  const [showFilters, setShowFilters] = useState(Boolean(statusAwal));
   const [page, setPage] = useState(1);
 
   const [items, setItems] = useState(null);

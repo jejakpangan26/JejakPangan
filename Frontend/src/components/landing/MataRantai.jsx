@@ -35,7 +35,7 @@ const KARTU = [
 
 export default function MataRantai() {
   return (
-    <section id="tentang" className="scroll-mt-24 bg-jp-krem px-6 py-20 sm:px-10 lg:py-24">
+    <section id="tentang" className="scroll-mt-24 px-6 py-20 sm:px-10 lg:py-24">
       <div className="mx-auto max-w-[1200px]">
         <p className="text-xs font-bold uppercase tracking-[0.12em] text-jp-amber-teks">Untuk siapa</p>
         <h2 className="mt-3 font-heading text-[32px] font-bold leading-tight tracking-[-0.03em] text-gray-900 sm:text-[36px]">
