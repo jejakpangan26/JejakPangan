@@ -9,6 +9,7 @@ import FooterLanding from '../components/landing/FooterLanding';
 import { gulirKe } from '../utils/gulirHalus';
 import PanoramaPerjalanan from '../components/landing/PanoramaPerjalanan';
 import BabPerjalanan from '../components/landing/BabPerjalanan';
+import LatarParallax from '../components/landing/LatarParallax';
 import logoIts from '../assets/mitra/its.png';
 import logoTelkom from '../assets/mitra/telkom-university.png';
 import logoPemkot from '../assets/mitra/pemkot-surabaya.png';
@@ -32,7 +33,9 @@ export default function Landing() {
 
   return (
     <GerakLanding.Provider value={gerak}>
-    <div className="bg-jp-krem text-jp-primary min-h-screen font-body">
+    {/* isolate: latar parallax (-z-10) tampil di atas warna dasar ini, di belakang isi. */}
+    <div className="relative isolate bg-jp-krem text-jp-primary min-h-screen font-body">
+      <LatarParallax />
       <DefsIlustrasi />
       <style>
         {`

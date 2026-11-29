@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Cpu, RefreshCw, XCircle } from 'lucide-react';
 import ErrorState from '../../components/ErrorState';
+import PanelKembaran from '../../components/iot/PanelKembaran';
+import PilStatus from '../../components/iot/PilStatus';
 import api from '../../services/api';
 import { formatDateTime, formatNumber } from '../../utils/format';
 import {
@@ -16,6 +17,7 @@ import {
   ringkasSemua,
   statusAlat,
 } from '../../utils/iotMonitor';
+import { KOTAK, TEKS, TITIK } from '../../utils/nadaKelas';
 
 // L14. Monitoring alat IoT -- `/dashboard/iot`.
 //
@@ -24,25 +26,22 @@ import {
 // dilakukan". Semua kalimat itu dari utils/iotMonitor.js (teruji); data dari
 // GET /iot/monitor dan GET /metrics/definitions.
 //
+// Bagian utamanya kembaran visual alat RiceGrader (components/iot/PanelKembaran
+// + DiagramAlat, JointJS) sesuai dokumen Design IoT.
+//
 // Status tidak memakai online/offline: RiceGrader hanya mengirim data per
 // sampel, tanpa sinyal "masih hidup", jadi yang ditampilkan adalah kapan data
 // terakhir datang.
 
-const POLL_MS = 30_000;
+// Lebih rapat dari halaman lain supaya gambar alat terasa hidup; berhenti saat
+// tab disembunyikan.
+const POLL_MS = 15_000;
 
-const KOTAK = {
-  merah: 'bg-jp-merah-muda border-jp-merah-tanah',
-  kuning: 'bg-jp-amber-muda border-jp-amber',
-  hijau: 'bg-jp-hijau-muda border-jp-hijau-tua',
-  abu: 'bg-jp-krem border-jp-hijau-garis',
-};
-const TEKS = { merah: 'text-jp-merah-tanah', kuning: 'text-jp-hijau-tua', hijau: 'text-jp-hijau-tua', abu: 'text-jp-hijau-sekunder' };
-const TITIK = { merah: 'bg-jp-merah-tanah', kuning: 'bg-jp-amber', hijau: 'bg-jp-hijau-tua', abu: 'bg-jp-hijau-garis' };
 const NADA_TINGKAT = { bermasalah: 'merah', perhatian: 'kuning', info: 'abu' };
 const URUT_TINGKAT = { bermasalah: 3, perhatian: 2, info: 1 };
 const URUT_STATUS = ['bermasalah', 'perlu_dicek', 'menunggu', 'normal', 'belum', 'diam'];
 
-// Parameter yang diukur RiceGrader, ditampilkan di kartu alat.
+// Parameter yang diukur RiceGrader, ditampilkan di riwayat.
 const PARAMETER_UTAMA = ['moistureContentPct', 'headRicePct', 'brokenGrainPct', 'menirPct'];
 // Tujuh parameter mutu SNI (Backend services/quality.js).
 const PARAMETER_MUTU = ['moistureContentPct', 'millingDegreePct', 'headRicePct', 'brokenGrainPct', 'menirPct', 'paddyGrainPer100g', 'foreignMatterPct'];
@@ -55,11 +54,13 @@ export default function MonitoringIot() {
   const [error, setError] = useState(null);
   const [stale, setStale] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [memuat, setMemuat] = useState(false);
   const [dipilih, setDipilih] = useState(null);
   const [ackId, setAckId] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   const timerRef = useRef(null);
 
+  // Tidak ada setState sinkron di sini: load() dipanggil dari efek polling.
   const load = useCallback(
     () =>
       api
@@ -78,6 +79,12 @@ export default function MonitoringIot() {
     []
   );
 
+  // Tombol "Perbarui": putaran ikon hanya untuk permintaan dari tombol ini.
+  const perbarui = () => {
+    setMemuat(true);
+    load().finally(() => setMemuat(false));
+  };
+
   useEffect(() => {
     api
       .get('/metrics/definitions')
@@ -85,17 +92,19 @@ export default function MonitoringIot() {
       .catch(() => {});
   }, []);
 
+  // load() tidak pernah menolak (galat ditangani di dalamnya), jadi promisenya
+  // sengaja diabaikan.
   useEffect(() => {
-    load();
+    void load();
     function schedule() {
       timerRef.current = setTimeout(() => {
-        if (!document.hidden) load();
+        if (!document.hidden) void load();
         schedule();
       }, POLL_MS);
     }
     schedule();
     function onVisibilityChange() {
-      if (!document.hidden) load();
+      if (!document.hidden) void load();
     }
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
@@ -141,57 +150,92 @@ export default function MonitoringIot() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <h1 className="font-['Stack_Sans_Headline'] font-bold text-xl text-jp-hijau-tua">Monitoring Alat IoT</h1>
-          <p className="text-sm text-jp-hijau-sekunder">
-            Kondisi setiap alat pemeriksa mutu beras, hasil ukur terakhirnya, dan masalah yang perlu ditangani.
+          <h1 className="font-heading font-bold text-xl sm:text-2xl text-jp-hijau-tua">Monitoring Alat IoT</h1>
+          <p className="text-sm text-jp-hijau-sekunder max-w-2xl">
+            Lihat kondisi alat pemeriksa mutu beras secara langsung: bagian mana yang bekerja, hasil ukur terakhirnya, dan masalah yang perlu
+            ditangani.
           </p>
         </div>
         <button
           type="button"
-          onClick={load}
-          className="self-start sm:self-auto inline-flex items-center gap-2 min-h-[40px] px-3 rounded-lg border border-jp-hijau-garis bg-jp-krem text-sm text-jp-hijau-tua"
+          onClick={perbarui}
+          disabled={memuat}
+          className="self-start sm:self-auto inline-flex items-center gap-2 min-h-[44px] px-3 rounded-lg border border-jp-hijau-garis bg-jp-krem text-sm text-jp-hijau-tua disabled:opacity-70"
         >
-          <RefreshCw className="w-4 h-4" />
-          Perbarui · data {relatif(data?.generatedAt, now)}
+          <RefreshCw className={`w-4 h-4 ${memuat ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
+          <span>
+            Perbarui · data {relatif(data?.generatedAt, now)}
+            <span className="block text-[11px] text-jp-hijau-sekunder text-left">otomatis tiap 15 detik</span>
+          </span>
         </button>
       </div>
 
       {stale && (
-        <div className="p-3 bg-jp-amber-muda border border-jp-amber rounded-lg text-jp-hijau-tua text-sm">
+        <div className="p-3 bg-jp-amber-muda border border-jp-amber rounded-lg text-jp-hijau-tua text-sm" role="status">
           Data tidak terbarui karena koneksi bermasalah. Menampilkan data terakhir.
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Angka label="Jumlah alat" nilai={ringkasan.total} sub={`${ringkasan.aktifHariIni} mengirim data hari ini`} />
-        <Angka label="Bermasalah" nilai={ringkasan.bermasalah} nada={ringkasan.bermasalah ? 'merah' : null} sub="tanda kerusakan" />
+        <Angka label="Bermasalah" nilai={ringkasan.bermasalah} nada={ringkasan.bermasalah ? 'merah' : null} sub="ada tanda kerusakan" />
         <Angka label="Perlu dicek" nilai={ringkasan.perluDicek} nada={ringkasan.perluDicek ? 'kuning' : null} sub="ada kejanggalan" />
         <Angka label="Masalah belum ditangani" nilai={ringkasan.masalahAktif} nada={ringkasan.masalahAktif ? 'kuning' : null} sub="semua alat & data" />
       </div>
 
-      <PerluDitangani problems={problems} defs={defs} now={now} onTandai={tandai} ackId={ackId} />
-
-      <section>
-        <h2 className={judulBagian}>Daftar alat ({devices.length})</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {devices.map((d) => (
-            <KartuAlat
-              key={d.deviceId}
-              alat={d}
-              status={statusPer[d.deviceId]}
-              defs={defs}
-              terpilih={alatDipilih?.deviceId === d.deviceId}
-              onPilih={() => setDipilih(d.deviceId)}
-            />
-          ))}
-        </div>
-      </section>
+      {devices.length > 1 && (
+        <section>
+          <h2 className={judulBagian}>Pilih alat ({devices.length})</h2>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {devices.map((d) => {
+              const s = statusPer[d.deviceId];
+              const aktif = alatDipilih?.deviceId === d.deviceId;
+              return (
+                <button
+                  key={d.deviceId}
+                  type="button"
+                  onClick={() => setDipilih(d.deviceId)}
+                  aria-pressed={aktif}
+                  className={`shrink-0 min-h-[48px] text-left rounded-xl border-2 px-3 py-2 transition-colors ${
+                    aktif ? 'border-jp-hijau-tua bg-jp-hijau-muda' : 'border-jp-hijau-garis bg-jp-krem hover:border-jp-hijau-tua'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 text-sm font-bold text-jp-hijau-tua">
+                    <Cpu className="w-4 h-4" aria-hidden="true" />
+                    {d.label || d.deviceId}
+                  </span>
+                  <span className="flex items-center gap-1.5 text-xs text-jp-hijau-sekunder">
+                    <span className={`w-2 h-2 rounded-full ${TITIK[s.nada]}`} aria-hidden="true" />
+                    {s.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {alatDipilih && (
-        <DetailAlat
-          key={alatDipilih.deviceId}
+        <>
+          <PanelKembaran
+            key={alatDipilih.deviceId}
+            alat={alatDipilih}
+            problems={problems}
+            defs={defs}
+            now={now}
+            generatedAt={data?.generatedAt}
+            stale={stale}
+          />
+          {!alatDipilih.lastSeenAt && <PanduanBelumTerhubung alat={alatDipilih} />}
+        </>
+      )}
+
+      <PerluDitangani problems={problems} defs={defs} now={now} onTandai={tandai} ackId={ackId} />
+
+      {alatDipilih && (
+        <DataAlat
+          key={`data-${alatDipilih.deviceId}`}
           alat={alatDipilih}
-          status={statusPer[alatDipilih.deviceId]}
           masalah={problems.filter((p) => p.deviceId === alatDipilih.deviceId)}
           defs={defs}
           now={now}
@@ -215,15 +259,6 @@ function Angka({ label, nilai, sub, nada }) {
   );
 }
 
-function StatusPill({ status }) {
-  return (
-    <span className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold ${KOTAK[status.nada]} ${TEKS[status.nada]}`}>
-      <span className={`w-2 h-2 rounded-full ${TITIK[status.nada]}`} aria-hidden="true" />
-      {status.label}
-    </span>
-  );
-}
-
 function PerluDitangani({ problems, defs, now, onTandai, ackId }) {
   const [semua, setSemua] = useState(false);
   const [lengkap, setLengkap] = useState(false);
@@ -236,11 +271,11 @@ function PerluDitangani({ problems, defs, now, onTandai, ackId }) {
 
   return (
     <section>
-      <div className="flex items-center justify-between gap-3 mb-2">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2">
         <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide">
           {semua ? 'Semua masalah (7 hari)' : 'Perlu ditangani'}
         </h2>
-        <label className="flex items-center gap-1.5 text-xs text-jp-hijau-tua">
+        <label className="flex items-center gap-2 text-xs text-jp-hijau-tua min-h-[32px]">
           <input type="checkbox" checked={semua} onChange={(e) => setSemua(e.target.checked)} className="w-4 h-4 accent-jp-hijau-tua" />
           Tampilkan juga yang sudah ditangani
         </label>
@@ -261,7 +296,7 @@ function PerluDitangani({ problems, defs, now, onTandai, ackId }) {
             ))}
           </ul>
           {daftar.length > tampil.length && (
-            <button type="button" onClick={() => setLengkap(true)} className="mt-2 text-sm text-jp-hijau-tua underline">
+            <button type="button" onClick={() => setLengkap(true)} className="mt-2 min-h-[44px] text-sm text-jp-hijau-tua underline">
               Tampilkan semua ({daftar.length})
             </button>
           )}
@@ -315,7 +350,7 @@ function KartuMasalah({ masalah: m, defs, now, onTandai, ackId, tampilkanAlat = 
             </p>
             {m.payload && (
               <div>
-                <button type="button" onClick={() => setMentah((v) => !v)} className="text-xs text-jp-hijau-tua underline">
+                <button type="button" onClick={() => setMentah((v) => !v)} className="min-h-[32px] text-xs text-jp-hijau-tua underline">
                   {mentah ? 'Sembunyikan' : 'Lihat'} data mentah dari alat
                 </button>
                 {mentah && (
@@ -337,7 +372,7 @@ function KartuMasalah({ masalah: m, defs, now, onTandai, ackId, tampilkanAlat = 
               type="button"
               onClick={() => onTandai(m.alertId)}
               disabled={ackId === m.alertId}
-              className="shrink-0 min-h-[36px] px-3 rounded-lg bg-jp-hijau-tua text-jp-krem text-xs font-medium disabled:opacity-70"
+              className="shrink-0 min-h-[44px] px-3 rounded-lg bg-jp-hijau-tua text-jp-krem text-xs font-medium disabled:opacity-70"
             >
               {ackId === m.alertId ? 'Memproses...' : 'Tandai sudah ditangani'}
             </button>
@@ -347,59 +382,16 @@ function KartuMasalah({ masalah: m, defs, now, onTandai, ackId, tampilkanAlat = 
   );
 }
 
-function KartuAlat({ alat, status, defs, terpilih, onPilih }) {
-  const terakhir = alat.recentResults.find((r) => r.accepted) ?? alat.recentResults[0] ?? null;
-  return (
-    <button
-      type="button"
-      onClick={onPilih}
-      aria-pressed={terpilih}
-      className={`text-left rounded-xl border-2 bg-jp-krem p-4 flex flex-col gap-3 transition-colors hover:border-jp-hijau-tua ${
-        terpilih ? 'border-jp-hijau-tua' : 'border-jp-hijau-garis'
-      }`}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-bold text-jp-hijau-tua flex items-center gap-1.5 truncate">
-            <Cpu className="w-4 h-4 shrink-0" />
-            {alat.label || alat.deviceId}
-          </p>
-          <p className="text-xs text-jp-hijau-sekunder">
-            {alat.label ? `${alat.deviceId} · ` : ''}
-            {alat.isMillDevice ? 'Alat di mesin giling' : 'Alat lain'}
-          </p>
-        </div>
-        <StatusPill status={status} />
-      </div>
-      <p className="text-sm text-jp-hijau-tua">{status.alasan}</p>
-      {terakhir ? (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-          {PARAMETER_UTAMA.map((key) => {
-            const def = defs.find((d) => d.key === key);
-            const nilai = terakhir.metrics?.[key];
-            const baca = bacaMetrik(nilai, def);
-            return (
-              <div key={key} className="flex items-center justify-between gap-2">
-                <span className="text-jp-hijau-sekunder">{def?.label ?? key}</span>
-                <span className="flex items-center gap-1.5 font-medium text-jp-hijau-tua" title={baca.label}>
-                  <span className={`w-2 h-2 rounded-full ${TITIK[baca.nada]}`} aria-hidden="true" />
-                  {formatNilai(nilai, def)}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <p className="text-xs text-jp-hijau-sekunder">Belum ada hasil pemeriksaan.</p>
-      )}
-      <p className="text-xs text-jp-hijau-sekunder">
-        24 jam terakhir: {alat.stats24h.accepted} hasil dipakai · {alat.stats24h.rejected} ditolak
-      </p>
-    </button>
-  );
-}
+const TAB_DATA = [
+  ['terakhir', 'Hasil terakhir'],
+  ['tren', 'Tren'],
+  ['riwayat', 'Riwayat'],
+  ['masalah', 'Masalah'],
+];
 
-function DetailAlat({ alat, status, masalah, defs, now, onTandai, ackId }) {
+// Data rinci satu alat dalam tab, supaya halaman tidak memanjang di HP.
+function DataAlat({ alat, masalah, defs, now, onTandai, ackId }) {
+  const [tab, setTab] = useState('terakhir');
   const hasil = alat.recentResults;
   const terakhir = hasil.find((r) => r.accepted) ?? hasil[0] ?? null;
   const diukur = defs.filter((d) => hasil.some((r) => typeof r.metrics?.[d.key] === 'number'));
@@ -411,75 +403,70 @@ function DetailAlat({ alat, status, masalah, defs, now, onTandai, ackId }) {
     : (diukur.find((d) => d.key === 'moistureContentPct')?.key ?? diukur[0]?.key ?? '');
 
   return (
-    <section className="rounded-xl border border-jp-hijau-garis p-4 flex flex-col gap-5">
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-        <div>
-          <h2 className="font-bold text-lg text-jp-hijau-tua">Detail alat: {alat.label || alat.deviceId}</h2>
-          <p className="text-sm text-jp-hijau-tua">{status.alasan}</p>
+    <section className="rounded-2xl border border-jp-hijau-garis bg-white" aria-labelledby="judul-data-alat">
+      <div className="p-4 sm:p-5 pb-0 flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="judul-data-alat" className="font-heading font-bold text-lg text-jp-hijau-tua">
+            Data {alat.label || alat.deviceId}
+          </h2>
+          <p className="text-xs text-jp-hijau-sekunder">
+            24 jam terakhir: {alat.stats24h.accepted} hasil dipakai · {alat.stats24h.rejected} ditolak
+          </p>
         </div>
-        <StatusPill status={status} />
+        <div role="tablist" aria-label="Data alat" className="flex gap-1 overflow-x-auto -mx-1 px-1 border-b border-jp-hijau-garis">
+          {TAB_DATA.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`tab-${id}`}
+              aria-selected={tab === id}
+              aria-controls={`panel-${id}`}
+              onClick={() => setTab(id)}
+              className={`shrink-0 min-h-[44px] px-3 text-sm font-medium border-b-2 -mb-px transition-colors ${
+                tab === id ? 'border-jp-amber text-jp-hijau-tua' : 'border-transparent text-jp-hijau-sekunder hover:text-jp-hijau-tua'
+              }`}
+            >
+              {label}
+              {id === 'masalah' && masalah.length > 0 ? ` (${masalah.length})` : ''}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-        <Info label="ID alat" nilai={alat.deviceId} />
-        <Info label="Data terakhir" nilai={alat.lastSeenAt ? `${relatif(alat.lastSeenAt, now)} (${formatDateTime(alat.lastSeenAt)})` : 'Belum pernah'} />
-        <Info
-          label="Batch yang sedang digiling"
-          nilai={
-            alat.activeBatch ? (
-              <Link to={`/dashboard/batch/${alat.activeBatch.batchId}`} className="underline">
-                #{alat.activeBatch.tokenId}
-              </Link>
-            ) : (
-              'Tidak ada'
-            )
-          }
-        />
-        <Info label="24 jam terakhir" nilai={`${alat.stats24h.accepted} dipakai, ${alat.stats24h.rejected} ditolak`} />
-      </dl>
-
-      {!alat.lastSeenAt && <PanduanBelumTerhubung alat={alat} />}
-
-      {terakhir && <PengukuranTerakhir hasil={terakhir} defs={defs} />}
-
-      {metrik && hasil.filter((r) => r.accepted).length >= 2 && (
-        <Tren hasil={hasil} defs={defs} diukur={diukur} metrik={metrik} setMetrik={setMetrik} />
-      )}
-
-      {hasil.length > 0 && <Riwayat hasil={hasil} defs={defs} now={now} />}
-
-      <div>
-        <h3 className={judulBagian}>Masalah alat ini (7 hari terakhir)</h3>
-        {masalah.length === 0 ? (
-          <p className="text-sm text-jp-hijau-sekunder">Tidak ada masalah tercatat.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {masalah.map((m) => (
-              <KartuMasalah key={m.id} masalah={m} defs={defs} now={now} onTandai={onTandai} ackId={ackId} tampilkanAlat={false} />
-            ))}
-          </ul>
-        )}
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="p-4 sm:p-5">
+        {tab === 'terakhir' &&
+          (terakhir ? <PengukuranTerakhir hasil={terakhir} defs={defs} /> : <p className="text-sm text-jp-hijau-sekunder">Belum ada hasil pemeriksaan.</p>)}
+        {tab === 'tren' &&
+          (metrik && hasil.filter((r) => r.accepted).length >= 2 ? (
+            <Tren hasil={hasil} defs={defs} diukur={diukur} metrik={metrik} setMetrik={setMetrik} />
+          ) : (
+            <p className="text-sm text-jp-hijau-sekunder">Belum cukup data untuk grafik (minimal dua hasil yang dipakai).</p>
+          ))}
+        {tab === 'riwayat' &&
+          (hasil.length > 0 ? <Riwayat hasil={hasil} defs={defs} now={now} /> : <p className="text-sm text-jp-hijau-sekunder">Belum ada riwayat pemeriksaan.</p>)}
+        {tab === 'masalah' &&
+          (masalah.length === 0 ? (
+            <p className="text-sm text-jp-hijau-sekunder">Tidak ada masalah tercatat dalam 7 hari terakhir.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {masalah.map((m) => (
+                <KartuMasalah key={m.id} masalah={m} defs={defs} now={now} onTandai={onTandai} ackId={ackId} tampilkanAlat={false} />
+              ))}
+            </ul>
+          ))}
       </div>
     </section>
   );
 }
 
-function Info({ label, nilai }) {
-  return (
-    <div>
-      <dt className="text-xs text-jp-hijau-sekunder">{label}</dt>
-      <dd className="font-medium text-jp-hijau-tua break-words">{nilai}</dd>
-    </div>
-  );
-}
-
 function PanduanBelumTerhubung({ alat }) {
   return (
-    <div className="rounded-lg border border-dashed border-jp-hijau-garis p-3 text-sm text-jp-hijau-tua">
+    <div className="rounded-xl border border-dashed border-jp-hijau-garis bg-jp-krem p-4 text-sm text-jp-hijau-tua">
       <p className="font-medium">Alat ini belum pernah mengirim data. Yang perlu dipastikan tim IoT:</p>
       <ol className="list-decimal pl-5 mt-1 flex flex-col gap-0.5">
         <li>
-          DEVICE_ID di Raspberry Pi adalah <code className="px-1 rounded bg-jp-krem">{alat.deviceId}</code>.
+          DEVICE_ID di Raspberry Pi adalah <code className="px-1 rounded bg-jp-hijau-muda">{alat.deviceId}</code>.
         </li>
         <li>Jembatan RiceGrader sudah berjalan di server IoT (panduan: Backend/README.md, bagian "Jembatan RiceGrader").</li>
         <li>Server IoT tersambung ke internet.</li>
@@ -503,48 +490,32 @@ function PengukuranTerakhir({ hasil, defs }) {
 
   return (
     <div>
-      <h3 className={judulBagian}>Pengukuran terakhir</h3>
       <p className="text-xs text-jp-hijau-sekunder mb-2">{keterangan.join(' · ')}</p>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left border-b border-jp-hijau-garis text-xs text-jp-hijau-sekunder">
-              <th className="py-1.5 pr-3 font-medium">Parameter</th>
-              <th className="py-1.5 pr-3 font-medium">Hasil</th>
-              <th className="py-1.5 pr-3 font-medium">Batas normal</th>
-              <th className="py-1.5 font-medium">Keterangan</th>
-            </tr>
-          </thead>
-          <tbody>
-            {diukur.map((def) => {
-              const nilai = hasil.metrics[def.key];
-              const baca = bacaMetrik(nilai, def);
-              return (
-                <tr key={def.key} className="border-b border-jp-hijau-garis last:border-0 align-top">
-                  <td className="py-2 pr-3 text-jp-hijau-tua">{def.label}</td>
-                  <td className="py-2 pr-3 font-bold text-jp-hijau-tua whitespace-nowrap">{formatNilai(nilai, def)}</td>
-                  <td className="py-2 pr-3 text-jp-hijau-sekunder whitespace-nowrap">{batasNormal(def)}</td>
-                  <td className="py-2">
-                    <span className={`inline-flex items-center gap-1.5 font-medium ${TEKS[baca.nada]}`}>
-                      <span className={`w-2 h-2 rounded-full ${TITIK[baca.nada]}`} aria-hidden="true" />
-                      {baca.label}
-                    </span>
-                    {baca.petunjuk && <p className="text-xs text-jp-hijau-sekunder">{baca.petunjuk}</p>}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {diukur.map((def) => {
+          const nilai = hasil.metrics[def.key];
+          const baca = bacaMetrik(nilai, def);
+          return (
+            <li key={def.key} className={`rounded-lg border p-3 ${KOTAK[baca.nada]}`}>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-sm text-jp-hijau-tua">{def.label}</span>
+                <span className="text-lg font-bold text-jp-hijau-tua">{formatNilai(nilai, def)}</span>
+              </div>
+              <p className={`flex items-center gap-1.5 text-xs font-medium ${TEKS[baca.nada]}`}>
+                <span className={`w-2 h-2 rounded-full ${TITIK[baca.nada]}`} aria-hidden="true" />
+                {baca.label} · batas normal {batasNormal(def)}
+              </p>
+              {baca.petunjuk && <p className="text-xs text-jp-hijau-sekunder mt-1">{baca.petunjuk}</p>}
+            </li>
+          );
+        })}
+      </ul>
       {tidakDiukur.length > 0 && (
-        <p className="text-xs text-jp-hijau-sekunder mt-2">
+        <p className="text-xs text-jp-hijau-sekunder mt-3">
           Tidak diukur alat ini, diisi manual oleh QA di halaman batch: {tidakDiukur.join(', ')}.
         </p>
       )}
-      {hasil.grainCount ? (
-        <p className="text-xs text-jp-hijau-sekunder">Persentase dihitung dari jumlah butir, bukan dari berat.</p>
-      ) : null}
+      {hasil.grainCount ? <p className="text-xs text-jp-hijau-sekunder">Persentase dihitung dari jumlah butir, bukan dari berat.</p> : null}
     </div>
   );
 }
@@ -559,24 +530,23 @@ function Tren({ hasil, defs, diukur, metrik, setMetrik }) {
   return (
     <div>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2">
-        <h3 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide">Tren {titik.length} pemeriksaan terakhir</h3>
-        <select
-          value={metrik}
-          onChange={(e) => setMetrik(e.target.value)}
-          className="min-h-[40px] px-3 rounded-lg border border-jp-hijau-garis bg-jp-krem text-jp-hijau-tua text-sm"
-        >
-          {diukur.map((d) => (
-            <option key={d.key} value={d.key}>
-              {d.label}
-            </option>
-          ))}
-        </select>
+        <p className="text-sm font-medium text-jp-hijau-tua">{titik.length} pemeriksaan terakhir</p>
+        <label className="flex items-center gap-2 text-sm text-jp-hijau-sekunder">
+          Parameter
+          <select
+            value={metrik}
+            onChange={(e) => setMetrik(e.target.value)}
+            className="min-h-[44px] px-3 rounded-lg border border-jp-hijau-garis bg-jp-krem text-jp-hijau-tua text-sm"
+          >
+            {diukur.map((d) => (
+              <option key={d.key} value={d.key}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
-      {titik.length < 2 ? (
-        <p className="text-sm text-jp-hijau-sekunder">Belum cukup data untuk grafik.</p>
-      ) : (
-        <MiniLineChart points={titik} def={def} />
-      )}
+      {titik.length < 2 ? <p className="text-sm text-jp-hijau-sekunder">Belum cukup data untuk grafik.</p> : <MiniLineChart points={titik} def={def} />}
       <p className="text-xs text-jp-hijau-sekunder mt-1">Garis putus-putus = batas normal. Titik kuning = di luar batas normal.</p>
     </div>
   );
@@ -585,50 +555,47 @@ function Tren({ hasil, defs, diukur, metrik, setMetrik }) {
 function Riwayat({ hasil, defs, now }) {
   const kolom = PARAMETER_UTAMA.map((k) => defs.find((d) => d.key === k)).filter(Boolean);
   return (
-    <div>
-      <h3 className={judulBagian}>Riwayat pemeriksaan ({hasil.length} terakhir)</h3>
-      <div className="overflow-x-auto max-h-72 overflow-y-auto">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="text-left border-b border-jp-hijau-garis text-jp-hijau-sekunder">
-              <th className="py-1.5 pr-3 font-medium">Waktu</th>
-              <th className="py-1.5 pr-3 font-medium">Batch</th>
-              {kolom.map((d) => (
-                <th key={d.key} className="py-1.5 pr-3 font-medium whitespace-nowrap">
-                  {d.label}
-                </th>
-              ))}
-              <th className="py-1.5 font-medium">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {hasil.map((r) => {
-              const jenis = r.accepted ? null : jenisMasalah({ type: jenisDariCatatan(r.note) });
-              return (
-                <tr key={r.id} className={`border-b border-jp-hijau-garis last:border-0 ${r.accepted ? '' : 'bg-jp-amber-muda'}`}>
-                  <td className="py-1.5 pr-3 text-jp-hijau-tua whitespace-nowrap" title={formatDateTime(r.recordedAt)}>
-                    {relatif(r.recordedAt, now)}
-                  </td>
-                  <td className="py-1.5 pr-3 text-jp-hijau-tua">{r.tokenId ? `#${r.tokenId}` : '-'}</td>
-                  {kolom.map((d) => {
-                    const nilai = r.metrics?.[d.key];
-                    const baca = bacaMetrik(nilai, d);
-                    return (
-                      <td key={d.key} className="py-1.5 pr-3 text-jp-hijau-tua whitespace-nowrap" title={baca.label}>
-                        <span className="inline-flex items-center gap-1">
-                          <span className={`w-1.5 h-1.5 rounded-full ${TITIK[baca.nada]}`} aria-hidden="true" />
-                          {formatNilai(nilai, d)}
-                        </span>
-                      </td>
-                    );
-                  })}
-                  <td className="py-1.5 text-jp-hijau-tua">{r.accepted ? 'Dipakai' : `Tidak dipakai: ${jenis.judul.toLowerCase()}`}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+    <div className="overflow-x-auto max-h-80 overflow-y-auto -mx-1 px-1">
+      <table className="w-full text-xs">
+        <thead className="sticky top-0 bg-white">
+          <tr className="text-left border-b border-jp-hijau-garis text-jp-hijau-sekunder">
+            <th className="py-1.5 pr-3 font-medium">Waktu</th>
+            <th className="py-1.5 pr-3 font-medium">Batch</th>
+            {kolom.map((d) => (
+              <th key={d.key} className="py-1.5 pr-3 font-medium whitespace-nowrap">
+                {d.label}
+              </th>
+            ))}
+            <th className="py-1.5 font-medium">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {hasil.map((r) => {
+            const jenis = r.accepted ? null : jenisMasalah({ type: jenisDariCatatan(r.note) });
+            return (
+              <tr key={r.id} className={`border-b border-jp-hijau-garis last:border-0 ${r.accepted ? '' : 'bg-jp-amber-muda'}`}>
+                <td className="py-1.5 pr-3 text-jp-hijau-tua whitespace-nowrap" title={formatDateTime(r.recordedAt)}>
+                  {relatif(r.recordedAt, now)}
+                </td>
+                <td className="py-1.5 pr-3 text-jp-hijau-tua">{r.tokenId ? `#${r.tokenId}` : '-'}</td>
+                {kolom.map((d) => {
+                  const nilai = r.metrics?.[d.key];
+                  const baca = bacaMetrik(nilai, d);
+                  return (
+                    <td key={d.key} className="py-1.5 pr-3 text-jp-hijau-tua whitespace-nowrap tabular-nums" title={baca.label}>
+                      <span className="inline-flex items-center gap-1">
+                        <span className={`w-1.5 h-1.5 rounded-full ${TITIK[baca.nada]}`} aria-hidden="true" />
+                        {formatNilai(nilai, d)}
+                      </span>
+                    </td>
+                  );
+                })}
+                <td className="py-1.5 text-jp-hijau-tua whitespace-nowrap">{r.accepted ? 'Dipakai' : `Tidak dipakai: ${jenis.judul.toLowerCase()}`}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -643,12 +610,12 @@ function ArtiStatus() {
     ['abu', 'Belum pernah terhubung', 'Alat belum pernah mengirim data ke JejakPangan.'],
   ];
   return (
-    <details className="rounded-xl border border-jp-hijau-garis p-4 text-sm">
-      <summary className="cursor-pointer font-medium text-jp-hijau-tua">Arti setiap status</summary>
+    <details className="rounded-xl border border-jp-hijau-garis bg-white p-4 text-sm">
+      <summary className="cursor-pointer min-h-[32px] font-medium text-jp-hijau-tua">Arti setiap status</summary>
       <ul className="mt-3 flex flex-col gap-2">
         {daftar.map(([nada, label, arti]) => (
-          <li key={label} className="flex items-start gap-3">
-            <StatusPill status={{ nada, label }} />
+          <li key={label} className="flex flex-col sm:flex-row sm:items-start gap-1.5 sm:gap-3">
+            <PilStatus nada={nada} label={label} />
             <span className="text-jp-hijau-tua">{arti}</span>
           </li>
         ))}
@@ -678,6 +645,8 @@ function MiniLineChart({ points, def }) {
     x: padding + (i / Math.max(points.length - 1, 1)) * (width - padding * 2),
     y: y(p.value),
     isAnomaly: p.isAnomaly,
+    value: p.value,
+    at: p.at,
   }));
   const path = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
 
@@ -693,7 +662,11 @@ function MiniLineChart({ points, def }) {
       ))}
       <path d={path} fill="none" stroke="var(--color-jp-hijau-tua)" strokeWidth="2" />
       {coords.map((c, i) => (
-        <circle key={i} cx={c.x} cy={c.y} r={c.isAnomaly ? 4 : 2.5} fill={c.isAnomaly ? 'var(--color-jp-amber)' : 'var(--color-jp-hijau-tua)'} />
+        <g key={i}>
+          <title>{`${formatNilai(c.value, def)} · ${formatDateTime(c.at)}`}</title>
+          <circle cx={c.x} cy={c.y} r="12" fill="transparent" />
+          <circle cx={c.x} cy={c.y} r={c.isAnomaly ? 4.5 : 4} fill={c.isAnomaly ? 'var(--color-jp-amber)' : 'var(--color-jp-hijau-tua)'} stroke="#fff" strokeWidth="2" />
+        </g>
       ))}
       <text x={padding} y={14} fontSize="10" fill="var(--color-jp-hijau-sekunder)">
         {formatNilai(max, def)}

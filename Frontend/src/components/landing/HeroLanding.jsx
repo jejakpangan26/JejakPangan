@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { ArrowRight, Droplet, Link2, ShieldCheck } from 'lucide-react';
 import PadiHero from './ilustrasi/PadiHero';
 import TombolSegeraHadir from './TombolSegeraHadir';
@@ -16,8 +18,18 @@ const SOROTAN = [
 
 export default function HeroLanding() {
   const angin = useAnginPadi();
+  const bagian = useRef(null);
+  const kurangiGerak = useReducedMotion();
+  // Parallax kedalaman saat hero digulir keluar: cahaya paling jauh (paling
+  // lambat), lalu padi, lalu dua kartu contoh yang terasa paling dekat.
+  const { scrollYProgress } = useScroll({ target: bagian, offset: ['start start', 'end start'] });
+  const yCahaya = useTransform(scrollYProgress, [0, 1], [0, 140]);
+  const yPadi = useTransform(scrollYProgress, [0, 1], [0, 60]);
+  const yKartuAir = useTransform(scrollYProgress, [0, 1], [0, -50]);
+  const yKartuBatch = useTransform(scrollYProgress, [0, 1], [0, -110]);
+  const gerak = (y) => (kurangiGerak ? undefined : { y });
   return (
-    <section className="jp-hero relative overflow-hidden bg-jp-krem">
+    <section ref={bagian} className="jp-hero relative overflow-hidden">
       <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-6 pt-14 pb-16 sm:px-10 lg:grid-cols-[minmax(0,600px)_1fr] lg:gap-6 lg:px-0 lg:pt-[88px] lg:pb-14">
         <div>
           <p className="inline-flex items-center gap-2 rounded-full bg-jp-hijau-muda px-4 py-2 text-[13px] font-medium text-jp-hijau-tua">
@@ -65,18 +77,26 @@ export default function HeroLanding() {
           onPointerMove={angin.onPointerMove}
           onPointerLeave={angin.onPointerLeave}
         >
-          <div aria-hidden="true" className="jp-hero-cahaya absolute inset-[-8%]" />
-          <PadiHero refSvg={angin.refSvg} className="absolute bottom-[2%] left-[15%] w-[76%]" />
+          <motion.div aria-hidden="true" className="jp-hero-cahaya absolute inset-[-8%]" style={gerak(yCahaya)} />
+          <motion.div className="absolute inset-0" style={gerak(yPadi)}>
+            <PadiHero refSvg={angin.refSvg} className="absolute bottom-[2%] left-[15%] w-[76%]" />
+          </motion.div>
 
-          <div className="absolute left-0 top-[24%] flex items-center gap-3 rounded-xl bg-jp-hijau-tua px-4 py-3 text-jp-krem shadow-[0_12px_30px_-12px_rgb(36_62_31/0.6)]">
+          <motion.div
+            className="absolute left-0 top-[24%] flex items-center gap-3 rounded-xl bg-jp-hijau-tua px-4 py-3 text-jp-krem shadow-[0_12px_30px_-12px_rgb(36_62_31/0.6)]"
+            style={gerak(yKartuAir)}
+          >
             <Droplet aria-hidden="true" className="size-4 text-jp-amber" strokeWidth={2.2} />
             <div className="text-[13px] leading-tight">
               <p className="font-medium">Kadar air 13,2%</p>
               <p className="mt-1 text-jp-krem/80">Lolos SNI 6128:2020</p>
             </div>
-          </div>
+          </motion.div>
 
-          <div className="absolute bottom-[14%] right-[4%] w-[205px] rounded-2xl bg-white p-4 shadow-[0_20px_40px_-16px_rgb(36_62_31/0.35)]">
+          <motion.div
+            className="absolute bottom-[14%] right-[4%] w-[205px] rounded-2xl bg-white p-4 shadow-[0_20px_40px_-16px_rgb(36_62_31/0.35)]"
+            style={gerak(yKartuBatch)}
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-jp-hijau-muda px-2.5 py-1 text-xs font-medium text-jp-hijau-tua">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-jp-hijau-sekunder" />
@@ -90,7 +110,7 @@ export default function HeroLanding() {
               <Link2 aria-hidden="true" className="size-3.5" />
               0x8f3a…c21e
             </p>
-          </div>
+          </motion.div>
         </div>
       </div>
     </section>

@@ -140,7 +140,7 @@ export default function BabPerjalanan() {
   const mode = useModeBab();
 
   return (
-    <section id="cara-kerja" className="scroll-mt-24 bg-white border-b border-gray-100 py-20 sm:py-28">
+    <section id="cara-kerja" className="scroll-mt-24 bg-white/80 border-y border-gray-100 py-20 sm:py-28">
       <div className="max-w-7xl mx-auto px-6 md:px-12">
         <h2 className="font-['Stack_Sans_Headline'] font-bold text-3xl sm:text-4xl text-gray-900 text-center mb-12 sm:mb-16">
           Cerita satu karung beras

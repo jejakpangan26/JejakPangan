@@ -28,6 +28,16 @@
   /* Status "On-chain" dan hash transaksi (Figma Foundations). 6,6:1 di putih. */
   --color-jp-ungu: #6B3FC9;
 
+  /* Ramp ordinal hijau untuk tahap alur batch di Ringkasan (antre -> diterima
+     distributor), terang ke gelap mengikuti urutan alur. Lolos validator
+     dataviz --ordinal: L monoton, beda L antar-langkah >= 0,06, ujung terang
+     2,04:1 di atas krem. Hanya untuk tanda grafik, bukan teks. */
+  --color-jp-alur-1: #A3B898;
+  --color-jp-alur-2: #7D9A70;
+  --color-jp-alur-3: #5B7C4F;
+  --color-jp-alur-4: #3D5D34;
+  --color-jp-alur-5: #243E1F;
+
   /* Font dari Figma "Foundations & Components": Stack Sans Headline untuk
      heading, Stack Sans Text untuk body. Dipakai lewat font-heading /
      font-body; layar lama belum dipindah ke token ini. */
@@ -44,11 +54,36 @@
   }
 }
 
-/* Hero landing (components/landing/HeroLanding.jsx) */
+/* Hero landing (components/landing/HeroLanding.jsx). Tanpa warna dasar:
+   latar parallax halaman (LatarParallax.jsx) terlihat di belakangnya. */
 .jp-hero {
-  background:
-    radial-gradient(ellipse 60% 55% at 0% 100%, rgb(248 173 45 / 0.1), rgb(248 173 45 / 0) 70%),
-    var(--color-jp-krem);
+  background: radial-gradient(ellipse 60% 55% at 0% 100%, rgb(248 173 45 / 0.1), rgb(248 173 45 / 0) 70%);
+}
+
+/* Panel panorama yang menempel selama gulir horizontal
+   (PanoramaPerjalanan.jsx): setinggi layar dikurangi navbar. svh dipakai
+   supaya tingginya tidak berubah saat address bar HP muncul/hilang; vh
+   untuk browser lama. */
+.jp-panggung {
+  height: calc(100vh - 72px);
+  height: calc(100svh - 72px);
+}
+@media (min-width: 640px) {
+  .jp-panggung {
+    height: calc(100vh - 88px);
+    height: calc(100svh - 88px);
+  }
+}
+.jp-isyarat-geser {
+  display: inline-block;
+  animation: jp-isyarat-geser 1.6s ease-in-out infinite;
+}
+@keyframes jp-isyarat-geser {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jp-isyarat-geser { animation: none; }
 }
 .jp-hero-cahaya {
   background: radial-gradient(circle at 55% 48%, rgb(248 173 45 / 0.22), rgb(248 173 45 / 0) 55%);
@@ -88,6 +123,64 @@ html::-webkit-scrollbar {
 body {
   background-color: var(--color-jp-bg);
   color: var(--color-jp-primary);
+}
+
+/* Diagram alat RiceGrader (components/iot/DiagramAlat.jsx, JointJS).
+   Atribut data-* diisi dari status alat: jalur data mengalir bila ada data
+   dalam 10 menit, butir jatuh di spill way selama batch digiling, lencana
+   merah berdenyut. Semua berhenti untuk "kurangi gerak". */
+.jp-diagram svg {
+  display: block;
+  overflow: visible;
+}
+/* Latar kanvas diagram: titik-titik halus seperti kertas gambar teknik. */
+.jp-kanvas-alat {
+  background-color: var(--color-jp-krem);
+  background-image: radial-gradient(circle, rgb(212 216 209 / 0.85) 1px, transparent 1.3px);
+  background-size: 18px 18px;
+}
+.jp-diagram path[data-arus="aktif"] {
+  animation: jp-alir 1.3s linear infinite;
+}
+.jp-diagram path[data-beras="aktif"] {
+  animation: jp-alir-beras 1.4s linear infinite;
+}
+.jp-diagram .jp-butir {
+  animation: jp-butir-jatuh 2.4s linear infinite;
+}
+.jp-diagram circle[data-denyut="ya"] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: jp-denyut 1.6s ease-in-out infinite;
+}
+@keyframes jp-alir {
+  from { stroke-dashoffset: 28.1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes jp-alir-beras {
+  from { stroke-dashoffset: 18.2; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes jp-butir-jatuh {
+  0% { transform: translateY(0); opacity: 0; }
+  12% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(330px); opacity: 0; }
+}
+@keyframes jp-denyut {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.18); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jp-diagram path[data-beras="aktif"],
+  .jp-diagram .jp-butir,
+  .jp-diagram circle[data-denyut="ya"] {
+    animation: none;
+  }
+  .jp-diagram path[data-arus="aktif"],
+  .jp-diagram .jp-butir {
+    display: none;
+  }
 }
 
 /* Kontrol bawaan Leaflet (PemilihTitik) memakai putih murni dan abu-abu;
