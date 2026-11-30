@@ -1,0 +1,59 @@
+# Dependabot JejakPangan.
+#
+# Dua jenis PR:
+# - Security update: tambalan kerentanan. Diaktifkan di Settings repo (bukan di
+#   file ini) dan TIDAK terkena cooldown, jadi PR dibuat begitu advisory masuk
+#   database GitHub.
+# - Version update: pembaruan rutin, diatur di bawah. Versi baru baru diusulkan
+#   setelah berumur 14 hari (aturan tim), sebagai perlindungan dari rilis npm
+#   yang dibajak atau ditarik.
+#
+# Lockfile hanya satu di root (npm workspaces), jadi directory "/" mencakup
+# Frontend, Backend, dan Blockchain. e2e/ punya lockfile sendiri (Cypress
+# sengaja di luar workspaces).
+#
+# Major version datang sebagai PR terpisah. Kalau belum siap migrasi, tutup PR
+# dengan komentar "@dependabot ignore this major version".
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Asia/Jakarta
+    cooldown:
+      default-days: 14
+    # Batas bawah di package.json ikut naik, supaya install ulang tidak bisa
+    # kembali ke versi lama yang mungkin rentan.
+    versioning-strategy: increase
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      # Paket yang harus naik bersamaan, termasuk saat major.
+      reown-appkit:
+        patterns: ["@reown/*"]
+      hardhat:
+        patterns: ["hardhat", "@nomicfoundation/*"]
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
+      # Sisanya: semua minor dan patch digabung menjadi satu PR per minggu.
+      minor-dan-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: "/e2e"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Asia/Jakarta
+    cooldown:
+      default-days: 14
+    versioning-strategy: increase
+    commit-message:
+      prefix: chore
+      include: scope
