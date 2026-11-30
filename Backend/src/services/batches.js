@@ -16,6 +16,7 @@ export const LABEL_STATUS = {
   on_chain_minted: 'Tercatat di blockchain',
   distributed: 'Diterima distributor',
   rejected: 'Ditolak',
+  burned: 'Di-burn (dibatalkan permanen)',
 };
 
 export const LABEL_PENOLAKAN = {
@@ -126,6 +127,9 @@ export function aksiTersedia(b, role) {
     if (b.status === 'iot_complete') aksi.push('commit');
   }
   if (operator && STATUS_TERCATAT.includes(b.status)) aksi.push('printQr');
+  // Burn (services/burn.js): hanya Admin Sistem, dan hanya selama token masih
+  // dipegang wallet recorder, yaitu sebelum diterima distributor.
+  if (role === 'admin' && b.status === 'on_chain_minted') aksi.push('burn');
   if (role === 'distributor' && b.status === 'on_chain_minted') aksi.push('accept', 'reject');
   return aksi;
 }
@@ -186,6 +190,16 @@ export function bentukBatch(b, { role = null, farmer = null, photos = null, queu
         ? { source: b.rejection_source, sourceLabel: LABEL_PENOLAKAN[b.rejection_source] ?? null, reason: b.rejection_reason }
         : null,
 
+    burn:
+      b.status === 'burned'
+        ? {
+            burnedAt: b.burned_at,
+            reason: b.burn_reason,
+            txHash: b.burn_tx_hash,
+            explorerUrl: chain.explorerTxUrl(b.burn_tx_hash),
+          }
+        : null,
+
     chain: {
       hashVersion: b.hash_version,
       dataHash: b.data_hash ? b.data_hash.trim() : null,
@@ -227,6 +241,7 @@ export function bentukBatch(b, { role = null, farmer = null, photos = null, queu
       millingFinishedAt: b.milling_finished_at,
       mintedAt: b.minted_at,
       distributedAt: b.distributed_at,
+      burnedAt: b.burned_at ?? null,
       updatedAt: b.updated_at,
     },
 
@@ -246,6 +261,9 @@ export async function daftarBatch({ status, riceVariety, farmerId, dariTanggal, 
   };
 
   if (status) tambah('b.status = ?', status);
+  // Batch yang di-burn (mis. batch uji gladi) disembunyikan dari daftar biasa.
+  // Admin tetap bisa melihatnya lewat filter status "burned".
+  else syarat.push(`b.status <> 'burned'`);
   if (riceVariety) tambah('b.rice_variety = ?', riceVariety);
   if (farmerId) tambah('b.farmer_id = ?', farmerId);
   if (dariTanggal) tambah('b.harvest_date >= ?', dariTanggal);

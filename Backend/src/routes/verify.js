@@ -40,6 +40,9 @@ verifyRouter.get('/qr/:tokenId', async (req, res) => {
   if (!/^[1-9]\d{0,17}$/.test(req.params.tokenId)) throw notFound('QR tidak ditemukan');
 
   const batch = await ambilBatch(req.params.tokenId);
+  if (batch.status === 'burned') {
+    throw conflict(`Batch #${batch.token_id} sudah di-burn. QR-nya tidak berlaku lagi.`);
+  }
   // PRD F-04: QR hanya untuk batch yang hash-nya sudah di blockchain.
   if (!STATUS_TERCATAT.includes(batch.status)) {
     throw conflict(`Batch #${batch.token_id} belum tercatat di blockchain, QR belum bisa dibuat.`);

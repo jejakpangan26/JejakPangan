@@ -9,10 +9,13 @@ import {
   UploadCloud,
   ExternalLink,
   LogIn,
+  Ban,
+  QrCode,
 } from 'lucide-react';
 import useAuthStore from '../store/useAuthStore';
 import ErrorState from '../components/ErrorState';
 import SimulatedBadge from '../components/SimulatedBadge';
+import PeriksaSendiri from '../components/verify/PeriksaSendiri';
 import api, { getFieldErrors } from '../services/api';
 import { formatDate, formatDateTime, formatNumber, formatWeight } from '../utils/format';
 
@@ -58,7 +61,18 @@ const BADGE_META = {
     text: 'text-jp-hijau-tua',
     fallbackLabel: 'Blockchain sedang tidak bisa dihubungi',
   },
+  // Batch yang dibatalkan permanen setelah tercatat (mis. batch uji). Backend
+  // tidak mengirim data produk untuk badge ini -- lihat TampilanBurned.
+  BURNED: {
+    icon: Ban,
+    bg: 'bg-jp-merah-tanah',
+    text: 'text-jp-krem',
+    fallbackLabel: 'DIBATALKAN — Batch ini sudah di-burn dan tidak berlaku',
+  },
 };
+
+// Asal tiap parameter mutu (quality_sources di Backend).
+const SUMBER_PARAM = { iot: 'Sensor', manual: 'Uji manual' };
 
 const CUSTODY_LABEL = {
   received: 'Diterima distributor',
@@ -178,6 +192,8 @@ export default function Verify() {
 
   if (!verify) return null;
 
+  if (verify.badge?.status === 'BURNED') return <TampilanBurned verify={verify} />;
+
   const badgeMeta = BADGE_META[verify.badge?.status] ?? BADGE_META.NOT_RECORDED;
   const BadgeIcon = badgeMeta.icon;
   const showNetworkLabel =
@@ -253,7 +269,12 @@ export default function Verify() {
                 <div key={p.key}>
                   <dt className="text-xs text-jp-hijau-sekunder">{p.label}</dt>
                   <dd className="text-jp-hijau-tua">
-                    {p.value !== null && p.value !== undefined ? `${formatNumber(p.value)} ${p.unit}` : '-'}
+                    {p.value !== null && p.value !== undefined ? `${formatNumber(p.value, 3)} ${p.unit}` : '-'}
+                    {p.source && SUMBER_PARAM[p.source] && (
+                      <span className="ml-1.5 inline-block rounded border border-jp-hijau-garis px-1.5 text-[10px] font-medium uppercase tracking-wide text-jp-hijau-sekunder align-middle">
+                        {SUMBER_PARAM[p.source]}
+                      </span>
+                    )}
                   </dd>
                 </div>
               ))}
@@ -262,7 +283,30 @@ export default function Verify() {
         )}
 
         <Section title="Data sensor">
-          {verify.iot?.available && verify.iot?.dataFlag && verify.iot.averages?.length > 0 ? (
+          {verify.sensor ? (
+            <div className="flex flex-col gap-3">
+              <p className="text-xs text-jp-hijau-sekunder">
+                Diukur alat <span className="font-medium text-jp-hijau-tua">{verify.sensor.deviceId}</span> pada{' '}
+                {formatDateTime(verify.sensor.measuredAt)}
+                {verify.sensor.grainCount ? ` · ${formatNumber(verify.sensor.grainCount, 0)} butir dianalisis` : ''}
+                {verify.sensor.sampleCount > 1 ? ` · sampel terakhir dari ${verify.sensor.sampleCount}` : ''}
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                {verify.sensor.values.map((m) => (
+                  <div key={m.key} className="rounded-lg border border-jp-hijau-garis p-3">
+                    <p className="text-xs text-jp-hijau-sekunder">{m.label}</p>
+                    <p className="text-xl font-bold text-jp-hijau-tua font-['Stack_Sans_Headline']">
+                      {formatNumber(m.value)} {m.unit}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11px] text-jp-hijau-sekunder">
+                Ringkasan ini juga tersimpan di metadata IPFS yang terkunci di blockchain. Cocokkan lewat &quot;Periksa
+                sendiri&quot; di bawah.
+              </p>
+            </div>
+          ) : verify.iot?.available && verify.iot?.dataFlag && verify.iot.averages?.length > 0 ? (
             <div className="grid grid-cols-2 gap-3">
               {verify.iot.averages.map((m) => (
                 <div key={m.key} className="rounded-lg border border-jp-hijau-garis p-3">
@@ -298,6 +342,8 @@ export default function Verify() {
           )}
         </Section>
 
+        {verify.blockchain?.recorded && !verify.blockchain?.simulated && <PeriksaSendiri verify={verify} />}
+
         {verify.custody && verify.custody.length > 0 && (
           <Section title="Riwayat serah terima">
             <ol className="flex flex-col gap-3">
@@ -330,6 +376,65 @@ export default function Verify() {
         )}
 
         <DistributorPanel tokenId={tokenId} onActionApplied={applyAction} />
+
+        <LinkPindaiLagi />
+      </div>
+    </div>
+  );
+}
+
+function LinkPindaiLagi() {
+  return (
+    <Link to="/pindai" className="inline-flex items-center gap-1.5 self-center text-sm text-jp-hijau-tua underline">
+      <QrCode aria-hidden="true" className="w-4 h-4" /> Pindai QR beras lain
+    </Link>
+  );
+}
+
+// Batch yang di-burn: hanya bukti pembatalannya. Data produk, asal, mutu, dan
+// sensor sengaja tidak dikirim Backend, supaya batch uji tidak terlihat
+// seperti beras yang beredar.
+function TampilanBurned({ verify }) {
+  const meta = BADGE_META.BURNED;
+  const Ikon = meta.icon;
+  const b = verify.blockchain ?? {};
+  return (
+    <div className="min-h-screen bg-jp-krem pb-16">
+      <div className="max-w-2xl mx-auto px-4 py-6 flex flex-col gap-5">
+        <div className={`rounded-xl p-4 flex items-center gap-3 ${meta.bg} ${meta.text}`}>
+          <Ikon className="w-6 h-6 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-['Stack_Sans_Headline'] font-bold text-sm sm:text-base">{verify.badge?.label || meta.fallbackLabel}</p>
+            <p className="text-xs opacity-90 mt-0.5">Nomor batch #{verify.batchId}</p>
+          </div>
+        </div>
+
+        {verify.warning && (
+          <div className="p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">{verify.warning}</div>
+        )}
+
+        <Section title="Bukti pembatalan">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <Info label="Jaringan" value={b.network} />
+            <Info label="Di-burn" value={b.burnedAt ? formatDateTime(b.burnedAt) : '-'} />
+            <Info label="Transaksi burn" value={b.burnTxHash ? shorten(b.burnTxHash) : '-'} />
+            <Info label="Token dikirim ke" value={b.burnAddress ? shorten(b.burnAddress) : '-'} />
+          </dl>
+          {b.burnExplorerUrl && (
+            <a
+              href={b.burnExplorerUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-3 inline-flex items-center gap-1.5 text-sm text-jp-hijau-tua underline"
+            >
+              <ExternalLink className="w-3.5 h-3.5" /> Lihat transaksi burn di explorer
+            </a>
+          )}
+        </Section>
+
+        {!b.simulated && <PeriksaSendiri verify={verify} />}
+
+        <LinkPindaiLagi />
       </div>
     </div>
   );

@@ -17,6 +17,7 @@
     "@reown/appkit-adapter-ethers": "^1.8.24",
     "axios": "^1.21.1",
     "ethers": "^6.17.0",
+    "jsqr": "1.4.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.73.0",
     "motion": "^14.14.0",

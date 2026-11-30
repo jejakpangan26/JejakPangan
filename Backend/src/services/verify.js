@@ -5,10 +5,12 @@ import { logger } from '../lib/logger.js';
 import { ambilBatch, ambilFarmerUntuk, ambilFoto, buatAlert, LABEL_STATUS } from './batches.js';
 import { cacheGet, cacheSet } from './cache.js';
 import { chain } from './chain/index.js';
+import { BURN_ADDRESS } from './chain/abi.js';
 import { hashFromRow } from './hash/index.js';
 import { ipfs } from './ipfs/index.js';
 import { aggregateForBatch } from './metrics.js';
 import { QUALITY_CLASS_LABEL, QUALITY_PARAMS, readQualityParams } from './quality.js';
+import { ambilRingkasanSensor } from './sensor.js';
 
 // Verifikasi publik (PRD v1.2 F-05). Tanpa login, tanpa data pribadi konsumen.
 //
@@ -22,7 +24,49 @@ const BADGE = {
   REJECTED: 'DITOLAK — Batch ini ditolak saat serah terima',
   NOT_RECORDED: 'Belum tercatat di blockchain',
   CHAIN_UNAVAILABLE: 'Blockchain sedang tidak bisa dihubungi',
+  BURNED: 'DIBATALKAN — Batch ini sudah di-burn dan tidak berlaku',
 };
+
+// Batch yang di-burn (mis. batch uji gladi): tidak ada data produk, asal,
+// mutu, maupun sensor yang dikirim, hanya bukti pembatalannya. Alasan burn
+// sengaja tidak ikut karena ditulis bebas oleh admin untuk keperluan internal.
+async function bentukBurned(batch, { userAgent }) {
+  const tokenId = Number(batch.token_id);
+  await query(`INSERT INTO scan_logs (batch_id, verified, user_agent) VALUES ($1, FALSE, $2)`, [
+    batch.batch_id,
+    userAgent ? String(userAgent).slice(0, 255) : null,
+  ]).catch(() => {});
+
+  return {
+    batchId: tokenId,
+    verified: false,
+    badge: { status: 'BURNED', label: BADGE.BURNED },
+    status: batch.status,
+    statusLabel: LABEL_STATUS[batch.status] ?? batch.status,
+    product: null,
+    origin: null,
+    quality: null,
+    iot: null,
+    sensor: null,
+    photos: [],
+    blockchain: {
+      recorded: true,
+      network: chain.describe().network,
+      simulated: chain.mode === 'simulated',
+      contractAddress: chain.describe().contractAddress,
+      txHash: batch.tx_hash,
+      explorerUrl: chain.explorerTxUrl(batch.tx_hash),
+      tokenUrl: chain.explorerTokenUrl(tokenId),
+      burnTxHash: batch.burn_tx_hash,
+      burnExplorerUrl: chain.explorerTxUrl(batch.burn_tx_hash),
+      burnAddress: BURN_ADDRESS,
+      burnedAt: batch.burned_at,
+    },
+    custody: [],
+    warning: 'Batch ini sudah dibatalkan permanen (di-burn) dan tidak berlaku. Jangan gunakan sebagai jaminan asal atau mutu beras.',
+    verifiedAt: new Date().toISOString(),
+  };
+}
 
 // Ringkasan IoT yang ditampilkan ke konsumen: hanya time-series selama
 // giling / di gudang, bukan parameter mutu (itu ditampilkan terpisah).
@@ -68,12 +112,15 @@ export async function verifikasiBatch(ref, { baseUrl = '', userAgent = null } = 
     throw notFound('Kode QR ini tidak terdaftar di sistem JejakPangan');
   }
 
+  if (batch.status === 'burned') return bentukBurned(batch, { userAgent });
+
   const tokenId = Number(batch.token_id);
-  const [farmer, photos, agregat, custody] = await Promise.all([
+  const [farmer, photos, agregat, custody, sensor] = await Promise.all([
     ambilFarmerUntuk(batch),
     ambilFoto(batch.batch_id),
     aggregateForBatch(batch.batch_id),
     riwayatSerahTerima(batch.batch_id),
+    ambilRingkasanSensor(batch.batch_id),
   ]);
 
   let rantai = { exists: false, hash: null, ipfsCid: null, timestamp: null, txHash: null, source: 'chain' };
@@ -184,6 +231,10 @@ export async function verifikasiBatch(ref, { baseUrl = '', userAgent = null } = 
         .filter((m) => METRIK_RINGKASAN.includes(m.metricKey))
         .map((m) => ({ key: m.metricKey, label: m.label, unit: m.unit, average: m.average, min: m.min, max: m.max, samples: m.sampleCount })),
     },
+
+    // Ringkasan pengukuran alat mutu (RiceGrader). Salinan yang sama ada di
+    // metadata IPFS (properties.sensor), yang CID-nya terkunci on-chain.
+    sensor,
 
     photos: photos.map((p) => ({ cid: p.ipfs_cid, url: ipfs.gatewayUrl(p.ipfs_cid, baseUrl) })),
 

@@ -68,6 +68,18 @@ export async function cacheSet(key, value, ttlSec = config.VERIFY_CACHE_TTL_SEC)
   memori.set(key, { value, expires: Date.now() + ttlSec * 1000 });
 }
 
+export async function cacheDel(key) {
+  const r = await klienRedis();
+  if (r) {
+    try {
+      await r.del(key);
+    } catch {
+      // tetap hapus salinan di memori di bawah
+    }
+  }
+  memori.delete(key);
+}
+
 // Hanya untuk test. Sengaja tidak menyentuh Redis: flushDb pada Redis yang
 // dipakai bersama akan ikut menghapus data aplikasi lain.
 export function cacheClearMemory() {

@@ -27,6 +27,10 @@ import PabrikDetailBatch from './pages/pabrik/DetailBatch';
 import PabrikDaftarPetani from './pages/pabrik/DaftarPetani';
 import PabrikFormPetani from './pages/pabrik/FormPetani';
 
+// Pemindai QR publik. Dimuat terpisah: hanya dibutuhkan pengunjung yang
+// menekan "Scan QR Beras", dan dekoder QR-nya (jsQR) cukup besar.
+const Pindai = lazy(() => import('./pages/Pindai'));
+
 // Pratinjau set ilustrasi landing; tidak ikut build produksi.
 const LembarIlustrasi = import.meta.env.DEV
   ? lazy(() => import('./components/landing/ilustrasi/LembarIlustrasi'))
@@ -73,6 +77,22 @@ function App() {
       {/* L03 / L04 -- route ditentukan Backend (URL QR), lihat kontrak-api.md
           bagian 4 item 7: <PUBLIC_VERIFY_BASE_URL>/verify/<tokenId> */}
       <Route path="/verify/:tokenId" element={<Verify />} />
+
+      {/* Pemindai QR publik, dari tombol "Scan QR Beras" di landing */}
+      <Route
+        path="/pindai"
+        element={
+          <Suspense
+            fallback={
+              <div className="min-h-screen bg-jp-krem flex items-center justify-center">
+                <div className="w-8 h-8 border-4 border-jp-amber border-t-transparent rounded-full animate-spin" />
+              </div>
+            }
+          >
+            <Pindai />
+          </Suspense>
+        }
+      />
 
       {/* L05 -- distributor */}
       <Route

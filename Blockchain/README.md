@@ -48,6 +48,22 @@ Alamat itu tidak punya private key, jadi token berhenti di sana. Itu memang
 cukup untuk pilot: distributor adalah titik akhir rantai yang dicatat (PRD
 §1.4), dan PolygonScan tetap menunjukkan batch ada "di tangan" distributor mana.
 
+### Burn batch uji tanpa fungsi burn
+
+Contract ini tidak punya fungsi burn, dan catatan `mintBatch` memang tidak
+bisa dihapus. Backend mem-burn batch uji dengan `safeTransferFrom` ERC-1155
+biasa: wallet recorder (pemegang token sebelum serah terima) mengirim seluruh
+unitnya ke `0x000000000000000000000000000000000000dEaD`. Alamat nol tidak
+bisa dipakai karena OpenZeppelin menolaknya (`ERC1155InvalidReceiver`). Token
+yang sudah diserahkan ke distributor tidak bisa di-burn dengan cara ini
+(`ERC1155InsufficientBalance`). Ketiga perilaku ini diuji di
+`test/JejakPanganBatch.test.js`. Frontend juga membaca `balanceOf(0x...dEaD,
+tokenId)` untuk tombol "Periksa sendiri".
+
+Kalau contract di-deploy ulang, perbarui juga `CONTRACT_RESMI` di
+`Frontend/src/utils/verifikasiMandiri.js`. Browser memakai alamat itu, bukan
+alamat yang dikirim server.
+
 ## Deploy ke Amoy
 
 ### Yang sedang aktif

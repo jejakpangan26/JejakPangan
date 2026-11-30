@@ -147,6 +147,12 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       const metadata = JSON.parse(meta.text);
       expect(metadata.name).toBe(`JejakPangan Batch #${t.A}`);
       expect(hashDariMetadata(metadata, a.chain.metadataCid)).toBe(a.chain.dataHash);
+
+      // Ringkasan sensor di metadata (terkunci lewat CID) = yang tampil di halaman publik.
+      const v = await request(app).get(`/api/v1/verify/${t.A}`);
+      expect(metadata.properties.sensor).toEqual(v.body.data.sensor);
+      expect(metadata.properties.sensor).toMatchObject({ deviceId: DEVICE, sampleCount: 1 });
+      expect(metadata.properties.qualitySources.headRicePct).toBe('iot');
     });
   });
 
@@ -156,6 +162,8 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       expect(res.body.data.badge.status).toBe('VERIFIED');
       expect(res.body.data.product).toMatchObject({ riceVariety: 'IR64', qualityClass: 'Premium', unitCount: 48 });
       expect(res.body.data.origin).toMatchObject({ producerName: 'TEST Pak Darmo', villageName: 'Desa Uji Coba' });
+      expect(res.body.data.sensor.values.map((x) => x.key)).toContain('headRicePct');
+      expect(res.body.data.quality.params.find((p) => p.key === 'headRicePct').source).toBe('iot');
       expect(JSON.stringify(res.body.data)).not.toMatch(/112\.656|7\.1567/);
     });
 
@@ -323,6 +331,71 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
 
       const q = await request(app).get('/api/v1/milling/queue').set(auth(akun.tokens.operator));
       expect(q.body.data.active).toBeNull();
+    });
+  });
+
+  describe('burn batch uji', () => {
+    it('admin mem-burn batch tercatat -> hilang dari daftar dan laporan, halaman publik DIBATALKAN, QR ditolak', async () => {
+      const r = await daftar();
+      expect(r.body.data.status).toBe('milling');
+      const tokenId = r.body.data.tokenId;
+      expect((await kirimHasil(tokenId, HASIL.premium)).status).toBe(201);
+      const minted = await tungguStatus(app, akun.tokens.operator, tokenId, 'on_chain_minted');
+      expect(minted.availableActions).not.toContain('burn');
+
+      const admin = (await lihat(tokenId, akun.tokens.admin)).body.data;
+      expect(admin.availableActions).toContain('burn');
+
+      const burn = (token, body) => request(app).post(`/api/v1/batches/${tokenId}/burn`).set(auth(token)).send(body);
+      expect((await burn(akun.tokens.operator, { reason: 'Batch uji gladi', confirmTokenId: tokenId })).status).toBe(403);
+      expect((await burn(akun.tokens.admin, { reason: 'Batch uji gladi', confirmTokenId: tokenId + 1 })).status).toBe(400);
+      expect((await burn(akun.tokens.admin, { reason: '', confirmTokenId: tokenId })).status).toBe(400);
+
+      const ok = await burn(akun.tokens.admin, { reason: 'Batch uji gladi', confirmTokenId: tokenId });
+      expect(ok.status).toBe(200);
+      expect(ok.body.data.status).toBe('burned');
+      expect(ok.body.data.burn).toMatchObject({ reason: 'Batch uji gladi' });
+      expect(ok.body.data.burn.txHash).toMatch(/^0x[0-9a-f]{64}$/);
+      expect(ok.body.data.qr).toBeNull();
+      expect(ok.body.data.history.some((e) => e.eventType === 'burned')).toBe(true);
+
+      // Idempoten: burn kedua tidak membuat transaksi baru.
+      const lagi = await burn(akun.tokens.admin, { reason: 'Batch uji gladi', confirmTokenId: tokenId });
+      expect(lagi.status).toBe(200);
+      expect(lagi.body.data.chainResult.alreadyBurned).toBe(true);
+
+      // Halaman publik: hanya bukti pembatalan, tanpa data produk maupun alasan internal.
+      const v = await request(app).get(`/api/v1/verify/${tokenId}`);
+      expect(v.body.data.badge.status).toBe('BURNED');
+      expect(v.body.data.verified).toBe(false);
+      expect(v.body.data.product).toBeNull();
+      expect(v.body.data.sensor).toBeNull();
+      expect(v.body.data.blockchain.burnTxHash).toBe(ok.body.data.burn.txHash);
+      expect(JSON.stringify(v.body.data)).not.toMatch(/Batch uji gladi|TEST Pak Darmo/);
+
+      expect((await request(app).get(`/api/v1/qr/${tokenId}?format=png`)).status).toBe(409);
+      expect(
+        (await request(app).post(`/api/v1/batches/${tokenId}/accept`).set(auth(akun.tokens.distributor)).send({ condition: 'Baik' })).status
+      ).toBe(409);
+
+      const biasa = await request(app).get('/api/v1/batches?limit=100').set(auth(akun.tokens.admin));
+      expect(biasa.body.data.items.some((b) => b.tokenId === tokenId)).toBe(false);
+      const arsip = await request(app).get('/api/v1/batches?status=burned&limit=100').set(auth(akun.tokens.admin));
+      expect(arsip.body.data.items.some((b) => b.tokenId === tokenId)).toBe(true);
+
+      const ringkas = await request(app).get('/api/v1/reports/summary').set(auth(akun.tokens.admin));
+      expect(ringkas.body.data.batch.burned).toBeGreaterThanOrEqual(1);
+    });
+
+    it('batch yang belum tercatat on-chain tidak bisa di-burn', async () => {
+      const r = await daftar();
+      const tokenId = r.body.data.tokenId;
+      const res = await request(app)
+        .post(`/api/v1/batches/${tokenId}/burn`)
+        .set(auth(akun.tokens.admin))
+        .send({ reason: 'Batch uji gladi', confirmTokenId: tokenId });
+      expect(res.status).toBe(409);
+      await request(app).post(`/api/v1/batches/${tokenId}/cancel`).set(auth(akun.tokens.operator)).send({ reason: 'Selesai uji' });
     });
   });
 

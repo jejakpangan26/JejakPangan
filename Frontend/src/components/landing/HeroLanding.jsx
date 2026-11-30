@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { ArrowRight, Droplet, Link2, ShieldCheck } from 'lucide-react';
 import PadiHero from './ilustrasi/PadiHero';
-import TombolSegeraHadir from './TombolSegeraHadir';
+import TombolPindai from './TombolPindai';
 import { gulirKe } from '../../utils/gulirHalus';
 import { useAnginPadi } from './useAnginPadi';
 
@@ -48,7 +48,7 @@ export default function HeroLanding() {
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <TombolSegeraHadir>Scan QR Beras</TombolSegeraHadir>
+            <TombolPindai>Scan QR Beras</TombolPindai>
             <a
               href="#perjalanan"
               onClick={(e) => {

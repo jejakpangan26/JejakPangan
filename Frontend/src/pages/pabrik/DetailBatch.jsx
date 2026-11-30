@@ -41,6 +41,7 @@ const EVENT_LABEL = {
   handoff: 'Serah terima ke distributor',
   rejected: 'Batch ditolak',
   cancelled: 'Batch dibatalkan',
+  burned: 'Batch di-burn (dibatalkan permanen)',
 };
 
 // L09. Detail batch -- `/pabrik/batch/:batchId` (user-flow.md bagian 3.1.F/G
@@ -525,7 +526,7 @@ function QrSection({ batch }) {
         />
         <div className="flex gap-2">
           <a
-            href={`${batch.qr.pngUrl}?download=true&sizeCm=5`}
+            href={`${batch.qr.pngUrl}&download=true&sizeCm=5`}
             className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-lg border border-jp-hijau-tua text-jp-hijau-tua text-sm font-medium hover:bg-jp-hijau-muda transition-colors"
           >
             <Download className="w-4 h-4" /> Unduh PNG

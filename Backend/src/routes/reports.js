@@ -28,6 +28,11 @@ function kirimPdf(res, nama, isi) {
   return res.send(isi);
 }
 
+// Data milik batch yang di-burn (mis. batch uji gladi) tidak ikut dihitung di
+// mana pun: tidak di jumlah batch, pindaian, alert, maupun hasil IoT.
+const BUKAN_BURNED = (alias) =>
+  `NOT EXISTS (SELECT 1 FROM batches bb WHERE bb.batch_id = ${alias}.batch_id AND bb.status = 'burned')`;
+
 // Ringkasan untuk panel utama dashboard admin (F-09).
 reportsRouter.get('/reports/summary', requireAuth, requireRole('admin'), async (_req, res) => {
   const [status, penolakan, scan, anomali, iot] = await Promise.all([
@@ -40,9 +45,12 @@ reportsRouter.get('/reports/summary', requireAuth, requireRole('admin'), async (
         count(*) FILTER (WHERE verified)::int AS terverifikasi,
         count(DISTINCT batch_id)::int         AS batch_pernah_discan,
         count(*)::int                         AS total
-      FROM scan_logs`),
-    query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE acknowledged_at IS NULL)::int AS belum FROM alerts`),
-    query(`SELECT (SELECT count(*)::int FROM iot_readings) AS readings, (SELECT count(*)::int FROM iot_results) AS results`),
+      FROM scan_logs s
+      WHERE ${BUKAN_BURNED('s')}`),
+    query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE acknowledged_at IS NULL)::int AS belum
+             FROM alerts a WHERE ${BUKAN_BURNED('a')}`),
+    query(`SELECT (SELECT count(*)::int FROM iot_readings r WHERE ${BUKAN_BURNED('r')}) AS readings,
+                  (SELECT count(*)::int FROM iot_results r WHERE ${BUKAN_BURNED('r')}) AS results`),
   ]);
 
   const perStatus = Object.fromEntries(status.rows.map((r) => [r.status, r.n]));
@@ -50,7 +58,9 @@ reportsRouter.get('/reports/summary', requireAuth, requireRole('admin'), async (
 
   return ok(res, {
     batch: {
-      total: status.rows.reduce((a, r) => a + r.n, 0),
+      total: status.rows.filter((r) => r.status !== 'burned').reduce((a, r) => a + r.n, 0),
+      // Hanya informasi untuk admin; batch ini tidak termasuk total di atas.
+      burned: perStatus.burned ?? 0,
       // Semua status selalu muncul walau nol, supaya kartu di dashboard tidak
       // hilang-timbul tergantung isi data.
       byStatus: Object.fromEntries(STATUS.map((s) => [camel(s), perStatus[s] ?? 0])),
@@ -91,6 +101,7 @@ reportsRouter.get('/reports/monthly', requireAuth, requireRole('admin'), async (
             (SELECT count(*)::int FROM scan_logs s WHERE s.batch_id = b.batch_id) AS jumlah_scan
        FROM batches b LEFT JOIN farmers f ON f.farmer_id = b.farmer_id
       WHERE to_char(b.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = $1
+        AND b.status <> 'burned'
       ORDER BY b.token_id`,
     [month]
   );

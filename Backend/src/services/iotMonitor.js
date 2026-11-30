@@ -20,6 +20,10 @@ const HASIL_PER_ALAT = 20;
 const BATAS_MASALAH = 150;
 const BATAS_PAYLOAD = 1500;
 
+// Data milik batch yang di-burn (mis. batch uji gladi) tidak ditampilkan.
+// Dipakai pada query yang menggabungkan `batches b`.
+const BUKAN_BURNED = `b.status IS DISTINCT FROM 'burned'`;
+
 const angka = (v) => (v === null || v === undefined ? null : Number(v));
 
 function ringkasPayload(payload) {
@@ -36,13 +40,16 @@ export async function ambilMonitor() {
          SELECT r.id, r.device_id, r.batch_id, b.token_id, r.metrics, r.grain_count, r.accepted, r.note,
                 r.recorded_at, r.received_at,
                 row_number() OVER (PARTITION BY r.device_id ORDER BY r.received_at DESC, r.id DESC) AS urut
-           FROM iot_results r LEFT JOIN batches b ON b.batch_id = r.batch_id) x
+           FROM iot_results r LEFT JOIN batches b ON b.batch_id = r.batch_id
+          WHERE ${BUKAN_BURNED}) x
         WHERE urut <= $1 ORDER BY device_id, received_at DESC`,
       [HASIL_PER_ALAT]
     ),
     query(
-      `SELECT device_id, count(*)::int AS total, count(*) FILTER (WHERE accepted)::int AS diterima
-         FROM iot_results WHERE received_at > now() - interval '24 hours' GROUP BY device_id`
+      `SELECT r.device_id, count(*)::int AS total, count(*) FILTER (WHERE r.accepted)::int AS diterima
+         FROM iot_results r LEFT JOIN batches b ON b.batch_id = r.batch_id
+        WHERE r.received_at > now() - interval '24 hours' AND ${BUKAN_BURNED}
+        GROUP BY r.device_id`
     ),
     query(`SELECT device_id, count(*)::int AS n FROM iot_readings WHERE received_at > now() - interval '24 hours' GROUP BY device_id`),
     query(
@@ -53,7 +60,7 @@ export async function ambilMonitor() {
     query(
       `SELECT r.id, r.device_id, r.batch_id, b.token_id, r.note, r.metrics, r.received_at
          FROM iot_results r LEFT JOIN batches b ON b.batch_id = r.batch_id
-        WHERE NOT r.accepted AND r.received_at > now() - make_interval(days => $1)
+        WHERE NOT r.accepted AND r.received_at > now() - make_interval(days => $1) AND ${BUKAN_BURNED}
         ORDER BY r.received_at DESC LIMIT $2`,
       [HARI_MASALAH, BATAS_MASALAH]
     ),
@@ -61,7 +68,7 @@ export async function ambilMonitor() {
       `SELECT a.id, a.alert_type, a.metric_key, a.actual_value, a.threshold_value, a.message, a.acknowledged_at,
               a.created_at, a.batch_id, b.token_id, b.device_id
          FROM alerts a LEFT JOIN batches b ON b.batch_id = a.batch_id
-        WHERE a.acknowledged_at IS NULL OR a.created_at > now() - make_interval(days => $1)
+        WHERE (a.acknowledged_at IS NULL OR a.created_at > now() - make_interval(days => $1)) AND ${BUKAN_BURNED}
         ORDER BY a.created_at DESC LIMIT $2`,
       [HARI_MASALAH, BATAS_MASALAH]
     ),

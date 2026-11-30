@@ -158,10 +158,12 @@ iotRouter.get('/alerts', requireAuth, PEMANTAU, async (req, res) => {
   const { unacknowledged } = parseOrThrow(z.object({ unacknowledged: z.enum(['true', 'false']).optional() }), req.query);
   const { limit, offset } = toOffset(page);
 
+  // Alert milik batch yang di-burn (mis. batch uji gladi) tidak ditampilkan.
   const { rows } = await query(
     `SELECT a.*, b.token_id, count(*) OVER() AS total_baris
        FROM alerts a LEFT JOIN batches b ON b.batch_id = a.batch_id
-      ${unacknowledged === 'true' ? 'WHERE a.acknowledged_at IS NULL' : ''}
+      WHERE b.status IS DISTINCT FROM 'burned'
+      ${unacknowledged === 'true' ? 'AND a.acknowledged_at IS NULL' : ''}
       ORDER BY a.created_at DESC LIMIT $1 OFFSET $2`,
     [limit, offset]
   );
