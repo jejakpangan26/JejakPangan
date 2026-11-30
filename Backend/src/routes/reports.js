@@ -4,6 +4,7 @@ import { ok } from '../lib/response.js';
 import { parseOrThrow } from '../lib/validate.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { query } from '../db/pool.js';
+import { pdfLaporanBulanan, pdfLaporanPenolakan } from '../services/laporanPdf.js';
 
 export const reportsRouter = Router();
 
@@ -19,6 +20,12 @@ function kirimCsv(res, nama, header, baris) {
   res.set('Content-Disposition', `attachment; filename="${nama}"`);
   // BOM supaya Excel membaca UTF-8 dengan benar (nama desa beraksen, dll.).
   return res.send('﻿' + [header.join(','), ...baris.map((r) => r.map(escape).join(','))].join('\n'));
+}
+
+function kirimPdf(res, nama, isi) {
+  res.set('Content-Type', 'application/pdf');
+  res.set('Content-Disposition', `attachment; filename="${nama}"`);
+  return res.send(isi);
 }
 
 // Ringkasan untuk panel utama dashboard admin (F-09).
@@ -67,12 +74,13 @@ reportsRouter.get('/reports/summary', requireAuth, requireRole('admin'), async (
 
 const skemaBulan = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/, 'month harus format YYYY-MM').optional(),
-  format: z.enum(['json', 'csv']).default('json'),
+  format: z.enum(['json', 'csv', 'pdf']).default('json'),
 });
 
 const bulanIni = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit' }).format(new Date());
 
-// F-11: laporan bulanan batch. ?format=csv langsung bisa dibuka di Excel.
+// F-11: laporan bulanan batch. ?format=csv langsung bisa dibuka di Excel,
+// ?format=pdf untuk dicetak atau dibagikan.
 reportsRouter.get('/reports/monthly', requireAuth, requireRole('admin'), async (req, res) => {
   const { month = bulanIni(), format } = parseOrThrow(skemaBulan, req.query);
 
@@ -97,6 +105,10 @@ reportsRouter.get('/reports/monthly', requireAuth, requireRole('admin'), async (
         r.final_weight_kg, r.unit_count, r.quality_class, r.status, r.rejection_source, r.tx_hash, r.iot_data_flag,
         r.jumlah_scan, r.created_at?.toISOString?.() ?? r.created_at])
     );
+  }
+
+  if (format === 'pdf') {
+    return kirimPdf(res, `jejakpangan-batch-${month}.pdf`, pdfLaporanBulanan({ month, rows }));
   }
 
   return ok(res, {
@@ -149,6 +161,10 @@ reportsRouter.get('/reports/rejections', requireAuth, requireRole('admin'), asyn
       rows.map((r) => [r.token_id, r.batch_id, r.rice_variety, r.rejection_source, r.rejection_reason, r.quality_class,
         r.ditolak_pada?.toISOString?.() ?? r.ditolak_pada, r.oleh])
     );
+  }
+
+  if (format === 'pdf') {
+    return kirimPdf(res, `jejakpangan-penolakan-${month}.pdf`, pdfLaporanPenolakan({ month, rows }));
   }
 
   return ok(res, {
