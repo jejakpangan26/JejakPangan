@@ -13,8 +13,8 @@
   },
   "dependencies": {
     "@joint/core": "^4.3.4",
-    "@reown/appkit": "^1.8.24",
-    "@reown/appkit-adapter-ethers": "^1.8.24",
+    "@reown/appkit": "^2.0.0",
+    "@reown/appkit-adapter-ethers": "^2.0.0",
     "axios": "^1.21.1",
     "ethers": "^6.17.0",
     "jsqr": "1.4.0",
