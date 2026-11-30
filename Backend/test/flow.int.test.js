@@ -370,5 +370,23 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       expect(csv.headers['content-type']).toMatch(/text\/csv/);
       expect(csv.text).toContain(`\n${t.A},`);
     });
+
+    it('PDF bulanan dan penolakan diunduh sebagai berkas', async () => {
+      for (const [jalur, nama] of [['monthly', 'jejakpangan-batch'], ['rejections', 'jejakpangan-penolakan']]) {
+        const pdf = await request(app)
+          .get(`/api/v1/reports/${jalur}?format=pdf&month=2026-11`)
+          .set(auth(akun.tokens.admin))
+          .buffer(true)
+          .parse((res, cb) => {
+            const potongan = [];
+            res.on('data', (c) => potongan.push(c));
+            res.on('end', () => cb(null, Buffer.concat(potongan)));
+          });
+        expect(pdf.status).toBe(200);
+        expect(pdf.headers['content-type']).toBe('application/pdf');
+        expect(pdf.headers['content-disposition']).toBe(`attachment; filename="${nama}-2026-11.pdf"`);
+        expect(pdf.body.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
+      }
+    });
   });
 });

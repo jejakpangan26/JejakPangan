@@ -587,9 +587,12 @@ const REPORT_TYPES = [
 ];
 
 // Dua jenis laporan (instruksi sesi poin 1, T15/`GET /reports/rejections`
-// ditutup di user-flow.md bagian 8.2). CSV dan JSON sama-sama diunduh
+// ditutup di user-flow.md bagian 8.2). CSV, JSON, dan PDF sama-sama diunduh
 // sebagai file (bukan ditampilkan inline) -- konsisten dengan nama file
-// yang sudah ditentukan backend untuk CSV (kontrak-api.md bagian 2.5).
+// yang sudah ditentukan backend untuk CSV/PDF (kontrak-api.md bagian 2.5).
+// PDF dibuat backend (services/laporanPdf.js), bukan dicetak dari browser.
+const FORMATS = ['csv', 'json', 'pdf'];
+
 function ExportSection() {
   const [open, setOpen] = useState(false);
   const [reportType, setReportType] = useState('monthly');
@@ -616,8 +619,7 @@ function ExportSection() {
         responseType: 'blob',
       });
       const blob = response.data;
-      const extension = format === 'csv' ? 'csv' : 'json';
-      const filename = `${report.fileBase}-${month}.${extension}`;
+      const filename = `${report.fileBase}-${month}.${format}`;
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -658,7 +660,7 @@ function ExportSection() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <p className="text-sm text-jp-hijau-sekunder mb-4">CSV bisa langsung dibuka di Excel. JSON untuk diolah program lain.</p>
+            <p className="text-sm text-jp-hijau-sekunder mb-4">CSV bisa langsung dibuka di Excel. JSON untuk diolah program lain. PDF siap dicetak atau dibagikan.</p>
 
             <form onSubmit={handleExport} className="flex flex-col gap-4">
               {error && (
@@ -702,7 +704,7 @@ function ExportSection() {
               <fieldset className="flex flex-col gap-1.5">
                 <legend className="text-sm font-medium text-jp-hijau-tua mb-1">Format</legend>
                 <div className="flex gap-2">
-                  {['csv', 'json'].map((f) => (
+                  {FORMATS.map((f) => (
                     <button
                       key={f}
                       type="button"
