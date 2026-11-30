@@ -1,26 +1,48 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppKitAccount, useDisconnect } from '@reown/appkit/react';
-import { appKit, PENANDA_GALAT } from '../../services/walletKit';
+import { appKit } from '../../services/walletKit';
+import { useWalletBrowser } from '../../services/walletBrowser';
 import api from '../../services/api';
 import useAuthStore from '../../store/useAuthStore';
 import { getLoginDestination } from '../../utils/roles';
+import {
+  PETUNJUK_SETELAH_MS,
+  akunSesiWc,
+  ikonAman,
+  kodeGalat,
+  pesanGalatWallet,
+  ringkasAlamat,
+  tandaTanganSah,
+  utf8KeHex,
+} from '../../utils/walletLogin';
 
 // Login wallet Admin Pabrik (user-flow.md 3.1.B, L02). Dimuat lazy dari
 // Login.jsx: modul ini menarik Reown AppKit, jangan diimpor statis.
 //
-// Connect dan tanda tangan adalah dua langkah teknis (tantangan butuh alamat
-// wallet), ditampilkan sebagai satu alur dengan indikator tahap
+// Dua jalur untuk mendapat alamat wallet, satu alur tanda tangan
 // (keputusan.md bagian 5):
-//   1. Hubungkan wallet lewat modal AppKit.
-//   2. POST /auth/wallet/challenge {address} -> {nonce, message, expiresAt},
-//      lalu personal_sign atas `message` APA ADANYA (kontrak-api.md,
-//      "Metode signing wallet").
-//   3. POST /auth/wallet/verify {nonce, signature} -> {token, user}.
+//   - Extension di browser (MetaMask di laptop, atau browser di dalam
+//     aplikasi MetaMask): langsung ke provider wallet
+//     (services/walletBrowser.js) dengan eth_requestAccounts. Tanpa pindah
+//     jaringan dan tanpa mencabut izin situs.
+//   - Wallet di HP lewat WalletConnect (kode QR, atau membuka aplikasi
+//     MetaMask): modal Reown AppKit (services/walletKit.js).
+// Setelah alamat didapat:
+//   1. POST /auth/wallet/challenge {address} -> {nonce, message, expiresAt}
+//   2. personal_sign atas `message` APA ADANYA (kontrak-api.md, "Metode
+//      signing wallet")
+//   3. POST /auth/wallet/verify {nonce, signature} -> {token, user}
+//
+// Setiap login tetap meminta tanda tangan baru (keputusan Hans, 2026-11-28).
+// Izin sambung MetaMask yang sudah ada sengaja TIDAK dicabut. Mencabutnya
+// membuat MetaMask meminta izin lagi di setiap login, dan permintaan tambahan
+// itulah yang macet di panel samping MetaMask atau memicu filter spamnya
+// (utils/walletLogin.js, JEDA_FILTER_SPAM_MS).
 
-// Penanda bahwa staf menekan tombol masuk di tab ini, bertahan 5 menit di
+// Penanda bahwa staf menekan tombol HP di tab ini, bertahan 5 menit di
 // sessionStorage: di HP, kembali dari aplikasi wallet bisa me-reload tab,
-// dan sambungan yang baru dibuat itu tidak boleh ikut diputus.
+// dan sambungan WalletConnect yang baru dibuat itu tidak boleh ikut diputus.
 const KUNCI_MULAI = 'jp-wallet-mulai';
 const MULAI_BERLAKU_MS = 5 * 60_000;
 
@@ -47,32 +69,46 @@ const TAHAP = ['Hubungkan wallet', 'Tanda tangani di wallet', 'Diperiksa server'
 const TAHAP_PER_FASE = { connecting: 0, challenge: 1, signing: 1, verifying: 2, done: 2 };
 
 const KETERANGAN_FASE = {
-  connecting: 'Pilih wallet di jendela yang terbuka.',
-  challenge: 'Menyiapkan pesan untuk ditandatangani...',
-  signing:
-    'Buka wallet Anda dan setujui permintaan tanda tangan. Tidak ada biaya dan tidak ada transaksi. Bila wallet tidak terbuka sendiri, buka aplikasi MetaMask secara manual.',
-  verifying: 'Memeriksa tanda tangan...',
-  done: 'Berhasil. Membuka halaman pabrik...',
+  browser: {
+    connecting:
+      'Setujui permintaan sambung di MetaMask. Bila situs ini sudah pernah tersambung, langkah ini lewat dengan sendirinya.',
+    challenge: 'Menyiapkan pesan untuk ditandatangani...',
+    signing: 'Setujui permintaan tanda tangan di MetaMask. Tidak ada biaya dan tidak ada transaksi.',
+    verifying: 'Memeriksa tanda tangan...',
+    done: 'Berhasil. Membuka halaman pabrik...',
+  },
+  hp: {
+    connecting: 'Pilih wallet di jendela yang terbuka, lalu setujui di aplikasi wallet.',
+    challenge: 'Menyiapkan pesan untuk ditandatangani...',
+    signing:
+      'Buka wallet Anda dan setujui permintaan tanda tangan. Tidak ada biaya dan tidak ada transaksi. Bila wallet tidak terbuka sendiri, buka aplikasi MetaMask secara manual.',
+    verifying: 'Memeriksa tanda tangan...',
+    done: 'Berhasil. Membuka halaman pabrik...',
+  },
+};
+
+// Muncul bila wallet belum menjawab setelah PETUNJUK_SETELAH_MS. Permintaan
+// MetaMask kadang tidak langsung tampil, terutama saat MetaMask terbuka di
+// panel samping browser.
+const PETUNJUK = {
+  browser:
+    'Permintaan belum terlihat? Klik ikon rubah MetaMask di pojok kanan atas browser. Bila MetaMask terkunci, buka kuncinya dulu. Bila MetaMask terbuka di panel samping, permintaan muncul di panel itu.',
+  hp: 'Belum ada permintaan di HP? Buka aplikasi MetaMask secara manual, lalu periksa permintaan yang menunggu.',
 };
 
 const PESAN = {
-  ditolakDiWallet: 'Permintaan tanda tangan dibatalkan di wallet. Tekan tombol di bawah untuk mencoba lagi.',
-  sambungDibatalkan: 'Permintaan sambung dibatalkan di wallet. Tekan tombol di bawah, lalu setujui di wallet.',
-  belumDiizinkan:
-    'MetaMask belum mengizinkan akun ini untuk situs ini. Tekan "Ganti wallet", lalu hubungkan lagi dan pilih akun yang terdaftar.',
-  belumTerhubung: 'Wallet belum terhubung. Tekan tombol di bawah untuk mencoba lagi.',
+  belumTerhubung: 'Wallet belum terhubung. Tekan tombol masuk untuk mencoba lagi.',
   belumTerdaftar:
     'Wallet ini belum terdaftar sebagai akun Admin Pabrik. Berikan alamat wallet di bawah ke Admin Sistem untuk didaftarkan.',
   nonaktif: 'Akun ini sedang dinonaktifkan. Hubungi Admin Sistem.',
-  kedaluwarsa: 'Waktu untuk menandatangani sudah habis. Tekan tombol di bawah, lalu segera setujui di wallet.',
+  kedaluwarsa: 'Waktu untuk menandatangani sudah habis. Tekan tombol masuk, lalu segera setujui di wallet.',
   tidakCocok:
     'Tanda tangan tidak cocok dengan wallet yang terhubung. Pastikan akun di wallet tidak berganti, lalu coba lagi.',
-  jaringan:
-    'Wallet sedang memakai jaringan yang tidak dikenali. Buka wallet, pilih jaringan Polygon Amoy, lalu coba lagi.',
   walletTidakDidukung:
     'Tanda tangan dari wallet ini tidak bisa dibaca. Pakai MetaMask atau wallet biasa, lalu coba lagi.',
   walletGagal: 'Wallet tidak menanggapi. Buka aplikasi wallet, lalu coba lagi.',
   modalGagal: 'Jendela wallet tidak bisa dibuka. Muat ulang halaman, lalu coba lagi.',
+  sambungHpDibatalkan: 'Permintaan sambung dibatalkan di wallet. Tekan tombol lagi, lalu setujui di aplikasi wallet.',
   tanpaKoneksi: 'Tidak bisa terhubung ke server JejakPangan. Periksa internet, lalu coba lagi.',
   lambat: 'Server terlalu lama menjawab. Periksa internet, lalu coba lagi.',
   terlaluSering: 'Terlalu banyak percobaan masuk. Tunggu 15 menit, lalu coba lagi.',
@@ -84,52 +120,18 @@ const PESAN = {
   umum: 'Masuk dengan wallet gagal. Coba lagi.',
 };
 
-// personal_sign menerima pesan dalam bentuk hex UTF-8. Hasilnya sama dengan
-// signMessage() ethers, yang dipakai Backend untuk verifikasi (verifyMessage).
-function utf8KeHex(teks) {
-  const bytes = new TextEncoder().encode(teks);
-  return '0x' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function ringkasAlamat(alamat) {
-  return alamat ? `${alamat.slice(0, 6)}...${alamat.slice(-4)}` : '';
-}
-
-// Galat dari wallet (EIP-1193 / WalletConnect).
-function pesanGalatWallet(err) {
-  const kode = err?.code ?? err?.cause?.code;
-  const teks = String(err?.message ?? err?.cause?.message ?? '');
-  // 4001 EIP-1193 dan 5000 WalletConnect: pengguna menolak.
-  if (kode === 4001 || kode === 5000 || kode === 'ACTION_REJECTED' || /reject|denied|declin|cancel/i.test(teks)) {
-    return { teks: PESAN.ditolakDiWallet, jenis: 'info' };
-  }
-  // -32002: masih ada permintaan lain yang menunggu jawaban di wallet.
-  if (kode === -32002) return { teks: PESAN.masihTertunda, jenis: 'info' };
-  // 4100: akun/metode belum diizinkan untuk situs ini.
-  if (kode === 4100) return { teks: PESAN.belumDiizinkan };
-  // 4901 terputus dari jaringan, 4902 jaringan tidak dikenal wallet.
-  if (kode === 4901 || kode === 4902 || /chain|network/i.test(teks)) {
-    return { teks: PESAN.jaringan };
-  }
-  // Penyebab lain: sertakan kode dan pesan asli wallet supaya bisa ditelusuri.
-  return { teks: `${PESAN.walletGagal} (kode ${kode ?? '-'}: ${teks.slice(0, 160) || 'tanpa keterangan'})` };
-}
-
-// Galat saat menyambungkan wallet di modal AppKit (event CONNECT_ERROR /
-// USER_REJECTED). Pesan dari persiapan wallet (services/walletKit.js) sudah
-// berbahasa Indonesia; selain itu pesan aslinya ikut ditampilkan.
-function pesanKoneksiGagal(ev) {
+// Galat saat menyambungkan wallet HP di modal AppKit (event CONNECT_ERROR /
+// USER_REJECTED). Pesan asli ikut ditampilkan supaya bisa ditelusuri.
+function pesanKoneksiHpGagal(ev) {
+  if (ev?.event === 'USER_REJECTED') return PESAN.sambungHpDibatalkan;
   const pesan = String(ev?.properties?.message ?? '');
-  const i = pesan.indexOf(PENANDA_GALAT);
-  if (i >= 0) return pesan.slice(i + PENANDA_GALAT.length);
-  if (ev?.event === 'USER_REJECTED') return PESAN.sambungDibatalkan;
   return `${PESAN.walletGagal} (${pesan || 'tanpa keterangan'})`;
 }
 
 // Galat dari Backend. Semua kegagalan login wallet memakai kode yang sama
-// (401 UNAUTHORIZED, Backend/src/lib/errors.js:46), jadi kasusnya dibedakan
-// dari isi `message` (Backend/src/auth/providers/wallet.js:112-147). Bila
-// teks di Backend berubah, kasus jatuh ke pesan server apa adanya.
+// (401 UNAUTHORIZED, Backend/src/lib/errors.js), jadi kasusnya dibedakan
+// dari isi `message` (Backend/src/auth/providers/wallet.js). Bila teks di
+// Backend berubah, kasus jatuh ke pesan server apa adanya.
 function pesanGalatServer(err, langkah) {
   if (!err?.response) {
     return { teks: err?.code === 'ECONNABORTED' ? PESAN.lambat : PESAN.tanpaKoneksi };
@@ -153,33 +155,34 @@ function pesanGalatServer(err, langkah) {
   return { teks: pesan || PESAN.umum };
 }
 
+const KELAS_TOMBOL_UTAMA =
+  'w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-jp-hijau-tua text-jp-krem font-medium rounded-full hover:opacity-90 active:scale-[0.98] transition-all shadow-sm disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100';
+const KELAS_TOMBOL_KEDUA =
+  'w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-white border border-jp-hijau-garis text-jp-hijau-tua font-medium rounded-full hover:bg-jp-hijau-muda transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
+
 export default function LoginWallet({ next }) {
   const navigate = useNavigate();
   const setCredentials = useAuthStore((state) => state.setCredentials);
-  const { address, isConnected } = useAppKitAccount({ namespace: 'eip155' });
+  const walletBrowser = useWalletBrowser();
+  // Hanya sambungan WalletConnect: konektor extension AppKit dimatikan.
+  const { address: alamatHp, isConnected: hpTerhubung } = useAppKitAccount({ namespace: 'eip155' });
   const { disconnect } = useDisconnect();
 
-  // idle | connecting | challenge | signing | verifying | done
-  const [fase, setFase] = useState('idle');
+  // fase: idle | connecting | challenge | signing | verifying | done
+  // jalur: 'browser' | 'hp', jalur percobaan terakhir (tetap diingat saat idle)
+  const [langkah, setLangkah] = useState({ fase: 'idle', jalur: null, sejak: 0 });
+  const { fase, jalur } = langkah;
   const [galat, setGalat] = useState(null);
-  const [alamatGagal, setAlamatGagal] = useState('');
-  // Alamat yang terakhir dibaca langsung dari wallet (eth_accounts). Catatan
-  // AppKit bisa tertinggal bila akun di MetaMask diganti.
-  const [alamatTerbaca, setAlamatTerbaca] = useState(null);
+  // Wallet extension yang terakhir dipakai, untuk tombol "Pilih akun lain".
+  const [walletTerakhir, setWalletTerakhir] = useState(null);
+  // Jam untuk petunjuk "permintaan belum terlihat?" dan hitung mundur filter
+  // spam MetaMask. Hanya berdetak selama dibutuhkan.
+  const [kini, setKini] = useState(0);
+  const [jedaSampai, setJedaSampai] = useState(0);
 
   // Nomor percobaan. Percobaan yang dibatalkan (tombol Batalkan, atau
   // percobaan baru) diabaikan saat hasilnya datang terlambat.
   const percobaan = useRef(0);
-  const menungguKoneksi = useRef(false);
-  const modalTerbuka = useRef(false);
-  // Sambungan wallet yang dipulihkan otomatis dari kunjungan sebelumnya
-  // diputus: setiap login harus connect dan tanda tangan ulang (keputusan
-  // Hans, 2026-11-28). Setelah tombol ditekan, sambungan dibiarkan.
-  const penggunaMulai = useRef(baruSajaMulai());
-  // Pemutusan sambungan lama yang sedang berjalan. Tombol masuk menunggunya
-  // dulu: bila connect baru dikirim ke MetaMask selagi pemutusan belum
-  // selesai, MetaMask menolaknya dan modal menampilkan "Connection declined".
-  const pemutusan = useRef(null);
   // Kunci tombol secara sinkron: klik cepat dua kali tidak boleh memulai dua
   // percobaan (dua tantangan, dua permintaan tanda tangan di wallet).
   const kunci = useRef(false);
@@ -187,48 +190,52 @@ export default function LoginWallet({ next }) {
   // membatalkannya di wallet, jadi percobaan baru ditahan sampai yang lama
   // dijawab, supaya antrean di MetaMask tidak menumpuk.
   const tandaTanganTertunda = useRef(null);
+  // Khusus jalur HP (AppKit):
+  const menungguKoneksi = useRef(false);
+  const modalTerbuka = useRef(false);
+  // Sambungan WalletConnect yang dipulihkan otomatis dari kunjungan
+  // sebelumnya diputus: setiap login harus connect dan tanda tangan ulang
+  // (keputusan Hans, 2026-11-28). Memutus sesi WalletConnect tidak mencabut
+  // izin apa pun di wallet. Setelah tombol ditekan, sambungan dibiarkan.
+  const penggunaMulai = useRef(baruSajaMulai());
+  // Pemutusan sesi lama yang sedang berjalan; tombol HP menunggunya dulu.
+  const pemutusan = useRef(null);
 
   useEffect(() => {
     if (fase === 'idle') kunci.current = false;
   }, [fase]);
 
-  const gagal = (info, alamat = '') => {
-    setGalat(info);
-    setAlamatGagal(info.tampilkanAlamat ? alamat : '');
-    setFase('idle');
+  const sibuk = fase !== 'idle';
+  const menungguWallet = fase === 'connecting' || fase === 'signing';
+  const sisaJeda = Math.max(0, jedaSampai - kini);
+  const perluJam = menungguWallet || sisaJeda > 0;
+
+  useEffect(() => {
+    if (!perluJam) return undefined;
+    const t = setInterval(() => setKini(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [perluJam]);
+
+  const ubahFase = (faseBaru, jalurBaru) => {
+    const t = Date.now();
+    setKini(t);
+    setLangkah((l) => ({ fase: faseBaru, jalur: jalurBaru ?? l.jalur, sejak: t }));
   };
 
-  const jalankan = async (alamatAppKit) => {
-    const id = ++percobaan.current;
-    const aktif = () => percobaan.current === id;
-    setGalat(null);
-    setAlamatGagal('');
+  const gagal = (info, alamat = '') => {
+    setGalat({ teks: info.teks, jenis: info.jenis, pilihAkun: Boolean(info.pilihAkun), alamat: info.tampilkanAlamat ? alamat : '' });
+    if (info.jedaMs) {
+      const t = Date.now();
+      setKini(t);
+      setJedaSampai(t + info.jedaMs);
+    }
+    ubahFase('idle');
+  };
 
-    const provider = appKit.getWalletProvider();
-    if (!provider?.request) {
-      gagal({ teks: PESAN.walletGagal });
-      return;
-    }
-
-    setFase('challenge');
-    // Tanya wallet akun mana yang aktif sekarang. Tantangan dan tanda tangan
-    // memakai alamat ini, bukan catatan AppKit yang bisa basi.
-    let alamat;
-    try {
-      const akun = await provider.request({ method: 'eth_accounts' });
-      alamat = Array.isArray(akun) && akun[0] ? akun[0] : null;
-    } catch {
-      alamat = null;
-    }
-    if (!aktif()) return;
-    if (!alamat) {
-      gagal({ teks: PESAN.belumTerhubung, jenis: 'info' });
-      return;
-    }
-    if (alamat.toLowerCase() !== String(alamatAppKit ?? '').toLowerCase()) {
-      setAlamatTerbaca(alamat);
-    }
-
+  // Tantangan -> tanda tangan -> verifikasi, sama untuk kedua jalur.
+  // `tandaTangani(hex)` mengirim personal_sign lewat wallet yang dipakai.
+  const tandaTanganiDanMasuk = async ({ aktif, alamat, tandaTangani }) => {
+    ubahFase('challenge');
     let tantangan;
     try {
       const res = await api.post('/auth/wallet/challenge', { address: alamat });
@@ -239,13 +246,10 @@ export default function LoginWallet({ next }) {
     }
     if (!aktif()) return;
 
-    setFase('signing');
+    ubahFase('signing');
     let signature;
     try {
-      const janji = provider.request({
-        method: 'personal_sign',
-        params: [utf8KeHex(tantangan.message), alamat],
-      });
+      const janji = Promise.resolve(tandaTangani(utf8KeHex(tantangan.message)));
       tandaTanganTertunda.current = janji;
       const lepas = () => {
         if (tandaTanganTertunda.current === janji) tandaTanganTertunda.current = null;
@@ -253,20 +257,20 @@ export default function LoginWallet({ next }) {
       janji.then(lepas, lepas);
       signature = await janji;
     } catch (err) {
-      console.warn('[JejakPangan] personal_sign gagal', err?.code, err?.message, err);
-      if (aktif()) gagal(pesanGalatWallet(err));
+      console.warn('[JejakPangan] personal_sign gagal', kodeGalat(err), err?.message, err);
+      if (aktif()) gagal(pesanGalatWallet(err, 'tanda'));
       return;
     }
     if (!aktif()) return;
 
-    // Backend hanya menerima tanda tangan 65 byte (wallet.js:36). Smart wallet
-    // mengembalikan bentuk lain; dihentikan di sini dengan pesan yang jelas.
-    if (typeof signature !== 'string' || !/^0x[0-9a-fA-F]{130}$/.test(signature)) {
+    // Smart wallet mengembalikan tanda tangan selain 65 byte; dihentikan di
+    // sini dengan pesan yang jelas.
+    if (!tandaTanganSah(signature)) {
       gagal({ teks: PESAN.walletTidakDidukung });
       return;
     }
 
-    setFase('verifying');
+    ubahFase('verifying');
     let data;
     try {
       const res = await api.post('/auth/wallet/verify', { nonce: tantangan.nonce, signature });
@@ -282,28 +286,95 @@ export default function LoginWallet({ next }) {
       return;
     }
 
-    setFase('done');
+    ubahFase('done');
     tandaiMulai(false);
     setCredentials(data.user, data.token);
     navigate(getLoginDestination(data.user.role, next), { replace: true });
   };
 
-  // Callback langganan selalu memanggil versi `jalankan` terbaru.
-  const jalankanRef = useRef(jalankan);
+  // ── Jalur extension di browser ──────────────────────────────────────────
+  // `pilihAkun`: buka pemilih akun MetaMask dulu (wallet_requestPermissions).
+  // Tidak mencabut izin dan tidak termasuk permintaan yang diblokir filter spam.
+  const masukLewatBrowser = async (wallet, { pilihAkun = false } = {}) => {
+    if (kunci.current) return;
+    if (tandaTanganTertunda.current) {
+      setGalat({ teks: PESAN.masihTertunda, jenis: 'info' });
+      return;
+    }
+    kunci.current = true;
+    const id = ++percobaan.current;
+    const aktif = () => percobaan.current === id;
+    setGalat(null);
+    setWalletTerakhir(wallet);
+    ubahFase('connecting', 'browser');
+
+    let akun;
+    try {
+      if (pilihAkun) {
+        await wallet.provider.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] });
+      }
+      akun = await wallet.provider.request({ method: 'eth_requestAccounts' });
+    } catch (err) {
+      console.warn('[JejakPangan] Menyambung wallet gagal', kodeGalat(err), err?.message);
+      if (aktif()) gagal(pesanGalatWallet(err, pilihAkun ? 'pilihAkun' : 'akun'));
+      return;
+    }
+    if (!aktif()) return;
+    const alamat = Array.isArray(akun) && typeof akun[0] === 'string' ? akun[0] : null;
+    if (!alamat) {
+      gagal({ teks: PESAN.belumTerhubung, jenis: 'info' });
+      return;
+    }
+
+    await tandaTanganiDanMasuk({
+      aktif,
+      alamat,
+      tandaTangani: (hex) => wallet.provider.request({ method: 'personal_sign', params: [hex, alamat] }),
+    });
+  };
+
+  // ── Jalur HP (WalletConnect lewat AppKit) ───────────────────────────────
+  const jalankanHp = async (alamatAppKit) => {
+    const id = ++percobaan.current;
+    const aktif = () => percobaan.current === id;
+    setGalat(null);
+    ubahFase('challenge', 'hp');
+
+    const provider = appKit.getWalletProvider();
+    if (typeof provider?.request !== 'function') {
+      gagal({ teks: PESAN.walletGagal });
+      return;
+    }
+    const akun = akunSesiWc(provider.session, alamatAppKit) ?? (alamatAppKit ? { alamat: alamatAppKit } : null);
+    if (!akun) {
+      gagal({ teks: PESAN.belumTerhubung, jenis: 'info' });
+      return;
+    }
+
+    await tandaTanganiDanMasuk({
+      aktif,
+      alamat: akun.alamat,
+      // Argumen kedua = jaringan sesi WalletConnect tempat akun ini disetujui
+      // (UniversalProvider.request(args, chain)); diabaikan provider lain.
+      tandaTangani: (hex) => provider.request({ method: 'personal_sign', params: [hex, akun.alamat] }, akun.chain),
+    });
+  };
+
+  // Callback langganan selalu memanggil versi `jalankanHp` terbaru.
+  const jalankanHpRef = useRef(jalankanHp);
   useEffect(() => {
-    jalankanRef.current = jalankan;
+    jalankanHpRef.current = jalankanHp;
   });
 
-  // Lanjut ke tantangan begitu wallet terhubung, hanya bila koneksi itu
+  // Lanjut ke tantangan begitu wallet HP terhubung, hanya bila koneksi itu
   // diminta lewat tombol di layar ini (bukan sambungan lama yang dipulihkan).
   useEffect(() => {
     const lanjutBilaTerhubung = () => {
       const alamat = appKit.getAddress('eip155');
       if (!menungguKoneksi.current || !alamat) return false;
       menungguKoneksi.current = false;
-      setAlamatTerbaca(null);
       appKit.close();
-      jalankanRef.current(alamat);
+      jalankanHpRef.current(alamat);
       return true;
     };
 
@@ -338,7 +409,7 @@ export default function LoginWallet({ next }) {
         menungguKoneksi.current = false;
         percobaan.current += 1;
         setGalat({ teks: PESAN.belumTerhubung, jenis: 'info' });
-        setFase('idle');
+        setLangkah((l) => ({ ...l, fase: 'idle' }));
       }, 500);
     });
 
@@ -350,8 +421,8 @@ export default function LoginWallet({ next }) {
       menungguKoneksi.current = false;
       percobaan.current += 1;
       appKit.close();
-      setGalat({ teks: pesanKoneksiGagal(ev), jenis: 'info' });
-      setFase('idle');
+      setGalat({ teks: pesanKoneksiHpGagal(ev), jenis: 'info' });
+      setLangkah((l) => ({ ...l, fase: 'idle' }));
     });
 
     return () => {
@@ -361,7 +432,7 @@ export default function LoginWallet({ next }) {
     };
   }, []);
 
-  const mulai = async () => {
+  const masukLewatHp = async () => {
     if (kunci.current) return;
     if (tandaTanganTertunda.current) {
       setGalat({ teks: PESAN.masihTertunda, jenis: 'info' });
@@ -369,23 +440,22 @@ export default function LoginWallet({ next }) {
     }
     kunci.current = true;
     setGalat(null);
-    setAlamatGagal('');
-    // Setelah menunggu pemutusan, isConnected/address di closure ini sudah
+    // Setelah menunggu pemutusan, hpTerhubung/alamatHp di closure ini sudah
     // basi; jalur "pakai wallet yang terhubung" dilewati, selalu connect baru.
     const baruDiputus = Boolean(pemutusan.current);
     if (baruDiputus) {
-      setFase('connecting');
+      ubahFase('connecting', 'hp');
       await pemutusan.current;
     }
     penggunaMulai.current = true;
     tandaiMulai(true);
-    if (!baruDiputus && isConnected && address) {
-      jalankan(address);
+    if (!baruDiputus && hpTerhubung && alamatHp) {
+      jalankanHp(alamatHp);
       return;
     }
     menungguKoneksi.current = true;
     percobaan.current += 1;
-    setFase('connecting');
+    ubahFase('connecting', 'hp');
     try {
       await appKit.open({ view: 'Connect' });
     } catch {
@@ -397,14 +467,12 @@ export default function LoginWallet({ next }) {
   const batalkan = () => {
     percobaan.current += 1;
     menungguKoneksi.current = false;
-    appKit.close();
-    setFase('idle');
+    if (jalur === 'hp') appKit.close();
+    ubahFase('idle');
   };
 
-  const gantiWallet = async () => {
+  const putuskanHp = async () => {
     setGalat(null);
-    setAlamatGagal('');
-    setAlamatTerbaca(null);
     try {
       await disconnect();
     } catch {
@@ -412,8 +480,13 @@ export default function LoginWallet({ next }) {
     }
   };
 
-  const sibuk = fase !== 'idle';
   const tahapAktif = TAHAP_PER_FASE[fase];
+  const keterangan = KETERANGAN_FASE[jalur ?? 'browser'][fase];
+  const tampilkanPetunjuk =
+    menungguWallet && kini - langkah.sejak >= PETUNJUK_SETELAH_MS && !(jalur === 'hp' && fase === 'connecting');
+  const jedaAktif = sisaJeda > 0;
+  const adaWalletBrowser = walletBrowser.length > 0;
+  const bisaPilihAkun = Boolean(galat && (galat.pilihAkun || galat.alamat) && jalur === 'browser' && walletTerakhir);
 
   return (
     <div className="flex flex-col gap-4">
@@ -432,8 +505,23 @@ export default function LoginWallet({ next }) {
           }`}
         >
           {galat.teks}
-          {alamatGagal && (
-            <p className="mt-2 font-mono text-xs break-all text-jp-hijau-tua select-all">{alamatGagal}</p>
+          {jedaAktif && (
+            <p className="mt-2 font-medium" aria-live="polite">
+              Bisa dicoba lagi dalam {Math.ceil(sisaJeda / 1000)} detik.
+            </p>
+          )}
+          {galat.alamat && (
+            <p className="mt-2 font-mono text-xs break-all text-jp-hijau-tua select-all">{galat.alamat}</p>
+          )}
+          {bisaPilihAkun && !sibuk && (
+            <button
+              type="button"
+              disabled={jedaAktif}
+              onClick={() => masukLewatBrowser(walletTerakhir, { pilihAkun: true })}
+              className="mt-1 min-h-[44px] text-jp-hijau-tua underline font-medium disabled:opacity-60"
+            >
+              Pilih akun lain
+            </button>
           )}
         </div>
       )}
@@ -464,41 +552,69 @@ export default function LoginWallet({ next }) {
               );
             })}
           </ol>
-          <p className="mt-3 text-sm text-jp-hijau-tua">{KETERANGAN_FASE[fase]}</p>
+          <p className="mt-3 text-sm text-jp-hijau-tua">{keterangan}</p>
+          {tampilkanPetunjuk && (
+            <p className="mt-2 p-2 rounded-md bg-jp-amber-muda border border-jp-amber text-sm text-jp-hijau-tua">
+              {PETUNJUK[jalur ?? 'browser']}
+            </p>
+          )}
         </div>
       )}
 
-      {isConnected && address && !sibuk && (
+      {hpTerhubung && alamatHp && !sibuk && (
         <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-jp-hijau-garis text-sm">
           <span className="text-jp-hijau-sekunder">
-            Wallet terhubung: <span className="font-mono text-jp-hijau-tua">{ringkasAlamat(alamatTerbaca ?? address)}</span>
+            Wallet HP terhubung: <span className="font-mono text-jp-hijau-tua">{ringkasAlamat(alamatHp)}</span>
           </span>
           <button
             type="button"
-            onClick={gantiWallet}
+            onClick={putuskanHp}
             className="min-h-[44px] px-2 text-jp-hijau-tua underline font-medium"
           >
-            Ganti wallet
+            Putuskan
           </button>
         </div>
       )}
 
       {!sibuk && (
-        <button
-          type="button"
-          onClick={mulai}
-          className="w-full min-h-[48px] bg-jp-hijau-tua text-jp-krem font-medium rounded-full hover:opacity-90 active:scale-[0.98] transition-all shadow-sm"
-        >
-          {isConnected && address ? 'Masuk dengan wallet ini' : 'Hubungkan Wallet'}
-        </button>
+        <div className="flex flex-col gap-3">
+          {walletBrowser.map((wallet, i) => {
+            const ikon = ikonAman(wallet.ikon);
+            return (
+              <button
+                key={wallet.id}
+                type="button"
+                disabled={jedaAktif}
+                onClick={() => masukLewatBrowser(wallet)}
+                className={i === 0 ? KELAS_TOMBOL_UTAMA : KELAS_TOMBOL_KEDUA}
+              >
+                {ikon && <img src={ikon} alt="" width="20" height="20" className="size-5 rounded" />}
+                Masuk dengan {wallet.nama}
+              </button>
+            );
+          })}
+          {!adaWalletBrowser && (
+            <p className="text-sm text-jp-hijau-sekunder">
+              Tidak ada wallet di browser ini. Pakai aplikasi MetaMask di HP lewat tombol di bawah.
+            </p>
+          )}
+          <button
+            type="button"
+            disabled={jedaAktif}
+            onClick={masukLewatHp}
+            className={adaWalletBrowser ? KELAS_TOMBOL_KEDUA : KELAS_TOMBOL_UTAMA}
+          >
+            {hpTerhubung && alamatHp
+              ? 'Masuk dengan wallet HP ini'
+              : adaWalletBrowser
+                ? 'Pakai wallet di HP (kode QR)'
+                : 'Hubungkan Wallet'}
+          </button>
+        </div>
       )}
 
       {sibuk && fase !== 'done' && fase !== 'verifying' && (
-        <button
-          type="button"
-          onClick={batalkan}
-          className="w-full min-h-[48px] bg-white border border-jp-hijau-garis text-jp-hijau-tua font-medium rounded-full"
-        >
+        <button type="button" onClick={batalkan} className={KELAS_TOMBOL_KEDUA}>
           Batalkan
         </button>
       )}
@@ -508,9 +624,9 @@ export default function LoginWallet({ next }) {
           Belum punya wallet?
         </summary>
         <p className="mt-1">
-          Pasang aplikasi MetaMask di HP, buat wallet baru, lalu berikan alamat wallet ke Admin Sistem supaya
-          didaftarkan sebagai akun Admin Pabrik. Setelah terdaftar, kembali ke halaman ini dan tekan
-          &quot;Hubungkan Wallet&quot;.
+          Pasang MetaMask (extension di browser laptop, atau aplikasi di HP), buat wallet baru, lalu berikan
+          alamat wallet ke Admin Sistem supaya didaftarkan sebagai akun Admin Pabrik. Setelah terdaftar, kembali
+          ke halaman ini dan masuk.
         </p>
       </details>
     </div>

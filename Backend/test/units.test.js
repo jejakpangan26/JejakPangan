@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { Interface, Wallet, verifyMessage } from 'ethers';
-import { buildSiweMessage } from '../src/auth/providers/wallet.js';
+import { buildSiweMessage, siweAsal } from '../src/auth/providers/wallet.js';
+import { config } from '../src/config.js';
 import { qrPng, qrSvg, qrVersion } from '../src/services/qr.js';
 import { parseTopic } from '../src/services/mqtt.js';
 import { JEJAKPANGAN_BATCH_ABI } from '../src/services/chain/abi.js';
@@ -48,6 +49,32 @@ describe('Sign-In with Ethereum (EIP-4361)', () => {
     expect(verifyMessage(pesan, sig)).toBe(wallet.address);
     // Pesan yang diubah satu karakter memulihkan alamat lain.
     expect(verifyMessage(pesan.replace('80002', '80001'), sig)).not.toBe(wallet.address);
+  });
+
+  describe('domain pesan mengikuti origin Frontend yang terdaftar', () => {
+    const bawaan = { domain: config.SIWE_DOMAIN, uri: config.SIWE_URI };
+    const asli = config.corsOrigins;
+    beforeAll(() => {
+      config.corsOrigins = ['https://jejakpangan.com', 'https://www.jejakpangan.com'];
+    });
+    afterAll(() => {
+      config.corsOrigins = asli;
+    });
+
+    it('www dan domain utama masing-masing mendapat domainnya sendiri', () => {
+      expect(siweAsal('https://www.jejakpangan.com')).toEqual({
+        domain: 'www.jejakpangan.com',
+        uri: 'https://www.jejakpangan.com',
+      });
+      expect(siweAsal('https://jejakpangan.com')).toEqual({ domain: 'jejakpangan.com', uri: 'https://jejakpangan.com' });
+    });
+
+    it('origin tak terdaftar atau tanpa Origin memakai SIWE_DOMAIN/SIWE_URI', () => {
+      expect(siweAsal('https://jejakpangan.com.situs-palsu.test')).toEqual(bawaan);
+      expect(siweAsal('http://jejakpangan.com')).toEqual(bawaan);
+      expect(siweAsal(undefined)).toEqual(bawaan);
+      expect(siweAsal('null')).toEqual(bawaan);
+    });
   });
 });
 

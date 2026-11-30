@@ -64,7 +64,31 @@ export function buildSiweMessage({ domain, address, statement, uri, chainId, non
   ].join('\n');
 }
 
-export async function createChallenge(body) {
+/**
+ * Domain dan URI pesan untuk situs yang dibuka staf (header Origin).
+ *
+ * MetaMask membandingkan domain di pesan dengan situs yang meminta tanda
+ * tangan. Bila berbeda, misalnya staf membuka www.jejakpangan.com sedangkan
+ * SIWE_DOMAIN berisi jejakpangan.com, MetaMask menampilkan peringatan merah
+ * bahwa permintaan masuk datang dari situs lain. Karena itu domain mengikuti
+ * Origin, tetapi HANYA untuk origin yang terdaftar di CORS_ORIGINS. Origin lain,
+ * atau permintaan tanpa Origin (skrip, QA lewat API), memakai SIWE_DOMAIN dan
+ * SIWE_URI. Situs palsu pun tetap menerima pesan berdomain JejakPangan, dan
+ * MetaMask memperingatkan korbannya.
+ */
+export function siweAsal(origin) {
+  if (typeof origin === 'string' && config.corsOrigins.includes(origin)) {
+    try {
+      const url = new URL(origin);
+      return { domain: url.host, uri: url.origin };
+    } catch {
+      // Bukan URL yang sah: pakai nilai bawaan di bawah.
+    }
+  }
+  return { domain: config.SIWE_DOMAIN, uri: config.SIWE_URI };
+}
+
+export async function createChallenge(body, { origin } = {}) {
   const { address } = parse(challengeSchema, body, 'Alamat wallet tidak valid');
 
   // EIP-4361 mewajibkan alamat dalam format checksum EIP-55 di dalam pesan.
@@ -72,12 +96,13 @@ export async function createChallenge(body) {
   const nonce = newNonce();
   const issuedAt = new Date();
   const expiresAt = new Date(issuedAt.getTime() + config.SIWE_TTL_SEC * 1000);
+  const { domain, uri } = siweAsal(origin);
 
   const message = buildSiweMessage({
-    domain: config.SIWE_DOMAIN,
+    domain,
     address: checksummed,
     statement: STATEMENT,
-    uri: config.SIWE_URI,
+    uri,
     chainId: config.CHAIN_ID,
     nonce,
     issuedAt: issuedAt.toISOString(),

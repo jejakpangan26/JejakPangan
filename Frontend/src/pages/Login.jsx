@@ -37,8 +37,9 @@ const LoginWallet = lazy(() =>
 //   PIN tetap diteruskan ke /pabrik. Wallet-only untuk mill_operator belum
 //   ditegakkan di FE maupun Backend (status.md bagian D, D3) -- keputusan
 //   Fasa dan Hans, sengaja tidak diubah di sini.
-// - Wallet (Reown AppKit -> tantangan -> personal_sign -> verify): untuk
-//   Admin Pabrik, lihat components/login/LoginWallet.jsx.
+// - Wallet (extension browser langsung, atau WalletConnect lewat Reown AppKit
+//   -> tantangan -> personal_sign -> verify): untuk Admin Pabrik, lihat
+//   components/login/LoginWallet.jsx.
 
 const KEUNGGULAN = [
   'Data batch di-hash SHA-256 & dicatat di Polygon',

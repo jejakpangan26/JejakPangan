@@ -69,7 +69,7 @@ authRouter.post('/auth/login', pembatasLogin, async (req, res) => {
 
 // ─── Wallet / Sign-In with Ethereum (Admin Pabrik) ─────────────────────
 authRouter.post('/auth/wallet/challenge', pembatasLogin, async (req, res) => {
-  const challenge = await getProvider('wallet').createChallenge(req.body);
+  const challenge = await getProvider('wallet').createChallenge(req.body, { origin: req.get('origin') });
   return ok(
     res,
     challenge,
