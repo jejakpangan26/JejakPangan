@@ -1,7 +1,8 @@
 name: CI/CD
 
 # Pipeline JejakPangan.
-#   CI: ESLint, unit test (Vitest + Hardhat), Slither, E2E (Cypress), SonarQube.
+#   CI: ESLint, audit dependency produksi, unit test (Vitest + Hardhat),
+#       Slither, E2E (Cypress), SonarQube.
 #       Berjalan setiap push ke main dan cabang kerja tim, setiap pull request
 #       ke main, atau manual (tab Actions > CI/CD > Run workflow).
 #   CD: job "deploy", hanya untuk main dan hanya bila semua pemeriksaan lolos.
@@ -51,6 +52,25 @@ jobs:
       - run: npm ci
       - name: ESLint (Frontend + Backend)
         run: npm run lint
+
+  audit:
+    name: Audit dependency produksi (npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # Gagal bila paket yang ikut berjalan di server punya advisory high atau
+      # critical di database GitHub. Cukup membaca package-lock.json, tanpa npm ci.
+      # --include=prod wajib: .npmrc berisi include=dev untuk build Hostinger, dan
+      # include selalu menang atas omit. Tanpa itu paket dev ikut dihitung, mis.
+      # zod 3 milik Hardhat yang belum punya tambalan.
+      # Catatan: Hostinger memakai database Patchstack yang beberapa hari lebih
+      # cepat, jadi halaman keamanan hPanel tetap perlu dicek setelah deploy.
+      - name: npm audit (tanpa devDependencies)
+        run: npm audit --package-lock-only --omit=dev --include=prod --audit-level=high
 
   test-backend:
     name: Unit + integrasi Backend (Vitest)
@@ -270,7 +290,7 @@ jobs:
   # Rollback: git push --force origin <sha-yang-baik>:production
   deploy:
     name: Deploy ke Hostinger (jejakpangan.com)
-    needs: [lint, test-backend, test-frontend, test-blockchain, slither, e2e]
+    needs: [lint, audit, test-backend, test-frontend, test-blockchain, slither, e2e]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 25
