@@ -4,6 +4,11 @@ import { sesiBerlaku } from '../utils/sesi';
 
 // Sisa sambungan Reown/WalletConnect di localStorage. Dicek dulu supaya
 // logout akun nomor HP tidak ikut mengunduh modul AppKit yang berat.
+//
+// Hanya sesi WalletConnect (wallet di HP) yang diputus. Login lewat extension
+// browser tidak lewat AppKit, dan izin situs di MetaMask sengaja dibiarkan:
+// mencabutnya membuat MetaMask meminta izin sambung lagi di setiap login
+// (components/login/LoginWallet.jsx).
 function adaSambunganWallet() {
   try {
     return Object.keys(localStorage).some((k) => /^(@appkit|wc@2|W3M|@w3m)/.test(k));
@@ -19,7 +24,7 @@ async function putuskanWallet() {
     await Promise.race([appKit.disconnect(), new Promise((r) => setTimeout(r, 3000))]);
   } catch {
     // Gagal memutus tidak menghalangi logout: sesi server sudah dibuang, dan
-    // halaman login tetap meminta connect ulang (LoginWallet.jsx).
+    // setiap login tetap meminta tanda tangan baru (LoginWallet.jsx).
   }
 }
 
