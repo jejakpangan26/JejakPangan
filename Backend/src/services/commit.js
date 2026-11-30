@@ -8,6 +8,7 @@ import { v2 } from './hash/index.js';
 import { ipfs } from './ipfs/index.js';
 import { withBatchLock } from './locks.js';
 import { QUALITY_CLASS_LABEL, QUALITY_PARAMS } from './quality.js';
+import { ambilRingkasanSensor } from './sensor.js';
 
 // ═══════════════════════════════════════════════════════════════════════
 // Pencatatan batch ke blockchain (PRD v1.2 F-03, urutan sesuai sequence diagram)
@@ -38,8 +39,13 @@ import { QUALITY_CLASS_LABEL, QUALITY_PARAMS } from './quality.js';
  *
  * Isinya deterministik (tanpa "waktu dibuat"), sehingga pin ulang
  * menghasilkan CID yang sama.
+ *
+ * `properties.sensor` adalah ringkasan pengukuran alat mutu (services/sensor.js)
+ * dan `properties.qualitySources` mencatat sumber tiap parameter (iot/manual).
+ * Keduanya tidak termasuk hashInput, tapi ikut terkunci karena CID dokumen ini
+ * tercatat di contract dan ikut di-hash.
  */
-export function buildMetadata(batch, farmer, photos) {
+export function buildMetadata(batch, farmer, photos, sensor = null) {
   const input = v2.inputFromRow(batch);
   const hashInput = v2.publicHashInput(input);
   const tokenId = Number(batch.token_id);
@@ -63,6 +69,8 @@ export function buildMetadata(batch, farmer, photos) {
       attr('Jumlah kemasan', batch.unit_count),
       ...(farmer?.village_name ? [attr('Desa asal', farmer.village_name)] : []),
       ...QUALITY_PARAMS.filter((p) => batch[p.column] !== null).map((p) => attr(p.label, Number(batch[p.column]))),
+      ...(sensor ? [attr('Alat sensor mutu', sensor.deviceId)] : []),
+      ...(sensor?.grainCount ? [attr('Butir dianalisis sensor', sensor.grainCount)] : []),
     ],
     properties: {
       hashVersion: v2.HASH_VERSION,
@@ -80,6 +88,8 @@ export function buildMetadata(batch, farmer, photos) {
       },
       millName: batch.mill_name ?? null,
       photos: photos.map((p) => `ipfs://${p.ipfs_cid}`),
+      qualitySources: batch.quality_sources ?? {},
+      sensor,
     },
   };
 }
@@ -133,8 +143,12 @@ export async function commitBatch(ref, { actorId = null, trigger = 'manual' } = 
       try {
         // 1. Metadata ke IPFS
         if (!batch.metadata_cid) {
-          const [farmer, photos] = await Promise.all([ambilFarmerUntuk(batch), ambilFoto(batch.batch_id)]);
-          const metadata = buildMetadata(batch, farmer, photos);
+          const [farmer, photos, sensor] = await Promise.all([
+            ambilFarmerUntuk(batch),
+            ambilFoto(batch.batch_id),
+            ambilRingkasanSensor(batch.batch_id),
+          ]);
+          const metadata = buildMetadata(batch, farmer, photos, sensor);
           const pinned = await ipfs.pinJson(metadata, { name: `jejakpangan-batch-${batch.token_id}` });
 
           await withTransaction(async (c) => {

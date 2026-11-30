@@ -35,6 +35,9 @@ healthRouter.get('/health', async (_req, res) => {
     mqtt: mqttStatus(),
     verifyCache: cacheMode(),
     hashVersion: CURRENT_HASH_VERSION,
+    // URL yang tercetak di QR dan masuk metadata IPFS (yang dikunci on-chain).
+    // Ditampilkan supaya bisa dicek SEBELUM batch pertama di-mint.
+    verifyBaseUrl: config.publicVerifyBaseUrl,
     // Dipakai job Deploy untuk memastikan versi baru sudah berjalan.
     commit: versi.commit,
     startedAt: versi.startedAt,

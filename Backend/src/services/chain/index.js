@@ -9,6 +9,7 @@ import * as polygon from './polygon.js';
 //   recordBatch({ batchUuid, tokenId, unitCount, dataHash, ipfsCid, onSent })
 //   verifyBatch(tokenId)
 //   recordHandoff({ batchUuid, tokenId, to, amount, condition, reportHash })
+//   burnBatch({ batchUuid, tokenId, amount, onSent })
 //   getTxStatus(txHash), explorerTxUrl(txHash), explorerTokenUrl(tokenId), describe()
 const ADAPTERS = { simulated, polygon };
 

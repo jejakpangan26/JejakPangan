@@ -2,7 +2,7 @@ import { Contract, JsonRpcProvider, Network, NonceManager, Wallet, getAddress, p
 import { config } from '../../config.js';
 import { AppError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
-import { JEJAKPANGAN_BATCH_ABI, RECEIPT_CONDITION } from './abi.js';
+import { BURN_ADDRESS, JEJAKPANGAN_BATCH_ABI, RECEIPT_CONDITION } from './abi.js';
 
 // Adapter Polygon PoS (Amoy chainId 80002 / mainnet 137).
 //
@@ -205,6 +205,45 @@ export async function recordHandoff({ tokenId, to, amount, condition, reportHash
   ]);
 
   return { txHash, handoffTxHash, blockNumber, network, simulated: false };
+}
+
+/**
+ * Burn batch yang belum diserahkan ke distributor (mis. batch uji gladi).
+ *
+ * Contract tidak punya fungsi burn, jadi seluruh unit yang masih dipegang
+ * wallet recorder dikirim ke BURN_ADDRESS lewat safeTransferFrom ERC-1155.
+ * Catatan mintBatch (hash + CID) tetap ada di contract karena blockchain tidak
+ * bisa dihapus, tapi siapa pun bisa melihat bahwa tokennya sudah dimusnahkan:
+ * balanceOf(BURN_ADDRESS, tokenId) > 0.
+ *
+ * Idempoten: kalau recorder sudah tidak memegang unit dan BURN_ADDRESS sudah
+ * memegangnya, batch dianggap sudah di-burn tanpa transaksi baru.
+ */
+export async function burnBatch({ tokenId, onSent }) {
+  const { contract, wallet } = context();
+  const id = BigInt(tokenId);
+
+  let sisa;
+  let terbakar;
+  try {
+    [sisa, terbakar] = await Promise.all([contract.balanceOf(wallet.address, id), contract.balanceOf(BURN_ADDRESS, id)]);
+  } catch (err) {
+    throw terjemahkanError(err, 'balanceOf');
+  }
+
+  if (sisa === 0n) {
+    if (terbakar > 0n) {
+      return { txHash: null, amount: Number(terbakar), alreadyBurned: true, network, simulated: false };
+    }
+    throw new AppError(
+      409,
+      'CHAIN_NOT_HOLDER',
+      `Token #${tokenId} tidak lagi dipegang wallet recorder (sudah diserahkan?), jadi tidak bisa di-burn dari server.`
+    );
+  }
+
+  const r = await kirim('safeTransferFrom', [wallet.address, BURN_ADDRESS, id, sisa, '0x'], { onSent });
+  return { ...r, amount: Number(sisa + terbakar), alreadyBurned: false, network, simulated: false };
 }
 
 export async function getTxStatus(txHash) {

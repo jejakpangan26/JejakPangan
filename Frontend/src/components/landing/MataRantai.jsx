@@ -1,5 +1,5 @@
 import { Check, ShieldCheck, Sprout, Truck } from 'lucide-react';
-import TombolSegeraHadir from './TombolSegeraHadir';
+import TombolPindai from './TombolPindai';
 
 // Dari Figma "02 · Landing Page": "Dirancang untuk setiap mata rantai" dan
 // banner "Punya beras berlabel JejakPangan?".
@@ -69,7 +69,7 @@ export default function MataRantai() {
               Arahkan kamera HP ke QR Code pada kemasan — tanpa unduh aplikasi.
             </p>
           </div>
-          <TombolSegeraHadir className="shrink-0">Verifikasi Sekarang</TombolSegeraHadir>
+          <TombolPindai className="shrink-0">Verifikasi Sekarang</TombolPindai>
         </div>
       </div>
     </section>

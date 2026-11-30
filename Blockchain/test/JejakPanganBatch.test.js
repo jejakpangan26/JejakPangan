@@ -156,6 +156,48 @@ describe('JejakPanganBatch', function () {
     });
   });
 
+  // Contract tidak punya fungsi burn. Backend (services/burn.js) mem-burn batch
+  // uji dengan mengirim seluruh unit dari wallet recorder ke 0x...dEaD lewat
+  // safeTransferFrom ERC-1155 standar. Test ini memastikan cara itu jalan di
+  // contract yang sudah ter-deploy, tanpa perlu deploy ulang.
+  describe('burn lewat alamat mati (batch uji)', function () {
+    const DEAD = '0x000000000000000000000000000000000000dEaD';
+
+    it('minter mengirim seluruh unit ke 0x...dEaD; catatan mint tetap bisa dibaca', async function () {
+      const { c, minter, asMinter } = await deploy();
+      await asMinter.mintBatch(69n, 50n, HASH, CID);
+
+      await expect(asMinter.safeTransferFrom(minter.address, DEAD, 69n, 50n, '0x'))
+        .to.emit(c, 'TransferSingle')
+        .withArgs(minter.address, minter.address, DEAD, 69n, 50n);
+
+      expect(await c.balanceOf(minter.address, 69n)).to.equal(0n);
+      expect(await c.balanceOf(DEAD, 69n)).to.equal(50n);
+      const [dataHash, , , exists] = await c.verifyBatch(69n);
+      expect(exists).to.equal(true);
+      expect(dataHash).to.equal(HASH);
+    });
+
+    it('token yang sudah diserahkan ke distributor tidak bisa di-burn minter', async function () {
+      const { c, minter, distributor, asMinter } = await deploy();
+      await asMinter.mintBatch(70n, 10n, HASH, CID);
+      await asMinter.addHandoff(70n, distributor.address, 10n);
+      await expect(asMinter.safeTransferFrom(minter.address, DEAD, 70n, 10n, '0x')).to.be.revertedWithCustomError(
+        c,
+        'ERC1155InsufficientBalance'
+      );
+    });
+
+    it('alamat nol ditolak, karena itu dipakai 0x...dEaD', async function () {
+      const { c, minter, asMinter } = await deploy();
+      await asMinter.mintBatch(71n, 5n, HASH, CID);
+      await expect(asMinter.safeTransferFrom(minter.address, ethers.ZeroAddress, 71n, 5n, '0x')).to.be.revertedWithCustomError(
+        c,
+        'ERC1155InvalidReceiver'
+      );
+    });
+  });
+
   it('konstruktor menolak alamat nol', async function () {
     const { c, admin } = await deploy();
     const factory = await ethers.getContractFactory('JejakPanganBatch');

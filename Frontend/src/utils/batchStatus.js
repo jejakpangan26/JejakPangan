@@ -15,6 +15,9 @@ export const STATUS_LABEL = {
   on_chain_minted: 'Tercatat di blockchain',
   distributed: 'Diterima distributor',
   rejected: 'Ditolak',
+  // Batch yang dibatalkan setelah tercatat on-chain (mis. batch uji gladi).
+  // Disembunyikan dari daftar biasa; admin melihatnya lewat filter ini.
+  burned: 'Di-burn (dibatalkan permanen)',
 };
 
 export function getStatusLabel(status) {
@@ -47,8 +50,10 @@ export function getStatusStyle(status) {
         dot: 'bg-jp-krem',
       };
 
-    // Gagal: rejected (semua sumber -- quality, distributor, cancelled)
+    // Gagal: rejected (semua sumber -- quality, distributor, cancelled), dan
+    // burned (dibatalkan permanen setelah tercatat on-chain)
     case 'rejected':
+    case 'burned':
       return {
         bg: 'bg-jp-merah-tanah',
         text: 'text-jp-krem',

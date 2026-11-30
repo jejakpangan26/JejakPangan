@@ -88,6 +88,38 @@ Admin Pabrik (wallet) ─ daftar petani ─ daftar batch
 | `on_chain_minted` | Token ERC-1155 tercetak, QR bisa dibuat                                       |
 | `distributed`     | Diterima distributor                                                          |
 | `rejected`        | Ditolak.`rejectionSource`: `quality`, `distributor`, atau `cancelled` |
+| `burned`          | Dibatalkan permanen setelah tercatat (mis. batch uji). Lihat "Burn batch" di bawah |
+
+### Burn batch (batch uji)
+
+`POST /batches/:id/burn` (Admin Sistem saja), body `{ reason, confirmTokenId }`.
+Hanya untuk batch `on_chain_minted` yang belum diterima distributor. Contract
+tidak punya fungsi burn, jadi wallet recorder mengirim seluruh unit token ke
+alamat mati `0x000000000000000000000000000000000000dEaD` lewat
+`safeTransferFrom` ERC-1155 (`services/burn.js`). Catatan mint (hash + CID)
+tetap ada di contract, tapi siapa pun bisa melihat token itu sudah dimusnahkan
+lewat `balanceOf(0x...dEaD, tokenId)`.
+
+Setelah di-burn, batch tidak muncul di daftar (kecuali difilter
+`status=burned`), ringkasan, laporan bulanan, monitor IoT, maupun daftar alert.
+`GET /verify/:id` hanya mengirim badge `BURNED` beserta bukti transaksinya,
+tanpa data produk, dan `GET /qr/:id` menjawab 409. `confirmTokenId` harus sama
+dengan nomor batch sebagai pengaman salah klik.
+
+### Ringkasan sensor
+
+Hasil alat mutu (RiceGrader) yang diterima untuk batch diringkas
+(`services/sensor.js`: alat, sampel, waktu ukur, jumlah butir, nilai terukur)
+dan disimpan di metadata IPFS sebagai `properties.sensor`, bersama
+`properties.qualitySources` (sumber tiap parameter: `iot`/`manual`).
+Keduanya tidak termasuk `hashInput`, tapi ikut terkunci karena CID metadata
+tercatat di contract dan termasuk dalam hash v2, jadi tidak perlu hash v3.
+`GET /verify/:id` mengirim ringkasan yang sama, dan tombol "Periksa sendiri" di
+halaman verifikasi mencocokkannya di browser.
+
+`GET /health` menampilkan `verifyBaseUrl`, yaitu URL yang tercetak di QR. Cek
+nilainya sebelum mint pertama di lingkungan baru, karena URL itu ikut terkunci
+di metadata.
 
 **Operator tetap punya tombol "Giling Selesai"** sebagai jaring pengaman: kalau
 hasil IoT tidak datang dalam `IOT_RESULT_TIMEOUT_SEC` (5 menit), batch diproses

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, FileDown } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileDown, Flame } from 'lucide-react';
 import StatusPill from '../../components/pabrik/StatusPill';
 import ErrorState from '../../components/ErrorState';
 import SimulatedBadge from '../../components/SimulatedBadge';
+import QrBatch from '../../components/QrBatch';
 import api from '../../services/api';
 import { formatDate, formatDateTime, formatWeight, formatNumber } from '../../utils/format';
 import { getQualityClassLabel, QUALITY_PARAM_FALLBACK } from '../../utils/qualityClass';
@@ -24,6 +25,7 @@ const EVENT_LABEL = {
   handoff: 'Serah terima ke distributor',
   rejected: 'Batch ditolak',
   cancelled: 'Batch dibatalkan',
+  burned: 'Batch di-burn (dibatalkan permanen)',
 };
 
 // L13 (detail) -- `/dashboard/batch/:batchId`, usulan (user-flow.md bagian
@@ -41,6 +43,11 @@ const EVENT_LABEL = {
 // tersedia di sini hanya baca: buka explorer, unduh JSON batch (dirakit
 // FE dari respons GET /batches/:id -- tidak ada endpoint unduh CSV per
 // batch, kontrak-api.md bagian 2.5 / user-flow.md L13).
+//
+// Tambahan 1 Des 2026 (permintaan Aryabima): admin bisa melihat dan mengunduh
+// QR setiap batch yang tercatat, dan mem-burn batch tercatat yang belum
+// diterima distributor (mis. batch uji gladi). Burn adalah satu-satunya aksi
+// tulis di halaman ini dan dikunci dengan konfirmasi ketik ulang nomor batch.
 export default function DetailBatchAdmin() {
   const { batchId } = useParams();
 
@@ -48,6 +55,7 @@ export default function DetailBatchAdmin() {
   const [photos, setPhotos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -126,10 +134,32 @@ export default function DetailBatchAdmin() {
           </button>
         </div>
 
+        {notice && (
+          <div className="mb-3 flex items-start gap-2 p-3 bg-jp-hijau-muda border border-jp-hijau-garis rounded-lg text-jp-hijau-tua text-sm">
+            <CheckCircle2 aria-hidden="true" className="w-4 h-4 mt-0.5 shrink-0" />
+            <span>{notice}</span>
+          </div>
+        )}
+
         {batch.rejection && (
           <div className="mb-3 p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">
             <p className="font-medium">{batch.rejection.sourceLabel}</p>
             {batch.rejection.reason && <p className="mt-0.5">{batch.rejection.reason}</p>}
+          </div>
+        )}
+
+        {batch.burn && (
+          <div className="mb-3 p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">
+            <p className="font-medium">Di-burn {formatDateTime(batch.burn.burnedAt)}</p>
+            {batch.burn.reason && <p className="mt-0.5">Alasan: {batch.burn.reason}</p>}
+            <p className="mt-0.5">
+              Token dikirim ke alamat mati, batch tidak berlaku, dan tidak muncul di daftar, ringkasan, maupun laporan.
+            </p>
+            {batch.burn.explorerUrl && (
+              <a href={batch.burn.explorerUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block underline">
+                Lihat transaksi burn
+              </a>
+            )}
           </div>
         )}
 
@@ -202,6 +232,23 @@ export default function DetailBatchAdmin() {
         )}
       </Section>
 
+      {batch.qr && (
+        <Section>
+          <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-3">QR & label</h2>
+          <QrBatch batch={batch} />
+        </Section>
+      )}
+
+      {batch.availableActions?.includes('burn') && (
+        <BurnPanel
+          batch={batch}
+          onSelesai={(baru, pesan) => {
+            if (baru) setBatch(baru);
+            setNotice(pesan || `Batch #${batch.tokenId} sudah di-burn.`);
+          }}
+        />
+      )}
+
       <Section>
         <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-3">Riwayat</h2>
         {!batch.history || batch.history.length === 0 ? (
@@ -234,6 +281,119 @@ export default function DetailBatchAdmin() {
 
 function Section({ children }) {
   return <div className="rounded-xl border border-jp-hijau-garis bg-jp-krem p-4">{children}</div>;
+}
+
+// Burn: token batch dikirim ke alamat mati 0x...dEaD dan batch hilang dari
+// sistem (Backend services/burn.js). Tidak bisa dibatalkan, jadi butuh alasan,
+// ketik ulang nomor batch, dan centang pernyataan.
+function BurnPanel({ batch, onSelesai }) {
+  const [buka, setBuka] = useState(false);
+  const [alasan, setAlasan] = useState('');
+  const [konfirmasi, setKonfirmasi] = useState('');
+  const [paham, setPaham] = useState(false);
+  const [mengirim, setMengirim] = useState(false);
+  const [galat, setGalat] = useState('');
+
+  const siap = alasan.trim().length >= 3 && konfirmasi.trim() === String(batch.tokenId) && paham && !mengirim;
+
+  const kirim = async (e) => {
+    e.preventDefault();
+    if (!siap) return;
+    setMengirim(true);
+    setGalat('');
+    try {
+      // Menunggu transaksi terkonfirmasi di blockchain: bisa lebih lama dari
+      // batas 30 detik bawaan klien API.
+      const res = await api.post(
+        `/batches/${batch.batchId}/burn`,
+        { reason: alasan.trim(), confirmTokenId: Number(konfirmasi.trim()) },
+        { timeout: 150_000 }
+      );
+      onSelesai(res.data?.data ?? null, res.data?.message);
+    } catch (err) {
+      setGalat(err.friendlyMessage || 'Burn gagal. Coba lagi beberapa saat.');
+    } finally {
+      setMengirim(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-jp-merah-tanah bg-jp-krem p-4">
+      <h2 className="text-sm font-bold text-jp-merah-tanah uppercase tracking-wide mb-2">Burn batch</h2>
+      <p className="text-sm text-jp-hijau-tua">
+        Untuk batch yang tidak boleh beredar walau sudah tercatat, misalnya batch uji. Seluruh {batch.unitCount ?? ''} unit
+        token dikirim ke alamat mati, QR-nya tidak berlaku lagi, halaman verifikasi menampilkan &quot;DIBATALKAN&quot;, dan
+        batch hilang dari daftar, ringkasan, dan laporan. Catatan mint di blockchain tetap ada karena blockchain tidak bisa
+        dihapus.
+      </p>
+
+      {!buka ? (
+        <button
+          type="button"
+          onClick={() => setBuka(true)}
+          className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-jp-merah-tanah px-4 text-sm font-medium text-jp-merah-tanah hover:bg-jp-merah-muda"
+        >
+          <Flame aria-hidden="true" className="w-4 h-4" /> Burn batch ini...
+        </button>
+      ) : (
+        <form onSubmit={kirim} className="mt-3 flex flex-col gap-3">
+          <div>
+            <label htmlFor="alasan-burn" className="block text-xs font-bold text-jp-hijau-tua mb-1">
+              Alasan (hanya terlihat oleh admin)
+            </label>
+            <textarea
+              id="alasan-burn"
+              value={alasan}
+              onChange={(e) => setAlasan(e.target.value)}
+              maxLength={500}
+              rows={2}
+              placeholder="mis. Batch uji gladi, data sensor dummy"
+              className="w-full px-3 py-2 rounded-lg border border-jp-hijau-garis bg-jp-krem text-jp-hijau-tua text-sm focus:outline-none focus:border-jp-amber focus:ring-1 focus:ring-jp-amber"
+            />
+          </div>
+          <div>
+            <label htmlFor="konfirmasi-burn" className="block text-xs font-bold text-jp-hijau-tua mb-1">
+              Ketik <span className="font-mono">{batch.tokenId}</span> untuk konfirmasi
+            </label>
+            <input
+              id="konfirmasi-burn"
+              inputMode="numeric"
+              autoComplete="off"
+              value={konfirmasi}
+              onChange={(e) => setKonfirmasi(e.target.value)}
+              className="w-40 min-h-[40px] px-3 rounded-lg border border-jp-hijau-garis bg-jp-krem text-jp-hijau-tua text-sm focus:outline-none focus:border-jp-amber focus:ring-1 focus:ring-jp-amber"
+            />
+          </div>
+          <label className="flex items-start gap-2 text-sm text-jp-hijau-tua">
+            <input type="checkbox" checked={paham} onChange={(e) => setPaham(e.target.checked)} className="mt-1" />
+            Saya paham burn tidak bisa dibatalkan.
+          </label>
+          {galat && <p className="text-sm text-jp-merah-tanah">{galat}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={!siap}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-jp-merah-tanah px-4 text-sm font-bold text-jp-krem hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Flame aria-hidden="true" className="w-4 h-4" />
+              {mengirim ? 'Mencatat burn di blockchain...' : `Burn batch #${batch.tokenId}`}
+            </button>
+            <button
+              type="button"
+              disabled={mengirim}
+              onClick={() => {
+                setBuka(false);
+                setGalat('');
+              }}
+              className="min-h-[40px] px-4 rounded-lg text-sm text-jp-hijau-sekunder underline disabled:opacity-50"
+            >
+              Batal
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
 }
 
 function InfoRow({ label, value, full }) {

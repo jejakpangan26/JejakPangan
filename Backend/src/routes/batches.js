@@ -13,6 +13,7 @@ import { chain } from '../services/chain/index.js';
 import * as svc from '../services/batches.js';
 import { cancelBatch, inputQuality, registerBatch, requestFinish } from '../services/milling.js';
 import { commitBatch } from '../services/commit.js';
+import { burnBatch } from '../services/burn.js';
 import { acceptBatch, rejectBatch, ALASAN_TOLAK, KONDISI_TERIMA } from '../services/handoff.js';
 import { QUALITY_PARAMS, QUALITY_CLASS_LABEL } from '../services/quality.js';
 
@@ -52,7 +53,7 @@ const skemaDaftar = z.object({
   partnerBatchNo: z.string().max(100).nullable().optional(),
 });
 
-const STATUS = ['draft', 'queued', 'milling', 'iot_complete', 'on_chain_minted', 'distributed', 'rejected'];
+const STATUS = ['draft', 'queued', 'milling', 'iot_complete', 'on_chain_minted', 'distributed', 'rejected', 'burned'];
 
 const skemaFilter = z.object({
   status: z.enum(STATUS).optional(),
@@ -70,6 +71,12 @@ const skemaMutu = z
   .refine((o) => Object.keys(o).length > 0, 'Isi minimal satu parameter mutu');
 
 const skemaBatal = z.object({ reason: z.string().trim().min(3, 'Alasan pembatalan wajib diisi').max(500) });
+
+const skemaBurn = z.object({
+  reason: z.string().trim().min(3, 'Alasan burn wajib diisi').max(500),
+  // Nomor batch diketik ulang oleh admin sebagai konfirmasi (services/burn.js).
+  confirmTokenId: z.coerce.number({ message: 'Ketik nomor batch untuk konfirmasi' }).int().positive(),
+});
 
 const cidOpsional = z.string().regex(/^[a-zA-Z0-9]{10,128}$/, 'CID foto tidak valid').nullable().optional();
 
@@ -257,6 +264,20 @@ batchesRouter.post('/batches/:id/commit', requireAuth, requireRole(...OPERATOR),
     hasil.simulated
       ? 'Batch dikunci dalam MODE SIMULASI — belum tercatat di blockchain sungguhan.'
       : 'Batch berhasil dicatat ke blockchain.'
+  );
+});
+
+// Burn: membatalkan permanen batch yang sudah tercatat on-chain tapi belum
+// diterima distributor, misalnya batch uji gladi. Hanya Admin Sistem.
+batchesRouter.post('/batches/:id/burn', requireAuth, requireRole('admin'), async (req, res) => {
+  const { reason, confirmTokenId } = parseOrThrow(skemaBurn, req.body);
+  const { batch, chain: hasil } = await burnBatch(req.params.id, { reason, confirmTokenId, actorId: req.user.id });
+  return ok(
+    res,
+    { ...(await detail(req, batch)), chainResult: hasil },
+    hasil.simulated
+      ? `Batch #${batch.token_id} di-burn dalam MODE SIMULASI.`
+      : `Batch #${batch.token_id} di-burn. Token sudah dikirim ke alamat mati dan batch tidak berlaku lagi.`
   );
 });
 

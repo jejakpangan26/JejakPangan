@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { query } from '../../db/pool.js';
+import { BURN_ADDRESS } from './abi.js';
 
 // Adapter blockchain "simulasi".
 //
@@ -89,6 +90,22 @@ export async function recordHandoff({ batchUuid, tokenId, to, amount, condition,
   );
 
   return { txHash, handoffTxHash, network, simulated: true };
+}
+
+/** Burn: seluruh unit "dikirim" ke alamat mati, sama seperti adapter Polygon. */
+export async function burnBatch({ batchUuid, tokenId, amount, onSent }) {
+  const burnHash = sha(`burn:${tokenId}`);
+  const txHash = fakeTx('burn', tokenId, burnHash);
+  if (onSent) await onSent(txHash);
+
+  const { rowCount } = await query(
+    `INSERT INTO chain_records (batch_id, token_id, event_type, data_hash, unit_count, to_address, tx_hash, network)
+     VALUES ($1, $2, 'burn', $3, $4, $5, $6, 'simulated')
+     ON CONFLICT (batch_id, event_type, data_hash) DO NOTHING`,
+    [batchUuid, tokenId, burnHash, amount, BURN_ADDRESS.toLowerCase(), txHash]
+  );
+
+  return { txHash, amount, alreadyBurned: rowCount === 0, network, simulated: true };
 }
 
 export async function getTxStatus(txHash) {

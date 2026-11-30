@@ -8,6 +8,7 @@ const DAFTAR = [
   [/^\/$/, null],
   [/^\/login\/?$/, 'Masuk'],
   [/^\/verify\/[^/]+/, 'Verifikasi Beras'],
+  [/^\/pindai\/?$/, 'Pindai QR Beras'],
   [/^\/distributor/, 'Batch Distributor'],
   [/^\/pabrik\/batch\/baru/, 'Batch Baru'],
   [/^\/pabrik\/batch\/[^/]+/, 'Detail Batch'],

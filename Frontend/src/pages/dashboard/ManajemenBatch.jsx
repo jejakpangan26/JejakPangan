@@ -1,9 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, ChevronDown, QrCode } from 'lucide-react';
 import StatusPill from '../../components/pabrik/StatusPill';
 import SimulatedBadge from '../../components/SimulatedBadge';
 import ErrorState from '../../components/ErrorState';
+import DialogQr from '../../components/DialogQr';
 import api from '../../services/api';
 import { formatDate, formatWeight } from '../../utils/format';
 import { getQualityClassLabel } from '../../utils/qualityClass';
@@ -24,8 +25,11 @@ const EMPTY_FILTERS = {
 // dan 5). Data dan filter sama dengan L07 (pabrik/DaftarBatch.jsx, Chat 4),
 // tapi Admin Sistem hanya baca di sini (T13) -- tidak ada tombol "Batch
 // baru" atau aksi lain, hanya tautan ke detail baca-saja
-// (DetailBatchAdmin.jsx).
+// (DetailBatchAdmin.jsx). Sejak 1 Des 2026 setiap batch yang tercatat punya
+// tombol QR (dialog: pratinjau, unduh PNG/SVG, buka halaman verifikasi).
+// Batch yang di-burn tidak tampil kecuali dipilih lewat filter status.
 export default function ManajemenBatch() {
+  const [qrBatch, setQrBatch] = useState(null);
   const [varieties, setVarieties] = useState(VARIETY_FALLBACK);
   // ?status=... dari tautan tahap alur di Ringkasan langsung jadi filter.
   const [searchParams] = useSearchParams();
@@ -185,10 +189,10 @@ export default function ManajemenBatch() {
         <>
           <ul className="flex flex-col gap-2 sm:hidden">
             {items.map((batch) => (
-              <li key={batch.batchId}>
+              <li key={batch.batchId} className="flex items-stretch rounded-xl border border-jp-hijau-garis bg-jp-krem overflow-hidden">
                 <Link
                   to={`/dashboard/batch/${batch.batchId}`}
-                  className="block rounded-xl border border-jp-hijau-garis bg-jp-krem p-4 hover:bg-jp-hijau-muda transition-colors"
+                  className="block min-w-0 flex-1 p-4 hover:bg-jp-hijau-muda transition-colors"
                 >
                   <div className="flex items-center gap-2 mb-1 flex-wrap">
                     <p className="font-medium text-jp-hijau-tua">#{batch.tokenId}</p>
@@ -207,6 +211,16 @@ export default function ManajemenBatch() {
                     <p className="text-xs text-jp-merah-tanah mt-1">{batch.rejection.sourceLabel}</p>
                   )}
                 </Link>
+                {batch.qr && (
+                  <button
+                    type="button"
+                    onClick={() => setQrBatch(batch)}
+                    aria-label={`Lihat QR batch #${batch.tokenId}`}
+                    className="flex w-14 shrink-0 items-center justify-center border-l border-jp-hijau-garis text-jp-hijau-tua hover:bg-jp-hijau-muda"
+                  >
+                    <QrCode aria-hidden="true" className="w-5 h-5" />
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -221,6 +235,7 @@ export default function ManajemenBatch() {
                   <th className="px-3 py-2 text-xs font-medium text-jp-hijau-sekunder">Panen</th>
                   <th className="px-3 py-2 text-xs font-medium text-jp-hijau-sekunder">Berat</th>
                   <th className="px-3 py-2 text-xs font-medium text-jp-hijau-sekunder">Mutu</th>
+                  <th className="px-3 py-2 text-xs font-medium text-jp-hijau-sekunder">QR</th>
                 </tr>
               </thead>
               <tbody>
@@ -242,6 +257,20 @@ export default function ManajemenBatch() {
                       {batch.quality?.qualityClass ? getQualityClassLabel(batch.quality.qualityClass) : '-'}
                       {batch.rejection && (
                         <span className="block text-xs text-jp-merah-tanah">{batch.rejection.sourceLabel}</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      {batch.qr ? (
+                        <button
+                          type="button"
+                          onClick={() => setQrBatch(batch)}
+                          aria-label={`Lihat QR batch #${batch.tokenId}`}
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-jp-hijau-garis px-2 text-xs font-medium text-jp-hijau-tua hover:bg-jp-krem"
+                        >
+                          <QrCode aria-hidden="true" className="w-4 h-4" /> QR
+                        </button>
+                      ) : (
+                        <span className="text-jp-hijau-nonaktif">-</span>
                       )}
                     </td>
                   </tr>
@@ -275,6 +304,8 @@ export default function ManajemenBatch() {
           </button>
         </div>
       )}
+
+      <DialogQr batch={qrBatch} onTutup={() => setQrBatch(null)} />
     </div>
   );
 }
