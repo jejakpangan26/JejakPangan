@@ -550,8 +550,8 @@ function HistorySection({ history }) {
     <Section>
       <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-3">Riwayat</h2>
       <ol className="flex flex-col gap-3">
-        {[...history].reverse().map((event, i) => (
-          <li key={i} className="flex gap-3">
+        {[...history].reverse().map((event) => (
+          <li key={`${event.eventType}-${event.createdAt}`} className="flex gap-3">
             <div className="w-2 h-2 mt-1.5 rounded-full bg-jp-hijau-tua shrink-0" />
             <div className="min-w-0">
               <p className="text-sm text-jp-hijau-tua">{EVENT_LABEL[event.eventType] ?? event.eventType}</p>
@@ -652,8 +652,9 @@ function ActionsFooter({ batch, actions, onChanged }) {
 
       {showCancelDialog && (
         <form onSubmit={handleCancel} className="flex flex-col gap-2">
-          <label className="text-sm font-medium text-jp-hijau-tua">Alasan pembatalan</label>
+          <label htmlFor="batal-alasan" className="text-sm font-medium text-jp-hijau-tua">Alasan pembatalan</label>
           <textarea
+            id="batal-alasan"
             rows={3}
             value={reason}
             onChange={(e) => {

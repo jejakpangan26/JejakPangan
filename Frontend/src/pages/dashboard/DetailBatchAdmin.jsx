@@ -255,8 +255,8 @@ export default function DetailBatchAdmin() {
           <p className="text-sm text-jp-hijau-sekunder">Belum ada riwayat.</p>
         ) : (
           <ol className="flex flex-col gap-3">
-            {[...batch.history].reverse().map((event, i) => (
-              <li key={i} className="flex gap-3">
+            {[...batch.history].reverse().map((event) => (
+              <li key={`${event.eventType}-${event.createdAt}`} className="flex gap-3">
                 <div className="w-2 h-2 mt-1.5 rounded-full bg-jp-hijau-tua shrink-0" />
                 <div className="min-w-0">
                   <p className="text-sm text-jp-hijau-tua">{EVENT_LABEL[event.eventType] ?? event.eventType}</p>

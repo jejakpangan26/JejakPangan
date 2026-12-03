@@ -120,8 +120,8 @@ export default function DaftarBatch() {
         {showFilters && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl border border-jp-hijau-garis bg-jp-krem">
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-jp-hijau-sekunder">Status</label>
-              <select value={filters.status} onChange={updateFilter('status')} className={selectCls}>
+              <label htmlFor="pabrik-filter-status" className="text-xs font-medium text-jp-hijau-sekunder">Status</label>
+              <select id="pabrik-filter-status" value={filters.status} onChange={updateFilter('status')} className={selectCls}>
                 <option value="">Semua status</option>
                 {Object.entries(STATUS_LABEL).map(([value, label]) => (
                   <option key={value} value={value}>
@@ -131,8 +131,8 @@ export default function DaftarBatch() {
               </select>
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-jp-hijau-sekunder">Varietas</label>
-              <select value={filters.riceVariety} onChange={updateFilter('riceVariety')} className={selectCls}>
+              <label htmlFor="pabrik-filter-varietas" className="text-xs font-medium text-jp-hijau-sekunder">Varietas</label>
+              <select id="pabrik-filter-varietas" value={filters.riceVariety} onChange={updateFilter('riceVariety')} className={selectCls}>
                 <option value="">Semua varietas</option>
                 {varieties.map((v) => (
                   <option key={v} value={v}>
@@ -142,8 +142,9 @@ export default function DaftarBatch() {
               </select>
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-jp-hijau-sekunder">ID Petani</label>
+              <label htmlFor="pabrik-filter-petani" className="text-xs font-medium text-jp-hijau-sekunder">ID Petani</label>
               <input
+                id="pabrik-filter-petani"
                 type="text"
                 value={filters.farmerId}
                 onChange={updateFilter('farmerId')}
@@ -153,12 +154,12 @@ export default function DaftarBatch() {
             </div>
             <div />
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-jp-hijau-sekunder">Panen dari</label>
-              <input type="date" value={filters.dariTanggal} onChange={updateFilter('dariTanggal')} className={selectCls} />
+              <label htmlFor="pabrik-filter-dari" className="text-xs font-medium text-jp-hijau-sekunder">Panen dari</label>
+              <input id="pabrik-filter-dari" type="date" value={filters.dariTanggal} onChange={updateFilter('dariTanggal')} className={selectCls} />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-jp-hijau-sekunder">Panen sampai</label>
-              <input type="date" value={filters.sampaiTanggal} onChange={updateFilter('sampaiTanggal')} className={selectCls} />
+              <label htmlFor="pabrik-filter-sampai" className="text-xs font-medium text-jp-hijau-sekunder">Panen sampai</label>
+              <input id="pabrik-filter-sampai" type="date" value={filters.sampaiTanggal} onChange={updateFilter('sampaiTanggal')} className={selectCls} />
             </div>
             <button
               type="button"

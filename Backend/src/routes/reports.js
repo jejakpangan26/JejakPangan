@@ -4,6 +4,7 @@ import { ok } from '../lib/response.js';
 import { parseOrThrow } from '../lib/validate.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { query } from '../db/pool.js';
+import { tulisCsv } from '../lib/csv.js';
 import { pdfLaporanBulanan, pdfLaporanPenolakan } from '../services/laporanPdf.js';
 
 export const reportsRouter = Router();
@@ -12,14 +13,9 @@ const STATUS = ['draft', 'queued', 'milling', 'iot_complete', 'on_chain_minted',
 const camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
 function kirimCsv(res, nama, header, baris) {
-  const escape = (v) => {
-    const s = v === null || v === undefined ? '' : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
   res.set('Content-Type', 'text/csv; charset=utf-8');
   res.set('Content-Disposition', `attachment; filename="${nama}"`);
-  // BOM supaya Excel membaca UTF-8 dengan benar (nama desa beraksen, dll.).
-  return res.send('﻿' + [header.join(','), ...baris.map((r) => r.map(escape).join(','))].join('\n'));
+  return res.send(tulisCsv(header, baris));
 }
 
 function kirimPdf(res, nama, isi) {

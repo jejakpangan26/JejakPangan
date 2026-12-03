@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { bandingkanKodeUnit } from '../src/lib/urut.js';
 import { computeHash, inputFromRow, publicHashInput, HASH_VERSION, NA } from '../src/services/hash/v2.js';
 import { CURRENT_HASH_VERSION, hashFromRow } from '../src/services/hash/index.js';
 
@@ -96,12 +97,12 @@ describe('golden vectors hash v2', () => {
 describe('isi payload sesuai PRD v1.2', () => {
   it('memuat tepat field PRD + hashVersion, tanpa nama petani dan tanpa salt', () => {
     const { payload } = computeHash(INPUT);
-    expect(Object.keys(payload).sort()).toEqual(
+    expect(Object.keys(payload).sort(bandingkanKodeUnit)).toEqual(
       [
         'batchId', 'brokenGrainPct', 'farmerId', 'foreignMatterPct', 'harvestDate', 'hashVersion', 'headRicePct',
         'ipfsCID', 'menirPct', 'millingDegreePct', 'moistureContentPct', 'paddyGrainPer100g', 'qualityClass',
         'riceVariety', 'unitCount', 'weightKg',
-      ].sort()
+      ].sort(bandingkanKodeUnit)
     );
   });
 

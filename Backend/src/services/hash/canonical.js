@@ -15,6 +15,8 @@
 //   - tanpa spasi, tanpa newline
 //   - undefined ditolak (beda dengan JSON.stringify yang diam-diam membuangnya)
 
+import { bandingkanKodeUnit } from '../../lib/urut.js';
+
 export function canonicalize(value) {
   if (value === null) return 'null';
 
@@ -40,7 +42,7 @@ export function canonicalize(value) {
   }
 
   if (type === 'object') {
-    const keys = Object.keys(value).sort();
+    const keys = Object.keys(value).sort(bandingkanKodeUnit);
     const parts = keys.map(
       (k) => `${JSON.stringify(k.normalize('NFC'))}:${canonicalize(value[k])}`
     );

@@ -12,16 +12,22 @@ export default function DialogQr({ batch, onTutup }) {
     if (batch && d && !d.open) d.showModal();
   }, [batch]);
 
+  // Klik di luar kotak (area backdrop) menutup dialog. Hanya pelengkap untuk
+  // mouse: keyboard menutup dengan Esc (bawaan <dialog>) dan tombol Tutup.
+  useEffect(() => {
+    const d = ref.current;
+    if (!batch || !d) return undefined;
+    const klik = (e) => e.target === d && d.close();
+    d.addEventListener('click', klik);
+    return () => d.removeEventListener('click', klik);
+  }, [batch]);
+
   if (!batch) return null;
 
   return (
     <dialog
       ref={ref}
       onClose={onTutup}
-      // Klik di luar kotak (area backdrop) menutup dialog.
-      onClick={(e) => {
-        if (e.target === e.currentTarget) e.currentTarget.close();
-      }}
       aria-labelledby="judul-dialog-qr"
       className="m-auto w-[min(92vw,400px)] rounded-2xl border border-jp-hijau-garis bg-jp-krem p-0 text-jp-hijau-tua backdrop:bg-black/40"
     >

@@ -122,9 +122,9 @@ export default function PadiHero({ className, refSvg }) {
         return (
           <g key={`malai-${t.ax}`} style={goyang(LENTUR_TANGKAI)}>
             <path d={kurva} fill="none" stroke={W.daunTerang} strokeWidth="3" strokeLinecap="round" />
-            {butir.map((b, i) => (
+            {butir.map((b) => (
               <path
-                key={i}
+                key={`${b.x.toFixed(2)},${b.y.toFixed(2)}`}
                 // Butir bentuk tetes: runcing di pangkal, bulat di ujung.
                 d="M 0 -11 C 5 -6 7.5 2 6 7 C 4.5 11.5 -4.5 11.5 -6 7 C -7.5 2 -5 -6 0 -11 Z"
                 transform={`translate(${b.x} ${b.y}) rotate(${b.sudut})`}

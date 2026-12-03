@@ -28,6 +28,7 @@ import { Contract, JsonRpcProvider, Network, Wallet, formatEther, formatUnits, g
 import { config } from '../src/config.js';
 import { pool } from '../src/db/pool.js';
 import { JEJAKPANGAN_BATCH_ABI } from '../src/services/chain/abi.js';
+import { bandingkanKodeUnit } from '../src/lib/urut.js';
 
 const SEMUA_BAGIAN = ['db', 'chain', 'ipfs', 'iot'];
 const { values: opsi } = parseArgs({
@@ -139,7 +140,7 @@ async function cekDatabase() {
 
     const berkas = (await readdir(fileURLToPath(new URL('../db/migrations/', import.meta.url))))
       .filter((f) => f.endsWith('.sql'))
-      .sort();
+      .sort(bandingkanKodeUnit);
     const sudah = new Set((await client.query('select filename from schema_migrations')).rows.map((r) => r.filename));
     const belum = berkas.filter((f) => !sudah.has(f));
     if (belum.length) lapor('GAGAL', `${belum.length} migrasi belum dijalankan: ${belum.join(', ')}`, 'Jalankan: npm run migrate --workspace Backend');
