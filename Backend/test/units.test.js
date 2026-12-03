@@ -16,7 +16,8 @@ import { newFarmerId } from '../src/lib/ids.js';
 import { fetchFromGateway } from '../src/services/ipfs/pinata.js';
 
 describe('Sign-In with Ethereum (EIP-4361)', () => {
-  const wallet = new Wallet('0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d');
+  // Wallet acak: test hanya butuh pasangan kunci yang konsisten, bukan alamat tertentu.
+  const wallet = Wallet.createRandom();
   const pesan = buildSiweMessage({
     domain: 'localhost:5173',
     address: wallet.address,

@@ -74,6 +74,13 @@ const BATAS_5XX = 30;
 
 const bulat2 = (x) => Math.round(x * 100) / 100;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
+// Tanpa regex (mencegah backtracking); skrip ini berdiri sendiri di Pi, jadi
+// tidak meng-import Backend/src/lib/url.js.
+const tanpaGarisMiringAkhir = (s) => {
+  let akhir = s.length;
+  while (akhir > 0 && s[akhir - 1] === '/') akhir -= 1;
+  return s.slice(0, akhir);
+};
 
 // ricegrader/<device_id>/telemetry -> <device_id>
 export function deviceDariTopik(topic) {
@@ -316,7 +323,7 @@ async function main() {
     return;
   }
 
-  const api = (process.env.JP_API_URL ?? '').replace(/\/+$/, '');
+  const api = tanpaGarisMiringAkhir(process.env.JP_API_URL ?? '');
   const kunci = process.env.JP_IOT_KEY ?? '';
   if (!api || !kunci) {
     console.error('JP_API_URL dan JP_IOT_KEY wajib diisi. Lihat Backend/README.md, bagian "Jembatan RiceGrader".');

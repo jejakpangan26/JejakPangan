@@ -29,8 +29,8 @@ const PIN = '123456';
 
 // Wallet Admin Pabrik demo = akun #1 bawaan Hardhat. Kunci privatnya
 // DIKETAHUI PUBLIK (tercetak di dokumentasi Hardhat), jadi aman dipakai untuk
-// login uji coba di MetaMask, dan TIDAK BOLEH menerima dana sungguhan:
-//   0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
+// login uji coba di MetaMask, dan TIDAK BOLEH menerima dana sungguhan. Kuncinya
+// dicetak `npx hardhat node` (akun #1); sengaja tidak ditulis di repo.
 const WALLET_DEMO = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8';
 
 const USERS = [

@@ -1,6 +1,6 @@
 // Login Admin Pabrik (wallet / SIWE) tanpa Frontend dan tanpa MetaMask, untuk QA.
 //
-//   npm run login:wallet --workspace Backend                    (tanpa opsi)
+//   LOGIN_WALLET_KEY=0x<kunci> npm run login:wallet --workspace Backend
 //   node Backend/scripts/login-wallet.mjs --key 0x<kunci> --api http://localhost:5000/api/v1
 //   node Backend/scripts/login-wallet.mjs --detail      (+ nonce & tanda tangan yang dipakai)
 //   node Backend/scripts/login-wallet.mjs --sign-only   (tanda tangani saja, verify manual)
@@ -16,22 +16,30 @@
 // pesannya, kirim tanda tangannya. Mencetak token JWT untuk header
 // "Authorization: Bearer <token>".
 //
-// Tanpa --key dipakai akun demo Admin Pabrik (akun #1 Hardhat). Kuncinya
-// DIPUBLIKASIKAN Hardhat: hanya untuk uji lokal, jangan pernah dipakai di
-// Amoy atau mainnet.
+// Kunci privat diambil dari --key atau env LOGIN_WALLET_KEY, tidak pernah
+// ditulis di repo. Untuk akun demo Admin Pabrik (akun #1 Hardhat, wallet seed
+// db/seed.mjs), salin kunci akun #1 yang dicetak `npx hardhat node`. Kunci itu
+// DIPUBLIKASIKAN Hardhat: hanya untuk uji lokal, jangan pernah dipakai di Amoy
+// atau mainnet.
 import { parseArgs } from 'node:util';
 import { Wallet } from 'ethers';
 
-const KUNCI_DEMO = '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d';
-
 const { values: opsi } = parseArgs({
   options: {
-    key: { type: 'string', default: KUNCI_DEMO },
+    key: { type: 'string', default: process.env.LOGIN_WALLET_KEY ?? '' },
     api: { type: 'string', default: 'http://localhost:5000/api/v1' },
     detail: { type: 'boolean', default: false },
     'sign-only': { type: 'boolean', default: false },
   },
 });
+
+if (!opsi.key) {
+  console.error(
+    'Kunci privat belum diberikan. Pakai --key 0x<kunci> atau env LOGIN_WALLET_KEY.\n' +
+      'Akun demo Admin Pabrik = akun #1 yang dicetak `npx hardhat node` (workspace Blockchain).'
+  );
+  process.exit(1);
+}
 
 const wallet = new Wallet(opsi.key);
 const kirim = async (path, body) => {

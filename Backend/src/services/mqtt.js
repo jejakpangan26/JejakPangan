@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import mqtt from 'mqtt';
 import { config } from '../config.js';
 import { logger } from '../lib/logger.js';
+import { samarkanKredensial } from '../lib/url.js';
 
 // ═══════════════════════════════════════════════════════════════════════
 // Kontrak topik MQTT (PRD v1.2 §5.1: Mosquitto)
@@ -71,7 +72,7 @@ export function startMqtt(handlers) {
   const filters = [...KIND].map((kind) => `${config.MQTT_TOPIC_PREFIX}/devices/+/${kind}`);
 
   client.on('connect', () => {
-    logger.info({ broker: config.MQTT_URL.replace(/\/\/[^@]*@/, '//***@') }, 'MQTT tersambung');
+    logger.info({ broker: samarkanKredensial(config.MQTT_URL) }, 'MQTT tersambung');
     client.subscribe(filters, { qos: 1 }, (err) => {
       if (err) logger.error({ err }, 'Gagal subscribe topik MQTT');
     });

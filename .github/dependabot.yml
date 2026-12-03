@@ -31,6 +31,13 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    ignore:
+      # @reown/appkit 2.0.0 mengunci @x402/core|evm|svm 2.26.0, yang terkena
+      # advisory high (rentan s.d. 2.28.0), sehingga job audit gagal (PR #3).
+      # Tetap di 1.8.x sampai rilis 2.x menarik @x402 >= 2.29. Cek dengan:
+      #   npm view @reown/appkit-utils@latest dependencies
+      - dependency-name: "@reown/*"
+        update-types: ["version-update:semver-major"]
     groups:
       # Paket yang harus naik bersamaan, termasuk saat major.
       reown-appkit:
@@ -57,3 +64,20 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+
+  # Versi action di .github/workflows. Action lama berjalan di Node 20 yang
+  # sudah dihentikan GitHub; PR ini menjaga semuanya tetap di versi terbaru.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Asia/Jakarta
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
