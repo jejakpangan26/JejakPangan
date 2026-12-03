@@ -71,7 +71,12 @@ const unggah = await fetch(`${API}/pinning/pinJSONToIPFS`, {
 });
 if (!unggah.ok) batal(`Uji unggah ditolak Pinata (HTTP ${unggah.status}). Key butuh izin pinJSONToIPFS dan pinFileToIPFS. JWT tidak dipasang.`);
 const { IpfsHash } = await unggah.json();
-const hapus = await fetch(`${API}/pinning/unpin/${IpfsHash}`, { method: 'DELETE', headers: H, signal: AbortSignal.timeout(15_000) });
+// CID dari respons dicek dulu sebelum masuk path URL: hanya huruf dan angka
+// (CIDv0/v1 base58/base32), supaya tidak bisa membelokkan request ke jalur lain.
+if (typeof IpfsHash !== 'string' || !/^[A-Za-z0-9]{10,100}$/.test(IpfsHash)) {
+  batal('Pinata mengembalikan CID yang tidak dikenali. JWT tidak dipasang.');
+}
+const hapus = await fetch(`${API}/pinning/unpin/${encodeURIComponent(IpfsHash)}`, { method: 'DELETE', headers: H, signal: AbortSignal.timeout(15_000) });
 
 // Ganti baris PINATA_JWT (atau tambahkan), pertahankan akhir baris file.
 const lama = readFileSync(BERKAS_ENV, 'utf8');

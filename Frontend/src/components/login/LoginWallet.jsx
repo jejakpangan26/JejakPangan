@@ -156,7 +156,7 @@ function pesanGalatServer(err, langkah) {
 }
 
 const KELAS_TOMBOL_UTAMA =
-  'w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-jp-hijau-tua text-jp-krem font-medium rounded-full hover:opacity-90 active:scale-[0.98] transition-all shadow-sm disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100';
+  'w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-jp-hijau-tua text-jp-krem font-medium rounded-full hover:opacity-90 active:scale-[0.98] transition-[opacity,transform] shadow-sm disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100';
 const KELAS_TOMBOL_KEDUA =
   'w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-white border border-jp-hijau-garis text-jp-hijau-tua font-medium rounded-full hover:bg-jp-hijau-muda transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
 
@@ -360,10 +360,11 @@ export default function LoginWallet({ next }) {
     });
   };
 
-  // Callback langganan selalu memanggil versi `jalankanHp` terbaru.
+  // Callback langganan selalu memanggil versi `jalankanHp` terbaru. Galat
+  // yang lolos (mis. dari getWalletProvider) tetap tampil sebagai pesan gagal.
   const jalankanHpRef = useRef(jalankanHp);
   useEffect(() => {
-    jalankanHpRef.current = jalankanHp;
+    jalankanHpRef.current = (alamat) => jalankanHp(alamat).catch(() => gagal({ teks: PESAN.walletGagal }));
   });
 
   // Lanjut ke tantangan begitu wallet HP terhubung, hanya bila koneksi itu
@@ -374,7 +375,8 @@ export default function LoginWallet({ next }) {
       if (!menungguKoneksi.current || !alamat) return false;
       menungguKoneksi.current = false;
       appKit.close();
-      jalankanHpRef.current(alamat);
+      // Galatnya sudah ditangani di jalankanHpRef.
+      void jalankanHpRef.current(alamat);
       return true;
     };
 
@@ -450,7 +452,7 @@ export default function LoginWallet({ next }) {
     penggunaMulai.current = true;
     tandaiMulai(true);
     if (!baruDiputus && hpTerhubung && alamatHp) {
-      jalankanHp(alamatHp);
+      jalankanHp(alamatHp).catch(() => gagal({ teks: PESAN.walletGagal }));
       return;
     }
     menungguKoneksi.current = true;

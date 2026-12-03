@@ -41,16 +41,38 @@ if (!opsi.key) {
   process.exit(1);
 }
 
+// --api hanya boleh alamat http(s) yang valid; protokol lain (file:, data:)
+// dan teks acak ditolak sebelum dipakai untuk request.
+let dasarApi;
+try {
+  dasarApi = new URL(opsi.api);
+} catch {
+  dasarApi = null;
+}
+if (!dasarApi || !['http:', 'https:'].includes(dasarApi.protocol)) {
+  console.error('--api harus alamat http(s), misalnya http://localhost:5000/api/v1');
+  process.exit(1);
+}
+const API = dasarApi.href.endsWith('/') ? dasarApi.href.slice(0, -1) : dasarApi.href;
+
+// Teks dari server dicetak tanpa karakter kontrol (baris baru, escape ANSI),
+// supaya respons tidak bisa memalsukan baris log.
+const aman = (v) =>
+  Array.from(String(v ?? ''), (c) => {
+    const k = c.codePointAt(0);
+    return k < 32 || k === 127 ? ' ' : c;
+  }).join('');
+
 const wallet = new Wallet(opsi.key);
 const kirim = async (path, body) => {
-  const res = await fetch(`${opsi.api}${path}`, {
+  const res = await fetch(`${API}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    console.error(`${path} gagal (${res.status}): ${json.message ?? ''} ${JSON.stringify(json.error ?? {})}`);
+    console.error(`${path} gagal (${res.status}): ${aman(json.message)} ${aman(JSON.stringify(json.error ?? {}))}`);
     process.exit(1);
   }
   return json.data;
@@ -61,19 +83,19 @@ try {
   const signature = await wallet.signMessage(tantangan.message);
   const bodyVerify = JSON.stringify({ nonce: tantangan.nonce, signature });
   if (opsi['sign-only']) {
-    console.log(`Tantangan ditandatangani, BELUM dikirim. Berlaku sampai ${tantangan.expiresAt}.`);
-    console.log(`Kirim ke POST ${opsi.api}/auth/wallet/verify dengan body:
+    console.log(`Tantangan ditandatangani, BELUM dikirim. Berlaku sampai ${aman(tantangan.expiresAt)}.`);
+    console.log(`Kirim ke POST ${API}/auth/wallet/verify dengan body:
 `);
     console.log(bodyVerify);
     process.exit(0);
   }
   const hasil = await kirim('/auth/wallet/verify', { nonce: tantangan.nonce, signature });
-  console.log(`Masuk sebagai ${hasil.user.name} (${hasil.user.role}), wallet ${wallet.address}\n`);
-  console.log(hasil.token);
+  console.log(`Masuk sebagai ${aman(hasil.user.name)} (${aman(hasil.user.role)}), wallet ${wallet.address}\n`);
+  console.log(aman(hasil.token));
   if (opsi.detail) console.log(`
 Body verify yang sudah dipakai (kirim ulang untuk uji tantangan dipakai dua kali):
 ${bodyVerify}`);
 } catch (err) {
-  console.error(`Tidak bisa menghubungi ${opsi.api}: ${err.cause?.code ?? err.message}. Server sudah jalan?`);
+  console.error(`Tidak bisa menghubungi ${API}: ${err.cause?.code ?? err.message}. Server sudah jalan?`);
   process.exit(1);
 }

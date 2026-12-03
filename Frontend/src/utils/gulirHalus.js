@@ -22,7 +22,7 @@ export function gulirKe(id, durasi = DURASI_GULIR_MS) {
   if (!el) return;
 
   // scroll-margin-top (scroll-mt-24) menjaga judul tidak tertutup navbar sticky.
-  const jarakAtas = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+  const jarakAtas = Number.parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
   const tujuan = Math.max(0, el.getBoundingClientRect().top + window.scrollY - jarakAtas);
   const awal = window.scrollY;
 

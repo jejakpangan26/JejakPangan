@@ -32,7 +32,8 @@ async function putuskanWallet() {
 // tertutup), lalu putus wallet di latar.
 export function keluar(alasan = 'keluar') {
   useAuthStore.getState().logout(alasan);
-  putuskanWallet();
+  // Sengaja tidak ditunggu; putuskanWallet menangani kegagalannya sendiri.
+  void putuskanWallet();
 }
 
 // Menutup sesi tepat saat batas 1 jam habis. Timer di tab latar bisa
