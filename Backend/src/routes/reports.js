@@ -83,7 +83,7 @@ reportsRouter.get('/reports/summary', requireAuth, requireRole('admin'), async (
 });
 
 const skemaBulan = z.object({
-  month: z.string().regex(/^\d{4}-\d{2}$/, 'month harus format YYYY-MM').optional(),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'month harus format YYYY-MM').optional(),
   format: z.enum(['json', 'csv', 'pdf']).default('json'),
 });
 

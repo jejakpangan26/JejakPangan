@@ -41,6 +41,10 @@
     "mocha": {
       "glob": "^14.0.2",
       "minimatch": "^11.0.5"
+    },
+    "ws": "^8.23.0",
+    "@walletconnect/jsonrpc-ws-connection": {
+      "ws": "^7.5.14"
     }
   }
 }
