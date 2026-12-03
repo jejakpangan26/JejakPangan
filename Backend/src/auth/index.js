@@ -21,12 +21,17 @@ export function getProvider(id) {
   return PROVIDERS[id];
 }
 
+// Algoritma dikunci, supaya token dengan header "alg" lain (mis. "none" atau
+// RS256 yang memakai secret sebagai kunci publik) ditolak saat verifikasi.
+const JWT_ALG = 'HS256';
+
 export function issueToken({ userId, role, name, method }) {
   return jwt.sign({ sub: userId, role, name, idp: method }, config.JWT_SECRET, {
+    algorithm: JWT_ALG,
     expiresIn: config.JWT_EXPIRES_IN,
   });
 }
 
 export function verifyToken(token) {
-  return jwt.verify(token, config.JWT_SECRET);
+  return jwt.verify(token, config.JWT_SECRET, { algorithms: [JWT_ALG] });
 }

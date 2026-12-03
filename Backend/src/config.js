@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 import { resolveSsl } from './db/ssl.js';
+import { tanpaGarisMiringAkhir } from './lib/url.js';
 
 // .env selalu dibaca dari folder Backend/, bukan dari cwd. Tanpa ini,
 // `node Backend/src/index.js` yang dijalankan dari root repo gagal dengan
@@ -149,7 +150,7 @@ export const config = {
   databaseSsl: resolveSsl(env.DATABASE_URL, env.DATABASE_SSL),
   chainMinPriorityGwei:
     env.CHAIN_MIN_PRIORITY_GWEI === '' ? (isPolygonNetwork ? 30 : 0) : Number(env.CHAIN_MIN_PRIORITY_GWEI),
-  publicVerifyBaseUrl: env.PUBLIC_VERIFY_BASE_URL.replace(/\/+$/, ''),
+  publicVerifyBaseUrl: tanpaGarisMiringAkhir(env.PUBLIC_VERIFY_BASE_URL),
 };
 
 // Penjaga supaya mode simulasi tidak ikut terbawa ke produksi tanpa disadari.
