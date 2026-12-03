@@ -2,6 +2,7 @@
 //
 //   LOGIN_WALLET_KEY=0x<kunci> npm run login:wallet --workspace Backend
 //   node Backend/scripts/login-wallet.mjs --key 0x<kunci> --api http://localhost:5000/api/v1
+//        (--api hanya alamat di API_DIKENAL di bawah)
 //   node Backend/scripts/login-wallet.mjs --detail      (+ nonce & tanda tangan yang dipakai)
 //   node Backend/scripts/login-wallet.mjs --sign-only   (tanda tangani saja, verify manual)
 //
@@ -41,19 +42,21 @@ if (!opsi.key) {
   process.exit(1);
 }
 
-// --api hanya boleh alamat http(s) yang valid; protokol lain (file:, data:)
-// dan teks acak ditolak sebelum dipakai untuk request.
-let dasarApi;
-try {
-  dasarApi = new URL(opsi.api);
-} catch {
-  dasarApi = null;
-}
-if (!dasarApi || !['http:', 'https:'].includes(dasarApi.protocol)) {
-  console.error('--api harus alamat http(s), misalnya http://localhost:5000/api/v1');
+// Skrip ini menandatangani login dengan kunci privat, jadi hanya boleh
+// berbicara dengan server JejakPangan yang dikenal. --api dicocokkan ke daftar
+// ini, dan yang dipakai untuk request adalah nilai DARI daftar, bukan teks
+// argumen. Tambahkan alamat baru (mis. staging) di sini.
+const API_DIKENAL = [
+  'http://localhost:5000/api/v1',
+  'http://127.0.0.1:5000/api/v1',
+  'https://jejakpangan.com/api/v1',
+];
+const diminta = opsi.api.endsWith('/') ? opsi.api.slice(0, -1) : opsi.api;
+const API = API_DIKENAL.find((a) => a === diminta);
+if (!API) {
+  console.error(`--api harus salah satu dari:\n  ${API_DIKENAL.join('\n  ')}`);
   process.exit(1);
 }
-const API = dasarApi.href.endsWith('/') ? dasarApi.href.slice(0, -1) : dasarApi.href;
 
 // Teks dari server dicetak tanpa karakter kontrol (baris baru, escape ANSI),
 // supaya respons tidak bisa memalsukan baris log.
