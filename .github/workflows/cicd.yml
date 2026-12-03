@@ -1,8 +1,9 @@
 name: CI/CD
 
 # Pipeline JejakPangan.
-#   CI: ESLint, audit dependency produksi, unit test (Vitest + Hardhat),
-#       Slither, E2E (Cypress), SonarQube.
+#   CI: ESLint + actionlint, audit dependency produksi, unit test (Vitest +
+#       Hardhat), Slither, E2E (Cypress), SonarQube. Setiap endpoint API wajib
+#       punya test (Backend/test/cakupanEndpoint.test.js).
 #       Berjalan setiap push ke main dan cabang kerja tim, setiap pull request
 #       ke main, atau manual (tab Actions > CI/CD > Run workflow).
 #   CD: job "deploy", hanya untuk main dan hanya bila semua pemeriksaan lolos.
@@ -42,8 +43,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -52,14 +55,24 @@ jobs:
       - run: npm ci
       - name: ESLint (Frontend + Backend)
         run: npm run lint
+      # Memeriksa file workflow ini sendiri: sintaks, ekspresi ${{ }}, nama job
+      # di "needs", dan pola script injection (ShellCheck ikut di dalamnya).
+      # Image dikunci ke digest supaya tidak bisa diganti diam-diam.
+      - name: actionlint (validasi workflow CI/CD)
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          -color
 
   audit:
     name: Audit dependency produksi (npm audit)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
       # Gagal bila paket yang ikut berjalan di server punya advisory high atau
@@ -91,8 +104,10 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -107,7 +122,7 @@ jobs:
       # Postgres service di atas.
       - name: Vitest + coverage
         run: npm run test:coverage --workspace Backend
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-backend
           path: Backend/coverage/lcov.info
@@ -119,8 +134,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -129,7 +146,7 @@ jobs:
         run: npm run test:coverage --workspace Frontend
       - name: Build Frontend
         run: npm run build --workspace Frontend
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-frontend
           path: Frontend/coverage/lcov.info
@@ -141,8 +158,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -157,14 +176,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
       # OpenZeppelin diambil dari node_modules.
       - run: npm ci
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       # Versi dikunci sama dengan yang sudah diuji. Compiler sama dengan
@@ -215,8 +236,10 @@ jobs:
       MQTT_URL: ''
       WORKERS_ENABLED: 'false'
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -233,14 +256,14 @@ jobs:
       - name: Jalankan Backend
         run: nohup node Backend/src/index.js > backend.log 2>&1 &
       - name: Cypress
-        uses: cypress-io/github-action@v7
+        uses: cypress-io/github-action@0ed14f5d30c4ad6e5e8ffb6f57dbb69150137a3f # v7.4.10
         with:
           working-directory: e2e
           wait-on: http://localhost:5000/api/v1/health
           wait-on-timeout: 90
       - name: Simpan screenshot dan log Backend bila gagal
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-gagal
           path: |
@@ -254,18 +277,21 @@ jobs:
     needs: [test-backend, test-frontend]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Hanya penanda ada/tidaknya secret; token-nya dipasang di langkah scanner
+    # saja, tidak di level job.
     env:
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      ADA_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Riwayat lengkap, untuk analisis "kode baru" dan blame.
           fetch-depth: 0
-      - uses: actions/download-artifact@v8
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage-backend
           path: Backend/coverage
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage-frontend
           path: Frontend/coverage
@@ -274,12 +300,13 @@ jobs:
       # sonar-project.properties.
       # v5 ditandai GitHub sebagai tidak didukung dan bercelah keamanan.
       - name: Analisis SonarQube
-        if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@v8.4.1
+        if: env.ADA_SONAR_TOKEN == 'true'
+        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
         env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || 'https://sonarcloud.io' }}
       - name: SonarQube belum disiapkan
-        if: env.SONAR_TOKEN == ''
+        if: env.ADA_SONAR_TOKEN != 'true'
         run: echo "::notice title=SonarQube dilewati::Secret SONAR_TOKEN belum diisi. Buat proyek di SonarQube Cloud, lalu tambahkan SONAR_TOKEN di Settings > Secrets and variables > Actions."
 
   # ── CD ─────────────────────────────────────────────────────────────────
@@ -300,33 +327,45 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write # memajukan branch production
+    # Secret database production TIDAK dipasang di level job: kalau ada, setiap
+    # skrip paket npm di job ini ikut bisa membacanya. Di sini hanya penanda
+    # ada/tidaknya; nilainya dipasang di langkah migrasi saja.
     env:
-      PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+      ADA_PROD_DB: ${{ secrets.PROD_DATABASE_URL != '' }}
     steps:
-      - uses: actions/checkout@v7
+      # Token tulis TIDAK disimpan di .git/config, supaya skrip paket npm tidak
+      # bisa memakainya untuk push. Token dipasang eksplisit di langkah push.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      # --ignore-scripts: job ini memegang akses tulis repo dan database
+      # production, jadi skrip postinstall paket npm tidak dijalankan. Migrasi
+      # hanya butuh paket JavaScript murni (pg, dotenv, zod).
+      - run: npm ci --ignore-scripts
       # Migrasi dijalankan SEBELUM versi baru menyala, jadi migrasi harus tetap
       # cocok dengan versi lama yang masih berjalan (menambah, bukan menghapus).
       # Migrasi yang sudah jalan dicatat di schema_migrations dan tidak diulang.
       - name: Migrasi database production (Supabase)
-        if: env.PROD_DATABASE_URL != ''
+        if: env.ADA_PROD_DB == 'true'
         run: npm run migrate --workspace Backend
         env:
           DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
       - name: Migrasi production dilewati
-        if: env.PROD_DATABASE_URL == ''
+        if: env.ADA_PROD_DB != 'true'
         run: echo "::warning title=Migrasi production dilewati::Secret PROD_DATABASE_URL belum diisi, jadi migrasi baru tidak dijalankan ke Supabase."
       - name: Catat waktu deploy
         id: waktu
         run: echo "mulai=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - name: Majukan branch production (memicu deploy Hostinger)
-        run: git push origin "HEAD:refs/heads/production"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/production"
       - name: Tunggu versi baru berjalan, lalu cek kesehatan
         run: >-
           node scripts/tunggu-deploy.mjs
