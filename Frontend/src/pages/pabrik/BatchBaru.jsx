@@ -8,6 +8,7 @@ import api, { getFieldErrors } from '../../services/api';
 import { todayWIB, daysAgoWIB } from '../../utils/format';
 
 const RETURN_TO = '/pabrik/batch/baru';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Varietas padi (kontrak-api.md bagian 3, `routes/batches.js:24`) -- cadangan
 // kalau GET /reference gagal (R2 user-flow.md).
@@ -166,12 +167,14 @@ export default function BatchBaru() {
       const response = await api.post('/batches', body);
       const batch = response.data?.data;
 
-      if (photos.length > 0 && batch?.batchId) {
+      // batchId dari respons hanya dipakai di URL bila berbentuk UUID, supaya
+      // tidak bisa membelokkan request ke endpoint lain.
+      if (photos.length > 0 && UUID.test(batch?.batchId ?? '')) {
         setSubmitStatus('uploading');
         const fd = new FormData();
         photos.forEach((p) => fd.append('photos', p.file));
         try {
-          await api.post(`/batches/${batch.batchId}/photos`, fd);
+          await api.post(`/batches/${encodeURIComponent(batch.batchId)}/photos`, fd);
         } catch {
           // Batch sudah terbentuk -- unggah ulang bisa dilakukan dari L09
           // selama availableActions masih memuat uploadPhotos (user-flow.md

@@ -153,7 +153,10 @@ UPDATE batches SET status = CASE status
   WHEN 'in_transit' THEN 'distributed'
   WHEN 'delivered'  THEN 'distributed'
   ELSE status
-END;
+END
+-- Hanya status lama yang dipetakan; baris lain memang tidak berubah (ELSE).
+-- WHERE eksplisit supaya niat "tidak menyentuh semua baris" terbaca jelas.
+WHERE status IN ('pending', 'milling', 'hashed', 'on_chain', 'in_transit', 'delivered');
 
 UPDATE batches SET rejection_source = 'distributor'
  WHERE status = 'rejected' AND rejection_source IS NULL;
