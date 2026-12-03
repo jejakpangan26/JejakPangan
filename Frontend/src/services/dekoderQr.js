@@ -11,7 +11,9 @@ async function dekoderBawaan() {
   try {
     const format = await window.BarcodeDetector.getSupportedFormats?.();
     if (format && !format.includes('qr_code')) return null;
-    const detektor = new window.BarcodeDetector({ formats: ['qr_code'] });
+    // Reflect.construct = new BarcodeDetector(...); tipenya belum dikenal
+    // TypeScript, jadi analisis statis tidak bisa memastikan ini konstruktor.
+    const detektor = Reflect.construct(window.BarcodeDetector, [{ formats: ['qr_code'] }]);
     return {
       jenis: 'bawaan',
       async baca(sumber) {

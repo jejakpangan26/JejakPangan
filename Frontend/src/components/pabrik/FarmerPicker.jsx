@@ -12,6 +12,13 @@ export default function FarmerPicker({ value, onSelect, error, returnTo }) {
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const boxRef = useRef(null);
+  const cariRef = useRef(null);
+
+  // Kotak cari muncul karena pengguna membuka pemilih, jadi fokus langsung
+  // dipindah ke sana (pengganti prop autoFocus).
+  useEffect(() => {
+    if (open) cariRef.current?.focus();
+  }, [open]);
 
   useEffect(() => {
     function onClickOutside(e) {
@@ -67,8 +74,9 @@ export default function FarmerPicker({ value, onSelect, error, returnTo }) {
         <div className="absolute z-20 mt-1 w-full bg-jp-krem border border-jp-hijau-garis rounded-lg shadow-lg overflow-hidden">
           <div className="p-2 border-b border-jp-hijau-garis">
             <input
+              ref={cariRef}
               type="text"
-              autoFocus
+              aria-label="Cari nama atau ID petani"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Cari nama atau ID petani"

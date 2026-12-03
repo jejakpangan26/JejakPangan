@@ -269,7 +269,11 @@ function Laci({ judul, onClose, children }) {
   }, []);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end md:items-stretch md:justify-end bg-jp-hijau-tua/40" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      // Backdrop hanya untuk mouse; keyboard menutup lewat Escape dan tombol Tutup.
+      role="presentation"
+      className="fixed inset-0 z-40 flex items-end md:items-stretch md:justify-end bg-jp-hijau-tua/40"
+      onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={panelRef}
         role="dialog"
@@ -369,18 +373,16 @@ function FormTambah({ onSaved }) {
           return (
             <label
               key={r}
-              className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer transition-colors ${
+              className={`grid grid-cols-[auto_1fr] items-start gap-x-3 rounded-xl border p-3 cursor-pointer transition-colors ${
                 dipilih ? 'border-jp-hijau-tua bg-white ring-1 ring-jp-hijau-tua' : 'border-jp-hijau-garis hover:border-jp-hijau-tua'
               }`}
             >
-              <input type="radio" name="peran" value={r} checked={dipilih} onChange={ubah('role')} className="mt-1 accent-jp-hijau-tua" />
-              <span>
-                <span className="block text-sm font-bold text-jp-hijau-tua">{p.label}</span>
-                <span className="block text-xs text-jp-hijau-sekunder">{p.tugas}</span>
-                <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-jp-hijau-tua">
-                  {p.masuk === 'wallet' ? <Wallet className="w-3 h-3" aria-hidden="true" /> : <KeyRound className="w-3 h-3" aria-hidden="true" />}
-                  {p.caraMasuk}
-                </span>
+              <input type="radio" name="peran" value={r} checked={dipilih} onChange={ubah('role')} className="row-span-3 mt-1 accent-jp-hijau-tua" />
+              <span className="col-start-2 text-sm font-bold text-jp-hijau-tua">{p.label}</span>
+              <span className="col-start-2 text-xs text-jp-hijau-sekunder">{p.tugas}</span>
+              <span className="col-start-2 mt-1 inline-flex items-center gap-1 justify-self-start text-xs font-medium text-jp-hijau-tua">
+                {p.masuk === 'wallet' ? <Wallet className="w-3 h-3" aria-hidden="true" /> : <KeyRound className="w-3 h-3" aria-hidden="true" />}
+                {p.caraMasuk}
               </span>
             </label>
           );
@@ -623,8 +625,8 @@ function DetailPengguna({ user, isSelf, onSaved }) {
         {logins && logins.length === 0 && <p className="text-sm text-jp-hijau-sekunder">Belum pernah mencoba masuk.</p>}
         {logins && logins.length > 0 && (
           <ul className="rounded-xl border border-jp-hijau-garis bg-white divide-y divide-jp-hijau-garis">
-            {logins.map((l, i) => (
-              <li key={i} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+            {logins.map((l) => (
+              <li key={`${l.createdAt}-${l.method}`} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                 <span className="min-w-0">
                   <span className="block text-jp-hijau-tua" title={formatDateTime(l.createdAt)}>
                     {relatif(l.createdAt)}

@@ -661,8 +661,8 @@ function MiniLineChart({ points, def }) {
         </g>
       ))}
       <path d={path} fill="none" stroke="var(--color-jp-hijau-tua)" strokeWidth="2" />
-      {coords.map((c, i) => (
-        <g key={i}>
+      {coords.map((c) => (
+        <g key={c.at}>
           <title>{`${formatNilai(c.value, def)} · ${formatDateTime(c.at)}`}</title>
           <circle cx={c.x} cy={c.y} r="12" fill="transparent" />
           <circle cx={c.x} cy={c.y} r={c.isAnomaly ? 4.5 : 4} fill={c.isAnomaly ? 'var(--color-jp-amber)' : 'var(--color-jp-hijau-tua)'} stroke="#fff" strokeWidth="2" />

@@ -347,8 +347,8 @@ export default function Verify() {
         {verify.custody && verify.custody.length > 0 && (
           <Section title="Riwayat serah terima">
             <ol className="flex flex-col gap-3">
-              {[...verify.custody].reverse().map((c, i) => (
-                <li key={i} className="flex gap-3">
+              {[...verify.custody].reverse().map((c) => (
+                <li key={`${c.type}-${c.at}`} className="flex gap-3">
                   <div className="w-2 h-2 mt-1.5 rounded-full bg-jp-hijau-tua shrink-0" />
                   <div className="min-w-0">
                     <p className="text-sm text-jp-hijau-tua font-medium">
@@ -765,8 +765,9 @@ function TerimaForm({ tokenId, conditions, onSuccess }) {
         </div>
       )}
       <div>
-        <label className="block text-xs font-bold text-jp-hijau-tua mb-2">Kondisi Fisik Produk</label>
+        <label htmlFor="terima-kondisi" className="block text-xs font-bold text-jp-hijau-tua mb-2">Kondisi Fisik Produk</label>
         <select
+          id="terima-kondisi"
           value={condition}
           onChange={(e) => setCondition(e.target.value)}
           className="w-full min-h-[44px] px-3 rounded-lg border border-jp-hijau-garis bg-jp-krem text-jp-hijau-tua text-sm focus:outline-none focus:border-jp-amber focus:ring-1 focus:ring-jp-amber"
@@ -786,8 +787,9 @@ function TerimaForm({ tokenId, conditions, onSuccess }) {
       )}
 
       <div>
-        <label className="block text-xs font-bold text-jp-hijau-tua mb-2">Catatan (opsional)</label>
+        <label htmlFor="terima-catatan" className="block text-xs font-bold text-jp-hijau-tua mb-2">Catatan (opsional)</label>
         <textarea
+          id="terima-catatan"
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           maxLength={500}
@@ -873,8 +875,9 @@ function TolakForm({ tokenId, reasons, onSuccess }) {
         </div>
       )}
       <div>
-        <label className="block text-xs font-bold text-jp-hijau-tua mb-2">Alasan Penolakan</label>
+        <label htmlFor="tolak-alasan" className="block text-xs font-bold text-jp-hijau-tua mb-2">Alasan Penolakan</label>
         <select
+          id="tolak-alasan"
           value={reason}
           onChange={(e) => {
             setReason(e.target.value);

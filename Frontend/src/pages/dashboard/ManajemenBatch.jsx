@@ -118,8 +118,8 @@ export default function ManajemenBatch() {
       {showFilters && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl border border-jp-hijau-garis bg-jp-krem">
           <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-jp-hijau-sekunder">Status</label>
-            <select value={filters.status} onChange={updateFilter('status')} className={selectCls}>
+            <label htmlFor="admin-filter-status" className="text-xs font-medium text-jp-hijau-sekunder">Status</label>
+            <select id="admin-filter-status" value={filters.status} onChange={updateFilter('status')} className={selectCls}>
               <option value="">Semua status</option>
               {Object.entries(STATUS_LABEL).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -129,8 +129,8 @@ export default function ManajemenBatch() {
             </select>
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-jp-hijau-sekunder">Varietas</label>
-            <select value={filters.riceVariety} onChange={updateFilter('riceVariety')} className={selectCls}>
+            <label htmlFor="admin-filter-varietas" className="text-xs font-medium text-jp-hijau-sekunder">Varietas</label>
+            <select id="admin-filter-varietas" value={filters.riceVariety} onChange={updateFilter('riceVariety')} className={selectCls}>
               <option value="">Semua varietas</option>
               {varieties.map((v) => (
                 <option key={v} value={v}>
@@ -140,8 +140,9 @@ export default function ManajemenBatch() {
             </select>
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-jp-hijau-sekunder">ID Petani</label>
+            <label htmlFor="admin-filter-petani" className="text-xs font-medium text-jp-hijau-sekunder">ID Petani</label>
             <input
+              id="admin-filter-petani"
               type="text"
               value={filters.farmerId}
               onChange={updateFilter('farmerId')}
@@ -151,12 +152,12 @@ export default function ManajemenBatch() {
           </div>
           <div />
           <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-jp-hijau-sekunder">Panen dari</label>
-            <input type="date" value={filters.dariTanggal} onChange={updateFilter('dariTanggal')} className={selectCls} />
+            <label htmlFor="admin-filter-dari" className="text-xs font-medium text-jp-hijau-sekunder">Panen dari</label>
+            <input id="admin-filter-dari" type="date" value={filters.dariTanggal} onChange={updateFilter('dariTanggal')} className={selectCls} />
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-jp-hijau-sekunder">Panen sampai</label>
-            <input type="date" value={filters.sampaiTanggal} onChange={updateFilter('sampaiTanggal')} className={selectCls} />
+            <label htmlFor="admin-filter-sampai" className="text-xs font-medium text-jp-hijau-sekunder">Panen sampai</label>
+            <input id="admin-filter-sampai" type="date" value={filters.sampaiTanggal} onChange={updateFilter('sampaiTanggal')} className={selectCls} />
           </div>
           <button
             type="button"

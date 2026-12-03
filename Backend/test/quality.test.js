@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { bandingkanKodeUnit } from '../src/lib/urut.js';
 import { computeQualityClass, gradeBatch, readQualityParams } from '../src/services/quality.js';
 
 // Titik-titik batas tabel SNI 6128:2020 di PRD v1.2. Batas harus inklusif
@@ -50,7 +51,7 @@ describe('gradeBatch', () => {
   it('BelowStandard menyertakan alasan yang bisa dibaca manusia', () => {
     const g = gradeBatch({ ...PREMIUM, headRicePct: 70, moistureContentPct: 15 });
     expect(g.qualityClass).toBe('BelowStandard');
-    expect(g.reasons.map((r) => r.param).sort()).toEqual(['headRicePct', 'moistureContentPct']);
+    expect(g.reasons.map((r) => r.param).sort(bandingkanKodeUnit)).toEqual(['headRicePct', 'moistureContentPct']);
     expect(g.rulesetVersion).toBe('sni-6128-2020');
   });
 

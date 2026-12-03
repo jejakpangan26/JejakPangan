@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { bandingkanKodeUnit } from '../src/lib/urut.js';
 import {
   CONTOH_DOKUMEN,
   METRIK_DIKIRIM,
@@ -38,7 +39,7 @@ describe('petakan: telemetry RiceGrader v1 -> POST /iot/results', () => {
   });
 
   it('hanya mengirim metrik yang aktif di metric_definitions', () => {
-    expect(Object.keys(kirim(CONTOH_DOKUMEN).body.metrics).sort()).toEqual([...METRIK_DIKIRIM].sort());
+    expect(Object.keys(kirim(CONTOH_DOKUMEN).body.metrics).sort(bandingkanKodeUnit)).toEqual([...METRIK_DIKIRIM].sort(bandingkanKodeUnit));
   });
 
   it('jumlah kategori kurang dari total tetap diterima (dokumen 10.1)', () => {

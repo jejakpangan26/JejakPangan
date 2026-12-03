@@ -342,7 +342,7 @@ export default function BatchBaru() {
           {photos.length > 0 && (
             <div className="grid grid-cols-5 gap-2 mt-3">
               {photos.map((p, i) => (
-                <div key={i} className="relative aspect-square">
+                <div key={p.url} className="relative aspect-square">
                   <img src={p.url} alt="" className="w-full h-full object-cover rounded-lg border border-jp-hijau-garis" />
                   <button
                     type="button"

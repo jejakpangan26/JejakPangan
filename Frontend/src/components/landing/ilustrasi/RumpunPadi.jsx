@@ -54,16 +54,16 @@ export default function RumpunPadi({ x = 0, y = 0, skala = 1, bergerak = false, 
         transition={aktif ? loop(3.5, fase) : DIAM}
       >
         {DAUN.map((d, i) => (
-          <path key={i} d={pathDaun(d)} fill="url(#jp-gradasi-padi-hijau)" opacity={i % 2 ? 0.92 : 1} />
+          <path key={d.join(',')} d={pathDaun(d)} fill="url(#jp-gradasi-padi-hijau)" opacity={i % 2 ? 0.92 : 1} />
         ))}
-        {TANGKAI.map((t, i) => {
+        {TANGKAI.map((t) => {
           const { hasil, kurva } = butirMalai(t.x + t.arah * 3, -t.tinggi, t.arah, matang);
           return (
-            <g key={i}>
+            <g key={`${t.x},${t.tinggi}`}>
               <path d={`M ${t.x} 0 Q ${t.x} ${-t.tinggi * 0.6} ${t.x + t.arah * 3} ${-t.tinggi}`} stroke={W.hijauSekunder} strokeWidth="1.6" fill="none" />
               <path d={kurva} stroke={matang ? W.tanah : W.hijauSekunder} strokeWidth="1.1" fill="none" />
-              {hasil.map((b, j) => (
-                <ellipse key={j} cx={b.x} cy={b.y} rx="2.1" ry="3.8" transform={`rotate(${b.sudut} ${b.x} ${b.y})`} fill={isiButir} />
+              {hasil.map((b) => (
+                <ellipse key={`${b.x.toFixed(2)},${b.y.toFixed(2)}`} cx={b.x} cy={b.y} rx="2.1" ry="3.8" transform={`rotate(${b.sudut} ${b.x} ${b.y})`} fill={isiButir} />
               ))}
             </g>
           );

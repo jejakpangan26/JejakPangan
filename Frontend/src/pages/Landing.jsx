@@ -95,10 +95,9 @@ export default function Landing() {
               layar menyebut tiap mitra satu kali. */}
           <div
             className="jp-marquee flex min-w-max items-center"
-            style={{ animation: 'jp-geser-kanan 40s linear infinite', animationPlayState: dijeda ? 'paused' : undefined }} // ryux-ignore RX-A11Y-08: berhenti lewat tombol "Jeda animasi" di bagian perjalanan, hover, fokus keyboard, dan prefers-reduced-motion (.jp-marquee).
-            tabIndex={0}
+            style={{ animation: 'jp-geser-kanan 40s linear infinite', animationPlayState: dijeda ? 'paused' : undefined }} // ryux-ignore RX-A11Y-08: berhenti lewat tombol "Jeda animasi" di bagian perjalanan, hover, dan prefers-reduced-motion (.jp-marquee). Sengaja tidak bisa difokus (tabIndex): pengguna keyboard menjeda lewat tombol itu.
             role="group"
-            aria-label="Logo mitra, jeda dengan hover atau fokus"
+            aria-label="Logo mitra"
           >
             {[0, 1].map((set) => (
               <div key={set} className="flex shrink-0 items-center gap-16 pr-16 sm:gap-24 sm:pr-24">

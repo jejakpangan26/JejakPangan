@@ -649,6 +649,8 @@ function ExportSection() {
       {open && (
         <div
           className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-jp-hijau-tua/40 sm:p-4"
+          // Backdrop hanya untuk mouse; keyboard menutup lewat Escape dan tombol Tutup.
+          role="presentation"
           onClick={(e) => e.target === e.currentTarget && setOpen(false)}
         >
           <div role="dialog" aria-modal="true" aria-labelledby="judul-unduh" className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-jp-krem border border-jp-hijau-garis p-5 pb-8 sm:pb-5">
@@ -674,15 +676,13 @@ function ExportSection() {
                 {REPORT_TYPES.map((r) => (
                   <label
                     key={r.value}
-                    className={`flex items-start gap-3 rounded-lg border p-3 cursor-pointer ${
+                    className={`grid grid-cols-[auto_1fr] items-start gap-x-3 rounded-lg border p-3 cursor-pointer ${
                       reportType === r.value ? 'border-jp-hijau-tua bg-white' : 'border-jp-hijau-garis'
                     }`}
                   >
-                    <input type="radio" name="jenis" value={r.value} checked={reportType === r.value} onChange={() => setReportType(r.value)} className="mt-1 accent-jp-hijau-tua" />
-                    <span>
-                      <span className="block text-sm font-medium text-jp-hijau-tua">{r.label}</span>
-                      <span className="block text-xs text-jp-hijau-sekunder">{r.arti}</span>
-                    </span>
+                    <input type="radio" name="jenis" value={r.value} checked={reportType === r.value} onChange={() => setReportType(r.value)} className="row-span-2 mt-1 accent-jp-hijau-tua" />
+                    <span className="col-start-2 text-sm font-medium text-jp-hijau-tua">{r.label}</span>
+                    <span className="col-start-2 text-xs text-jp-hijau-sekunder">{r.arti}</span>
                   </label>
                 ))}
               </fieldset>

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import dotenv from 'dotenv';
 import { resolveSsl } from '../src/db/ssl.js';
+import { bandingkanKodeUnit } from '../src/lib/urut.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = join(here, 'migrations');
@@ -48,7 +49,7 @@ await client.query(`
 const { rows } = await client.query('SELECT filename FROM schema_migrations');
 const applied = new Set(rows.map((r) => r.filename));
 
-const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
+const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort(bandingkanKodeUnit);
 
 let count = 0;
 for (const file of files) {
