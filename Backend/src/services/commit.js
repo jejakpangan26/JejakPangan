@@ -7,7 +7,7 @@ import { chain } from './chain/index.js';
 import { v2 } from './hash/index.js';
 import { ipfs } from './ipfs/index.js';
 import { withBatchLock } from './locks.js';
-import { QUALITY_CLASS_LABEL, QUALITY_PARAMS } from './quality.js';
+import { displayParams, QUALITY_CLASS_LABEL } from './quality.js';
 import { ambilRingkasanSensor } from './sensor.js';
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -68,9 +68,13 @@ export function buildMetadata(batch, farmer, photos, sensor = null) {
       attr('Berat (kg)', Number(batch.final_weight_kg)),
       attr('Jumlah kemasan', batch.unit_count),
       ...(farmer?.village_name ? [attr('Desa asal', farmer.village_name)] : []),
-      ...QUALITY_PARAMS.filter((p) => batch[p.column] !== null).map((p) => attr(p.label, Number(batch[p.column]))),
+      ...displayParams(batch).filter((p) => batch[p.column] !== null && batch[p.column] !== undefined).map((p) => attr(p.label, Number(batch[p.column]))),
       ...(sensor ? [attr('Alat sensor mutu', sensor.deviceId)] : []),
-      ...(sensor?.grainCount ? [attr('Butir dianalisis sensor', sensor.grainCount)] : []),
+      ...(batch.tested_grain_count
+        ? [attr('Butir beras yang diuji', Number(batch.tested_grain_count))]
+        : sensor?.grainCount
+          ? [attr('Butir beras yang diuji', sensor.grainCount)]
+          : []),
     ],
     properties: {
       hashVersion: v2.HASH_VERSION,

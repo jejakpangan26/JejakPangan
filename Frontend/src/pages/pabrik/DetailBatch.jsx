@@ -15,7 +15,7 @@ import ErrorState from '../../components/ErrorState';
 import SimulatedBadge from '../../components/SimulatedBadge';
 import api, { getFieldErrors } from '../../services/api';
 import { formatDate, formatDateTime, formatWeight, formatNumber } from '../../utils/format';
-import { getQualityClassLabel, QUALITY_PARAM_FALLBACK } from '../../utils/qualityClass';
+import { getQualityClassLabel, QUALITY_PARAM_FALLBACK, paramDefsUntuk } from '../../utils/qualityClass';
 
 const POLL_MS = 10_000;
 const POLLING_STATUSES = ['queued', 'milling', 'iot_complete'];
@@ -267,6 +267,7 @@ function QualitySection({ batch, actions, paramDefs, onSaved }) {
   const sources = batch.quality?.sources ?? {};
   const params = batch.quality?.params ?? {};
   const missingKeys = paramDefs.map((p) => p.key).filter((k) => !(k in sources));
+  const tampil = paramDefsUntuk(paramDefs, params);
   const canInput = actions.includes('inputQuality') && missingKeys.length > 0;
 
   const [values, setValues] = useState({});
@@ -289,8 +290,11 @@ function QualitySection({ batch, actions, paramDefs, onSaved }) {
       const raw = values[key];
       if (raw === undefined || raw === '') return;
       const num = Number(raw);
+      const def = paramDefs.find((p) => p.key === key);
       if (Number.isNaN(num)) {
         nextErrors[key] = 'Harus berupa angka';
+      } else if (def?.decimals === 0 && (!Number.isInteger(num) || num < 1)) {
+        nextErrors[key] = 'Harus bilangan bulat, minimal 1';
       } else {
         body[key] = num;
       }
@@ -310,11 +314,20 @@ function QualitySection({ batch, actions, paramDefs, onSaved }) {
       setValues({});
       onSaved();
     } catch (err) {
-      const fieldErrors = getFieldErrors(err);
-      if (Object.keys(fieldErrors).length > 0) {
-        setErrors(fieldErrors);
-      } else {
-        setGeneralError(err.friendlyMessage || 'Gagal menyimpan parameter mutu.');
+      // Pesan untuk kolom yang tidak ada di form (mis. "(root)" atau nama
+      // field berawalan "metrics.") dulu disimpan diam-diam, sehingga tombol
+      // terlihat tidak berbuat apa-apa. Sekarang dipetakan ke kolomnya atau
+      // ditampilkan sebagai pesan umum.
+      const kolom = {};
+      const lain = [];
+      Object.entries(getFieldErrors(err)).forEach(([field, message]) => {
+        const key = field.replace(/^metrics\./, '');
+        if (missingKeys.includes(key)) kolom[key] = message;
+        else lain.push(message);
+      });
+      setErrors(kolom);
+      if (lain.length > 0 || Object.keys(kolom).length === 0) {
+        setGeneralError(lain.join(' ') || err.friendlyMessage || 'Gagal menyimpan parameter mutu.');
       }
     } finally {
       setSaving(false);
@@ -334,7 +347,7 @@ function QualitySection({ batch, actions, paramDefs, onSaved }) {
       </p>
 
       <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-sm mb-3">
-        {paramDefs.map((p) => (
+        {tampil.map((p) => (
           <div key={p.key}>
             <dt className="text-xs text-jp-hijau-sekunder">{p.label}</dt>
             <dd className="text-jp-hijau-tua">
@@ -367,7 +380,9 @@ function QualitySection({ batch, actions, paramDefs, onSaved }) {
                   </label>
                   <input
                     type="number"
-                    step="any"
+                    step={p.decimals === 0 ? 1 : 'any'}
+                    min={p.decimals === 0 ? 1 : undefined}
+                    inputMode={p.decimals === 0 ? 'numeric' : 'decimal'}
                     value={values[p.key] ?? ''}
                     onChange={handleChange(p.key)}
                     className={`min-h-[40px] px-3 rounded-lg border bg-jp-krem text-jp-hijau-tua text-sm focus:outline-none ${

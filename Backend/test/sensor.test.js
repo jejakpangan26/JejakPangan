@@ -81,7 +81,14 @@ describe('buildMetadata dengan ringkasan sensor', () => {
     expect(m.properties.sensor).toEqual(sensor);
     expect(m.properties.qualitySources).toEqual(BATCH.quality_sources);
     expect(m.attributes).toContainEqual({ trait_type: 'Alat sensor mutu', value: 'ricegrader-001' });
-    expect(m.attributes).toContainEqual({ trait_type: 'Butir dianalisis sensor', value: 1000 });
+    expect(m.attributes).toContainEqual({ trait_type: 'Butir beras yang diuji', value: 1000 });
+    // Batch lama (ruleset sni-6128-2020) tetap mencantumkan butir gabahnya.
+    expect(m.attributes).toContainEqual({ trait_type: 'Butir gabah', value: 0 });
+  });
+
+  it('butir beras yang diuji dari kolom batch didahulukan daripada ringkasan sensor', () => {
+    const m = buildMetadata({ ...BATCH, tested_grain_count: 850 }, null, [], sensor);
+    expect(m.attributes).toContainEqual({ trait_type: 'Butir beras yang diuji', value: 850 });
   });
 
   it('hashInput tidak berubah oleh ringkasan sensor (hash v2 tetap)', () => {

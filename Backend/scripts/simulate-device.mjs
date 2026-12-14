@@ -32,12 +32,12 @@ const { values: opsi } = parseArgs({
 });
 
 const PROFIL = {
-  premium: { moistureContentPct: 13.2, millingDegreePct: 100, headRicePct: 88.4, brokenGrainPct: 10.2, menirPct: 0.3, paddyGrainPer100g: 0, foreignMatterPct: 0.01 },
-  medium1: { moistureContentPct: 13.8, millingDegreePct: 100, headRicePct: 82.1, brokenGrainPct: 16.5, menirPct: 1.4, paddyGrainPer100g: 2, foreignMatterPct: 0.04 },
-  medium2: { moistureContentPct: 13.9, millingDegreePct: 100, headRicePct: 76.3, brokenGrainPct: 21.0, menirPct: 4.2, paddyGrainPer100g: 3, foreignMatterPct: 0.15 },
-  below: { moistureContentPct: 15.1, millingDegreePct: 97.5, headRicePct: 70.2, brokenGrainPct: 26.4, menirPct: 6.1, paddyGrainPer100g: 5, foreignMatterPct: 0.3 },
+  premium: { moistureContentPct: 13.2, millingDegreePct: 100, headRicePct: 88.4, brokenGrainPct: 10.2, menirPct: 0.3, foreignMatterPct: 0.01 },
+  medium1: { moistureContentPct: 13.8, millingDegreePct: 100, headRicePct: 82.1, brokenGrainPct: 16.5, menirPct: 1.4, foreignMatterPct: 0.04 },
+  medium2: { moistureContentPct: 13.9, millingDegreePct: 100, headRicePct: 76.3, brokenGrainPct: 21.0, menirPct: 4.2, foreignMatterPct: 0.15 },
+  below: { moistureContentPct: 15.1, millingDegreePct: 97.5, headRicePct: 70.2, brokenGrainPct: 26.4, menirPct: 6.1, foreignMatterPct: 0.3 },
   // Kamera tidak menghitung butir gabah: QA harus mengisinya manual.
-  incomplete: { moistureContentPct: 13.5, millingDegreePct: 100, headRicePct: 86.0, brokenGrainPct: 12.0, menirPct: 0.4, foreignMatterPct: 0.015 },
+  incomplete: { moistureContentPct: 13.5, millingDegreePct: 100, headRicePct: 86.0, brokenGrainPct: 12.0, menirPct: 0.4 },
 };
 
 const profil = PROFIL[opsi.profile];

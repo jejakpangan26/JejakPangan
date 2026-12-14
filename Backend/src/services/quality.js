@@ -7,7 +7,10 @@
 // Versi ruleset ikut disimpan per batch, sehingga kelas lama tetap bisa
 // dijelaskan setelah aturannya diperbarui.
 
-export const RULESET_VERSION = 'sni-6128-2020';
+// v2 (14 Des 2026): butir gabah tidak lagi menjadi syarat kelas mutu --
+// diganti jumlah butir beras yang diuji (keputusan tim). Batch lama tetap
+// menyimpan 'sni-6128-2020' dan nilai butir gabahnya.
+export const RULESET_VERSION = 'sni-6128-2020-v2';
 
 // Urutan, kolom, dan jumlah desimal parameter mutu. Jumlah desimal di sini
 // sama dengan skala NUMERIC kolomnya dan dengan format di hash v2 -- nilai
@@ -18,11 +21,28 @@ export const QUALITY_PARAMS = [
   { key: 'headRicePct', column: 'head_rice_pct', decimals: 2, label: 'Butir kepala', unit: '%' },
   { key: 'brokenGrainPct', column: 'broken_grain_pct', decimals: 2, label: 'Butir patah', unit: '%' },
   { key: 'menirPct', column: 'menir_pct', decimals: 2, label: 'Butir menir', unit: '%' },
-  { key: 'paddyGrainPer100g', column: 'paddy_grain_per_100g', decimals: 2, label: 'Butir gabah', unit: 'butir/100g' },
   { key: 'foreignMatterPct', column: 'foreign_matter_pct', decimals: 3, label: 'Benda asing', unit: '%' },
 ];
 
 export const QUALITY_KEYS = QUALITY_PARAMS.map((p) => p.key);
+
+// Parameter ruleset lama. Hanya dibaca untuk batch yang sudah mengisinya,
+// tidak lagi diisi, dinilai, atau ditampilkan sebagai kolom kosong.
+export const LEGACY_PARAMS = [
+  { key: 'paddyGrainPer100g', column: 'paddy_grain_per_100g', decimals: 2, label: 'Butir gabah', unit: 'butir/100g' },
+];
+
+// Jumlah butir beras dalam sampel yang diuji (RiceGrader: total_grains).
+// Keterangan ukuran sampel, BUKAN syarat kelas mutu: tidak ikut gradeBatch()
+// dan tidak menahan finalisasi. Diisi dari IoT, atau manual bila IoT tidak
+// mengirimnya.
+export const SAMPLE_PARAM = {
+  key: 'testedGrainCount',
+  column: 'tested_grain_count',
+  decimals: 0,
+  label: 'Butir beras yang diuji',
+  unit: 'butir',
+};
 
 export const QUALITY_CLASS_LABEL = {
   Premium: 'Premium',
@@ -32,13 +52,14 @@ export const QUALITY_CLASS_LABEL = {
 };
 
 const CLASSES = [
-  { name: 'Premium', headRiceMin: 85, brokenMax: 14.5, menirMax: 0.5, paddyMax: 1, foreignMax: 0.02 },
-  { name: 'MediumI', headRiceMin: 80, brokenMax: 18, menirMax: 2, paddyMax: 2, foreignMax: 0.05 },
-  { name: 'MediumII', headRiceMin: 75, brokenMax: 22, menirMax: 5, paddyMax: 3, foreignMax: 0.2 },
+  { name: 'Premium', headRiceMin: 85, brokenMax: 14.5, menirMax: 0.5, foreignMax: 0.02 },
+  { name: 'MediumI', headRiceMin: 80, brokenMax: 18, menirMax: 2, foreignMax: 0.05 },
+  { name: 'MediumII', headRiceMin: 75, brokenMax: 22, menirMax: 5, foreignMax: 0.2 },
 ];
 
 /**
- * Fungsi dari PRD v1.2 apa adanya. Mengharapkan ketujuh parameter terisi --
+ * Fungsi dari PRD v1.2 tanpa syarat butir gabah (ruleset v2). Mengharapkan
+ * keenam parameter terisi --
  * pemanggil wajib memastikan kelengkapannya lewat gradeBatch().
  */
 export function computeQualityClass(p) {
@@ -50,7 +71,6 @@ export function computeQualityClass(p) {
       p.headRicePct >= c.headRiceMin &&
       p.brokenGrainPct <= c.brokenMax &&
       p.menirPct <= c.menirMax &&
-      p.paddyGrainPer100g <= c.paddyMax &&
       p.foreignMatterPct <= c.foreignMax
     )
       return c.name;
@@ -58,16 +78,33 @@ export function computeQualityClass(p) {
   return 'BelowStandard';
 }
 
-/** Parameter mutu dari baris `batches` sebagai angka (NUMERIC datang sebagai string). */
+const angka = (v) => (v === null || v === undefined ? null : Number(v));
+
+/**
+ * Parameter mutu dari baris `batches` sebagai angka (NUMERIC datang sebagai
+ * string). Parameter lama hanya disertakan kalau batch itu mengisinya.
+ */
 export function readQualityParams(row) {
   const out = {};
-  for (const p of QUALITY_PARAMS) {
-    const v = row[p.column];
-    out[p.key] = v === null || v === undefined ? null : Number(v);
+  for (const p of QUALITY_PARAMS) out[p.key] = angka(row[p.column]);
+  for (const p of LEGACY_PARAMS) {
+    const v = angka(row[p.column]);
+    if (v !== null) out[p.key] = v;
   }
   return out;
 }
 
+/** Jumlah butir beras yang diuji, atau null. */
+export function readTestedGrainCount(row) {
+  return angka(row[SAMPLE_PARAM.column]);
+}
+
+/** Definisi parameter yang ditampilkan untuk satu batch (lama ikut kalau terisi). */
+export function displayParams(row) {
+  return [...QUALITY_PARAMS, ...LEGACY_PARAMS.filter((p) => angka(row[p.column]) !== null)];
+}
+
+/** Hanya parameter ruleset berjalan; parameter lama tidak pernah dianggap kurang. */
 export function missingParams(params) {
   return QUALITY_KEYS.filter((k) => params[k] === null || params[k] === undefined);
 }
@@ -83,7 +120,6 @@ function alasanTidakLolos(p) {
     ['headRicePct', p.headRicePct >= loose.headRiceMin, `minimal ${loose.headRiceMin}%`],
     ['brokenGrainPct', p.brokenGrainPct <= loose.brokenMax, `maksimal ${loose.brokenMax}%`],
     ['menirPct', p.menirPct <= loose.menirMax, `maksimal ${loose.menirMax}%`],
-    ['paddyGrainPer100g', p.paddyGrainPer100g <= loose.paddyMax, `maksimal ${loose.paddyMax} butir/100g`],
     ['foreignMatterPct', p.foreignMatterPct <= loose.foreignMax, `maksimal ${loose.foreignMax}%`],
   ];
   return cek

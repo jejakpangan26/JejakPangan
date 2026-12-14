@@ -279,6 +279,11 @@ export default function Verify() {
                 </div>
               ))}
             </dl>
+            {verify.quality.testedGrainCount > 0 && (
+              <p className="mt-3 text-xs text-jp-hijau-sekunder">
+                Diuji dari {formatNumber(verify.quality.testedGrainCount, 0)} butir beras.
+              </p>
+            )}
           </Section>
         )}
 

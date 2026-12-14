@@ -43,8 +43,8 @@ const URUT_STATUS = ['bermasalah', 'perlu_dicek', 'menunggu', 'normal', 'belum',
 
 // Parameter yang diukur RiceGrader, ditampilkan di riwayat.
 const PARAMETER_UTAMA = ['moistureContentPct', 'headRicePct', 'brokenGrainPct', 'menirPct'];
-// Tujuh parameter mutu SNI (Backend services/quality.js).
-const PARAMETER_MUTU = ['moistureContentPct', 'millingDegreePct', 'headRicePct', 'brokenGrainPct', 'menirPct', 'paddyGrainPer100g', 'foreignMatterPct'];
+// Enam parameter kelas mutu SNI (Backend services/quality.js, ruleset v2).
+const PARAMETER_MUTU = ['moistureContentPct', 'millingDegreePct', 'headRicePct', 'brokenGrainPct', 'menirPct', 'foreignMatterPct'];
 
 const judulBagian = 'text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-2';
 

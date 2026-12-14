@@ -9,7 +9,7 @@ import { BURN_ADDRESS } from './chain/abi.js';
 import { hashFromRow } from './hash/index.js';
 import { ipfs } from './ipfs/index.js';
 import { aggregateForBatch } from './metrics.js';
-import { QUALITY_CLASS_LABEL, QUALITY_PARAMS, readQualityParams } from './quality.js';
+import { displayParams, QUALITY_CLASS_LABEL, readQualityParams, readTestedGrainCount } from './quality.js';
 import { ambilRingkasanSensor } from './sensor.js';
 
 // Verifikasi publik (PRD v1.2 F-05). Tanpa login, tanpa data pribadi konsumen.
@@ -215,13 +215,15 @@ export async function verifikasiBatch(ref, { baseUrl = '', userAgent = null } = 
     quality: {
       graded: Boolean(batch.quality_class),
       rulesetVersion: batch.grading_ruleset_version,
-      params: QUALITY_PARAMS.map((p) => ({
+      // Batch lama ikut menampilkan butir gabah yang dulu dinilai.
+      params: displayParams(batch).map((p) => ({
         key: p.key,
         label: p.label,
         unit: p.unit,
         value: params[p.key],
         source: sumber[p.key] ?? null,
       })),
+      testedGrainCount: readTestedGrainCount(batch),
     },
 
     iot: {

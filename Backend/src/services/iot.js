@@ -4,7 +4,7 @@ import { query, withTransaction } from '../db/pool.js';
 import { badRequest } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { validateMetrics } from './metrics.js';
-import { QUALITY_PARAMS } from './quality.js';
+import { QUALITY_PARAMS, SAMPLE_PARAM } from './quality.js';
 import { buatAlert, catatEvent, kondisiRef } from './batches.js';
 import { tryFinalize } from './milling.js';
 
@@ -253,6 +253,13 @@ export async function ingestResult(deviceIdRaw, body) {
       nilai.push(value);
       set.push(`${KOLOM_PARAM[key]} = $${nilai.length}`);
       sumber[key] = 'iot';
+    }
+    // Jumlah butir beras yang diuji (RiceGrader total_grains). Sampel terbaru
+    // menimpa nilai sebelumnya, sama seperti parameter mutu.
+    if (data.grainCount) {
+      nilai.push(data.grainCount);
+      set.push(`${SAMPLE_PARAM.column} = $${nilai.length}`);
+      sumber[SAMPLE_PARAM.key] = 'iot';
     }
     const beratIot = hasil.metrics.weightKg ?? null;
     nilai.push(beratIot);

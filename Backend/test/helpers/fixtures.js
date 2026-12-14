@@ -140,5 +140,5 @@ export function hashDariMetadata(metadata, cid) {
 export const HASIL = {
   premium: { moistureContentPct: 13.2, millingDegreePct: 100, headRicePct: 88.4, brokenGrainPct: 10.2, menirPct: 0.3, paddyGrainPer100g: 0, foreignMatterPct: 0.01, weightKg: 240.5 },
   below: { moistureContentPct: 15.1, millingDegreePct: 97.5, headRicePct: 70.2, brokenGrainPct: 26.4, menirPct: 6.1, paddyGrainPer100g: 5, foreignMatterPct: 0.3, weightKg: 230 },
-  tanpaGabah: { moistureContentPct: 13.5, millingDegreePct: 100, headRicePct: 86, brokenGrainPct: 12, menirPct: 0.4, foreignMatterPct: 0.015, weightKg: 245 },
+  tanpaBendaAsing: { moistureContentPct: 13.5, millingDegreePct: 100, headRicePct: 86, brokenGrainPct: 12, menirPct: 0.4, weightKg: 245 },
 };

@@ -87,7 +87,7 @@ export const JENIS_MASALAH = {
     judul: 'Data mutu belum lengkap',
     tingkat: 'perhatian',
     arti: 'Ada parameter mutu yang belum diisi, jadi batch belum bisa dinilai.',
-    tindakan: 'Isi parameter yang kurang di halaman batch. Derajat sosoh, butir gabah, dan benda asing diisi manual karena tidak diukur RiceGrader.',
+    tindakan: 'Isi parameter yang kurang di halaman batch. Derajat sosoh dan benda asing diisi manual karena tidak diukur RiceGrader.',
   },
   batch_rejected: {
     judul: 'Batch ditolak',

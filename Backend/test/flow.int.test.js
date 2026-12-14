@@ -103,6 +103,13 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       const lama = await daftar({ harvestDate: '2020-01-01' });
       expect(lama.body.error.details[0].message).toMatch(/30 hari/);
     });
+
+    it('letak sawah diambil dari data petani; petani tanpa alamat dan titik peta ditolak', async () => {
+      const tanpaLetak = await buatPetani(app, akun.tokens.operator, { fieldLocation: null, villageName: null });
+      const res = await daftar({ farmerId: tanpaLetak });
+      expect(res.status).toBe(400);
+      expect(res.body.error.details).toEqual([expect.objectContaining({ field: 'farmerId' })]);
+    });
   });
 
   describe('IoT dan uji mutu', () => {
@@ -290,18 +297,36 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       const d = await daftar();
       t.D = d.body.data.tokenId;
 
-      const r = await kirimHasil(t.D, HASIL.tanpaGabah);
-      expect(r.body.data.finalization).toMatchObject({ finalized: false, missingParams: ['paddyGrainPer100g'] });
+      const r = await kirimHasil(t.D, HASIL.tanpaBendaAsing);
+      expect(r.body.data.finalization).toMatchObject({ finalized: false, missingParams: ['foreignMatterPct'] });
+
+      // Nilai di luar batas wajar ditolak dengan nama field polos (bukan
+      // "metrics.<kunci>"), supaya form manual bisa menampilkannya.
+      const salah = await request(app)
+        .patch(`/api/v1/batches/${t.D}/quality`)
+        .set(auth(akun.tokens.operator))
+        .send({ foreignMatterPct: 500 });
+      expect(salah.status).toBe(400);
+      expect(salah.body.error.details).toEqual([expect.objectContaining({ field: 'foreignMatterPct' })]);
+
+      // Butir beras yang diuji bukan syarat kelas: menyimpannya saja tidak menutup batch.
+      const butir = await request(app)
+        .patch(`/api/v1/batches/${t.D}/quality`)
+        .set(auth(akun.tokens.operator))
+        .send({ testedGrainCount: 1000 });
+      expect(butir.body.data.finalization).toMatchObject({ finalized: false, missingParams: ['foreignMatterPct'] });
 
       const q = await request(app)
         .patch(`/api/v1/batches/${t.D}/quality`)
         .set(auth(akun.tokens.operator))
-        .send({ paddyGrainPer100g: 1 });
+        .send({ foreignMatterPct: 0.015 });
       expect(q.body.data.finalization).toMatchObject({ finalized: true, outcome: 'passed' });
 
       const b = await tungguStatus(app, akun.tokens.operator, t.D, 'on_chain_minted');
-      expect(b.quality.sources).toMatchObject({ headRicePct: 'iot', paddyGrainPer100g: 'manual' });
+      expect(b.quality.sources).toMatchObject({ headRicePct: 'iot', foreignMatterPct: 'manual', testedGrainCount: 'manual' });
+      expect(b.quality.params.testedGrainCount).toBe(1000);
       expect(b.quality.qualityClass).toBe('Premium');
+      expect(b.quality.rulesetVersion).toBe('sni-6128-2020-v2');
     });
 
     it('distributor menolak (F-10) -> badge DITOLAK di halaman publik', async () => {
