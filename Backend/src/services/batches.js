@@ -3,7 +3,7 @@ import { query } from '../db/pool.js';
 import { forbidden, notFound } from '../lib/errors.js';
 import { chain } from './chain/index.js';
 import { ipfs } from './ipfs/index.js';
-import { QUALITY_CLASS_LABEL, readQualityParams } from './quality.js';
+import { QUALITY_CLASS_LABEL, readQualityParams, readTestedGrainCount, SAMPLE_PARAM } from './quality.js';
 
 // Akses data dan bentuk response batch. Logika alur (antrean, finalisasi,
 // commit, serah terima) ada di milling.js, commit.js, dan handoff.js.
@@ -177,7 +177,7 @@ export function bentukBatch(b, { role = null, farmer = null, photos = null, queu
     deviceId: b.device_id,
 
     quality: {
-      params: readQualityParams(b),
+      params: { ...readQualityParams(b), [SAMPLE_PARAM.key]: readTestedGrainCount(b) },
       sources: b.quality_sources ?? {},
       qualityClass: b.quality_class,
       qualityClassLabel: b.quality_class ? QUALITY_CLASS_LABEL[b.quality_class] : null,

@@ -7,7 +7,7 @@ import SimulatedBadge from '../../components/SimulatedBadge';
 import QrBatch from '../../components/QrBatch';
 import api from '../../services/api';
 import { formatDate, formatDateTime, formatWeight, formatNumber } from '../../utils/format';
-import { getQualityClassLabel, QUALITY_PARAM_FALLBACK } from '../../utils/qualityClass';
+import { getQualityClassLabel, QUALITY_PARAM_FALLBACK, paramDefsUntuk } from '../../utils/qualityClass';
 
 const EVENT_LABEL = {
   created: 'Batch dibuat',
@@ -187,7 +187,7 @@ export default function DetailBatchAdmin() {
           Kelas mutu: <span className="font-medium">{getQualityClassLabel(batch.quality?.qualityClass)}</span>
         </p>
         <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-sm">
-          {QUALITY_PARAM_FALLBACK.map((p) => (
+          {paramDefsUntuk(QUALITY_PARAM_FALLBACK, params).map((p) => (
             <div key={p.key}>
               <dt className="text-xs text-jp-hijau-sekunder">{p.label}</dt>
               <dd className="text-jp-hijau-tua">

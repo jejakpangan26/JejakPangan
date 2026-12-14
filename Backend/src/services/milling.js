@@ -6,7 +6,7 @@ import { ambilBatch, buatAlert, catatEvent, LABEL_STATUS } from './batches.js';
 import { ambilFarmer } from './farmers.js';
 import { validateMetrics } from './metrics.js';
 import { publishCommand, publishState } from './mqtt.js';
-import { gradeBatch, QUALITY_PARAMS, QUALITY_CLASS_LABEL, readQualityParams } from './quality.js';
+import { gradeBatch, QUALITY_PARAMS, QUALITY_CLASS_LABEL, readQualityParams, SAMPLE_PARAM } from './quality.js';
 import { commitBatch } from './commit.js';
 import { CURRENT_HASH_VERSION } from './hash/index.js';
 
@@ -57,12 +57,17 @@ export async function registerBatch(data, user) {
   const farmer = await ambilFarmer(data.farmerId);
   if (!farmer.is_active) throw badRequest(`Petani ${farmer.farmer_id} sudah dinonaktifkan`);
 
-  // PRD F-01: lokasi sawah wajib -- dari data petani, atau diisi saat daftar.
-  const lat = data.locationLat ?? (farmer.field_lat === null ? null : Number(farmer.field_lat));
-  const lng = data.locationLng ?? (farmer.field_lng === null ? null : Number(farmer.field_lng));
-  if (lat === null || lng === null) {
-    throw badRequest('Lokasi sawah wajib diisi', [
-      { field: 'locationLat', message: 'Isi koordinat sawah, atau lengkapi lokasi sawah di data petani' },
+  // PRD F-01: lokasi sawah wajib, dan diambil dari data petani: alamat sawah
+  // (nama desa) dan/atau titik di peta. Admin Pabrik tidak lagi mengetik
+  // lintang/bujur saat daftar batch; locationLat/locationLng dari API tetap
+  // diterima untuk skrip lama.
+  const kirimKoordinat = data.locationLat != null && data.locationLng != null;
+  const lat = kirimKoordinat ? data.locationLat : farmer.field_lat === null ? null : Number(farmer.field_lat);
+  const lng = kirimKoordinat ? data.locationLng : farmer.field_lng === null ? null : Number(farmer.field_lng);
+  const adaAlamat = Boolean(farmer.village_name?.trim());
+  if ((lat === null || lng === null) && !adaAlamat) {
+    throw badRequest('Letak sawah petani belum diisi', [
+      { field: 'farmerId', message: 'Lengkapi letak sawah (alamat atau titik peta) di data petani ini' },
     ]);
   }
 
@@ -181,15 +186,32 @@ export async function requestFinish(ref, user) {
   return tryFinalize(b.batch_id);
 }
 
-// ─── Input manual QA (mis. paddyGrainPer100g, PRD v1.2) ────────────────
+// ─── Input manual QA (derajat sosoh, benda asing, butir diuji) ─────────
 export async function inputQuality(ref, params, user) {
   const b = await ambilBatch(ref);
   pastikanV2(b);
   pastikanStatus(b, 'milling');
 
+  // Butir beras yang diuji bukan metrik mutu (tidak ada di metric_definitions);
+  // rentangnya sudah dijaga skema route.
+  const { [SAMPLE_PARAM.key]: butirDiuji, ...paramMutu } = params;
+
   // Rentang wajar tetap dari metric_definitions: angka ketikan manual yang
   // mustahil (kadar air 140%) ditolak sama seperti dari sensor.
-  const { metrics } = await validateMetrics(params);
+  let metrics = {};
+  if (Object.keys(paramMutu).length > 0) {
+    try {
+      ({ metrics } = await validateMetrics(paramMutu));
+    } catch (err) {
+      // validateMetrics menamai field "metrics.<kunci>" (bentuk payload IoT).
+      // Form manual memakai kunci polos, jadi pesan per kolom harus ikut
+      // kunci itu -- kalau tidak, form tidak menampilkan apa pun.
+      if (Array.isArray(err.details)) {
+        err.details = err.details.map((d) => ({ ...d, field: String(d.field ?? '').replace(/^metrics\./, '') }));
+      }
+      throw err;
+    }
+  }
 
   const set = [];
   const nilai = [b.batch_id];
@@ -200,15 +222,21 @@ export async function inputQuality(ref, params, user) {
     set.push(`${KOLOM_PARAM[key]} = $${nilai.length}`);
     sumber[key] = 'manual';
   }
+  if (butirDiuji !== undefined) {
+    nilai.push(butirDiuji);
+    set.push(`${SAMPLE_PARAM.column} = $${nilai.length}`);
+    sumber[SAMPLE_PARAM.key] = 'manual';
+  }
   nilai.push(JSON.stringify(sumber));
 
+  const dicatat = butirDiuji === undefined ? metrics : { ...metrics, [SAMPLE_PARAM.key]: butirDiuji };
   await withTransaction(async (c) => {
     await c.query(
       `UPDATE batches SET ${set.join(', ')}, quality_sources = quality_sources || $${nilai.length}::jsonb, updated_at = now()
         WHERE batch_id = $1`,
       nilai
     );
-    await catatEvent(c, { batchId: b.batch_id, eventType: 'quality_input', actorId: user.id, payload: { params: metrics } });
+    await catatEvent(c, { batchId: b.batch_id, eventType: 'quality_input', actorId: user.id, payload: { params: dicatat } });
   });
 
   return tryFinalize(b.batch_id);

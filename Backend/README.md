@@ -33,7 +33,7 @@ kutip tandanya: `npm run simulate:device --workspace Backend '--' --fast`.
 
 Simulator meniru gateway di pabrik: menunggu batch aktif, mengirim reading tiap
 2 detik (`--fast`), lalu hasil akhir. Profil: `premium`, `medium1`, `medium2`,
-`below`, `incomplete` (tanpa butir gabah, harus diisi manual QA).
+`below`, `incomplete` (tanpa benda asing, harus diisi manual QA).
 
 Cek sistem hidup dan sedang jalan dalam mode apa:
 
@@ -127,9 +127,15 @@ tanpa data IoT, `iotDataFlag=false`, dan parameter mutu bernilai `N/A` di hash
 (AC-13). "Trigger mesin giling" di diagram untuk saat ini adalah notifikasi ke
 operator lewat `GET /milling/queue`; mesin belum bisa dipicu backend.
 
-Parameter mutu yang tidak diukur kamera (mis. butir gabah per 100 g) diisi QA
-lewat `PATCH /batches/:id/quality`. Batch tidak akan dinilai sebelum ketujuh
+Parameter mutu yang tidak diukur kamera (derajat sosoh, benda asing) diisi QA
+lewat `PATCH /batches/:id/quality`. Batch tidak akan dinilai sebelum keenam
 parameter lengkap, karena parameter yang tidak terukur tidak boleh dianggap lolos.
+
+Sejak ruleset `sni-6128-2020-v2` (14 Des 2026) butir gabah tidak lagi menjadi
+syarat kelas mutu. Penggantinya, `testedGrainCount` (butir beras yang diuji),
+diisi dari `grainCount` hasil IoT atau manual lewat endpoint yang sama. Angka ini
+hanya keterangan ukuran sampel: tidak menentukan kelas, tidak menahan
+finalisasi, dan tidak ikut hash v2 (`paddyGrainPer100g` batch baru = `N/A`).
 
 ## Kontrak IoT (untuk tim IoT)
 
@@ -165,7 +171,7 @@ Hasil akhir "Selesai Checking":
   "grainCount": 50,
   "metrics": {
     "moistureContentPct": 13.2, "millingDegreePct": 100, "headRicePct": 88.4,
-    "brokenGrainPct": 10.2, "menirPct": 0.3, "paddyGrainPer100g": 0,
+    "brokenGrainPct": 10.2, "menirPct": 0.3,
     "foreignMatterPct": 0.012, "weightKg": 240.5
   }
 }
@@ -221,7 +227,7 @@ Pi --MQTTS--> EMQX Cloud --+--> Rule Engine -> HTTP -> Vercel -> Neon (dashboard
 
 - Persentase RiceGrader dihitung dari **jumlah butir**, sedangkan SNI 6128:2020
   berbasis **bobot** (dokumen RiceGrader bagian 10.2).
-- Derajat sosoh, butir gabah, dan benda asing tidak diukur RiceGrader. QA
+- Derajat sosoh dan benda asing tidak diukur RiceGrader. QA
   mengisinya lewat `PATCH /batches/:id/quality` sebelum batch dinilai.
 - Urutan kerja: operator memulai penggilingan batch di aplikasi, **baru**
   menjalankan `rice_publisher`. Hasil yang datang tanpa batch aktif dicatat

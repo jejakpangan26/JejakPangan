@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { UploadCloud, X } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
 import FarmerPicker from '../../components/pabrik/FarmerPicker';
@@ -18,8 +18,6 @@ const EMPTY_FORM = {
   harvestDate: '',
   weightKg: '',
   packageSizeKg: '',
-  locationLat: '',
-  locationLng: '',
   notes: '',
   millName: '',
   partnerBatchNo: '',
@@ -68,7 +66,11 @@ export default function BatchBaru() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state?.selectedFarmerId]);
 
+  // Letak sawah diambil dari data petani: alamat (nama desa) dan/atau titik
+  // peta. Admin Pabrik tidak mengetik koordinat lagi di sini.
+  const alamatSawah = farmer?.villageName?.trim() || '';
   const farmerHasLocation = Boolean(farmer?.fieldLocation);
+  const farmerHasLetak = Boolean(alamatSawah) || farmerHasLocation;
 
   const handleChange = (field) => (e) => {
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
@@ -104,6 +106,7 @@ export default function BatchBaru() {
   const validate = () => {
     const next = {};
     if (!farmer) next.farmerId = 'Pilih petani terdaftar';
+    else if (!farmerHasLetak) next.farmerId = 'Letak sawah petani ini belum diisi. Lengkapi data petani dulu.';
     if (!form.riceVariety) next.riceVariety = 'Pilih varietas';
 
     if (!form.harvestDate) {
@@ -122,15 +125,6 @@ export default function BatchBaru() {
     const pkg = Number(form.packageSizeKg);
     if (!form.packageSizeKg || Number.isNaN(pkg) || pkg <= 0 || pkg > 100) {
       next.packageSizeKg = 'Isi antara 0 (tidak termasuk) dan 100 kg';
-    }
-
-    if (!farmerHasLocation) {
-      const hasLat = form.locationLat !== '';
-      const hasLng = form.locationLng !== '';
-      if (!hasLat || !hasLng) {
-        next.locationLat = 'Wajib diisi -- petani belum punya lokasi sawah tersimpan';
-        next.locationLng = 'Wajib diisi -- petani belum punya lokasi sawah tersimpan';
-      }
     }
 
     if (form.notes.length > 500) next.notes = 'Maksimal 500 karakter';
@@ -156,11 +150,6 @@ export default function BatchBaru() {
       millName: form.millName.trim() || undefined,
       partnerBatchNo: form.partnerBatchNo.trim() || undefined,
     };
-    if (!farmerHasLocation) {
-      body.locationLat = Number(form.locationLat);
-      body.locationLng = Number(form.locationLng);
-    }
-
     setSubmitStatus('saving');
     try {
       const response = await api.post('/batches', body);
@@ -262,41 +251,36 @@ export default function BatchBaru() {
           </Field>
         </div>
 
-        {farmerHasLocation ? (
-          <LokasiSawah
-            lat={farmer.fieldLocation.lat}
-            lng={farmer.fieldLocation.lng}
-            caption="Lokasi sawah dari data petani. Titik ditunjuk di peta, bukan hasil ukur GPS"
-          />
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Lintang sawah" error={errors.locationLat} required={Boolean(farmer)}>
-              <input
-                type="number"
-                step="any"
-                value={form.locationLat}
-                onChange={handleChange('locationLat')}
-                placeholder="-7.123"
-                className={inputClass(errors.locationLat)}
-              />
-            </Field>
-            <Field label="Bujur sawah" error={errors.locationLng} required={Boolean(farmer)}>
-              <input
-                type="number"
-                step="any"
-                value={form.locationLng}
-                onChange={handleChange('locationLng')}
-                placeholder="112.456"
-                className={inputClass(errors.locationLng)}
-              />
-            </Field>
-            {farmer && (
-              <p className="col-span-full text-xs text-jp-hijau-sekunder -mt-2">
-                Petani ini belum punya lokasi sawah tersimpan, jadi koordinat diisi manual.
+        <Field label="Letak sawah">
+          {!farmer ? (
+            <p className="text-sm text-jp-hijau-sekunder">Pilih petani untuk melihat letak sawahnya.</p>
+          ) : farmerHasLetak ? (
+            <div className="flex flex-col gap-3">
+              <p className="min-h-[44px] px-4 py-2.5 rounded-lg border border-jp-hijau-garis bg-jp-hijau-muda text-jp-hijau-tua text-sm">
+                {alamatSawah || 'Alamat belum diisi, hanya titik peta'}
               </p>
-            )}
-          </div>
-        )}
+              {farmerHasLocation && (
+                <LokasiSawah
+                  lat={farmer.fieldLocation.lat}
+                  lng={farmer.fieldLocation.lng}
+                  caption="Titik sawah dari data petani. Ditunjuk di peta, bukan hasil ukur GPS"
+                />
+              )}
+              <p className="text-xs text-jp-hijau-sekunder">Diambil dari data petani.</p>
+            </div>
+          ) : (
+            <div className="p-3 bg-jp-amber-muda border border-jp-amber rounded-lg text-jp-hijau-tua text-sm">
+              Letak sawah petani ini belum diisi.{' '}
+              <Link
+                to={`/pabrik/petani/${encodeURIComponent(farmer.farmerId)}`}
+                state={{ returnTo: RETURN_TO }}
+                className="underline font-medium"
+              >
+                Lengkapi data petani
+              </Link>
+            </div>
+          )}
+        </Field>
 
         <Field label="Catatan (opsional)" error={errors.notes}>
           <textarea

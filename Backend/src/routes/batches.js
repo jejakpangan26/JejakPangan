@@ -15,7 +15,7 @@ import { cancelBatch, inputQuality, registerBatch, requestFinish } from '../serv
 import { commitBatch } from '../services/commit.js';
 import { burnBatch } from '../services/burn.js';
 import { acceptBatch, rejectBatch, ALASAN_TOLAK, KONDISI_TERIMA } from '../services/handoff.js';
-import { QUALITY_PARAMS, QUALITY_CLASS_LABEL } from '../services/quality.js';
+import { QUALITY_PARAMS, QUALITY_CLASS_LABEL, SAMPLE_PARAM } from '../services/quality.js';
 
 export const batchesRouter = Router();
 
@@ -65,7 +65,16 @@ const skemaFilter = z.object({
 });
 
 const skemaMutu = z
-  .object(Object.fromEntries(QUALITY_PARAMS.map((p) => [p.key, angkaOpsional(z.coerce.number())])))
+  .object({
+    ...Object.fromEntries(QUALITY_PARAMS.map((p) => [p.key, angkaOpsional(z.coerce.number())])),
+    [SAMPLE_PARAM.key]: angkaOpsional(
+      z.coerce
+        .number()
+        .int('Jumlah butir harus bilangan bulat')
+        .min(1, 'Jumlah butir minimal 1')
+        .max(1_000_000, 'Jumlah butir maksimal 1.000.000')
+    ),
+  })
   .strict()
   .transform((o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined)))
   .refine((o) => Object.keys(o).length > 0, 'Isi minimal satu parameter mutu');
@@ -116,7 +125,11 @@ batchesRouter.get('/reference', (_req, res) =>
     varieties: VARIETAS,
     rejectReasons: ALASAN_TOLAK,
     receiptConditions: KONDISI_TERIMA,
-    qualityParams: QUALITY_PARAMS.map(({ key, label, unit, decimals }) => ({ key, label, unit, decimals })),
+    // graded=false: ditampilkan dan bisa diisi, tapi bukan syarat kelas mutu.
+    qualityParams: [
+      ...QUALITY_PARAMS.map(({ key, label, unit, decimals }) => ({ key, label, unit, decimals, graded: true })),
+      { key: SAMPLE_PARAM.key, label: SAMPLE_PARAM.label, unit: SAMPLE_PARAM.unit, decimals: SAMPLE_PARAM.decimals, graded: false },
+    ],
     qualityClasses: Object.entries(QUALITY_CLASS_LABEL).map(([value, label]) => ({ value, label })),
     statuses: STATUS.map((s) => ({ value: s, label: svc.LABEL_STATUS[s] })),
   })
@@ -239,8 +252,8 @@ batchesRouter.post('/batches/:id/milling/finish', requireAuth, requireRole(...OP
   return ok(res, { ...(await detail(req, batch)), finalization: bentukFinalisasi(f) }, pesan);
 });
 
-// Input manual QA untuk parameter yang tidak diukur kamera (PRD v1.2:
-// paddyGrainPer100g boleh diisi manual saat pilot).
+// Input manual QA untuk parameter yang tidak diukur RiceGrader (derajat
+// sosoh, benda asing), dan butir beras yang diuji bila IoT tidak mengirimnya.
 batchesRouter.patch('/batches/:id/quality', requireAuth, requireRole(...OPERATOR), async (req, res) => {
   const params = parseOrThrow(skemaMutu, req.body);
   const f = await inputQuality(req.params.id, params, req.user);

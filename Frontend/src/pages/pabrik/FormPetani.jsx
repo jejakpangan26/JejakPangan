@@ -393,7 +393,7 @@ export default function FormPetani() {
         </section>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field label="Nama desa" error={errors.villageName}>
+          <Field label="Alamat sawah (desa)" error={errors.villageName}>
             <input
               type="text"
               maxLength={MAKS_DESA}
