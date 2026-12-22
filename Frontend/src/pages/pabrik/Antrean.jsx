@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Wifi, WifiOff, Bell, ChevronRight } from 'lucide-react';
+import { Wifi, WifiOff, Bell, ChevronRight, Plus, Cog, Inbox, Activity } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
-import StatusPill from '../../components/pabrik/StatusPill';
-import ErrorState from '../../components/ErrorState';
 import SimulatedBadge from '../../components/SimulatedBadge';
+import Kartu, { JudulSeksi } from '../../components/ui/Kartu';
+import Tombol from '../../components/ui/Tombol';
+import Banner from '../../components/ui/Banner';
+import { Pemuat, Kosong, Galat } from '../../components/ui/Keadaan';
 import api from '../../services/api';
+import { useModeChain, perluPenandaSimulasi } from '../../services/modeChain';
 import { formatDateTime, formatWeight } from '../../utils/format';
 
 const POLL_MS = 10_000;
@@ -18,6 +21,9 @@ const POLL_MS = 10_000;
 // layar ini (itu L14). Gateway online/lastSeenAt dibaca dari `device` pada
 // respons GET /milling/queue sendiri, jadi tidak perlu panggilan tambahan
 // untuk itu.
+//
+// Tampilan: beranda kerja operator. Urutan baca: kondisi alat -> batch yang
+// sedang digiling -> antrean berikutnya.
 export default function Antrean() {
   const [queue, setQueue] = useState(null);
   const [unacknowledgedAlerts, setUnacknowledgedAlerts] = useState(null);
@@ -25,6 +31,7 @@ export default function Antrean() {
   const [loading, setLoading] = useState(true);
   const [stale, setStale] = useState(false);
   const timerRef = useRef(null);
+  const mode = useModeChain();
 
   const load = useCallback(() => {
     Promise.all([api.get('/milling/queue'), api.get('/iot/status').catch(() => null)])
@@ -63,136 +70,176 @@ export default function Antrean() {
     };
   }, [load]);
 
+  const tombolBaru = (
+    <Tombol ke="/pabrik/batch/baru">
+      <Plus aria-hidden="true" className="size-4" /> Batch baru
+    </Tombol>
+  );
+
   if (loading) {
     return (
-      <PabrikLayout title="Antrean Giling">
-        <div className="flex justify-center py-10">
-          <div className="w-8 h-8 border-4 border-jp-amber border-t-transparent rounded-full animate-spin" />
-        </div>
+      <PabrikLayout title="Antrean giling" aksi={tombolBaru}>
+        <Pemuat teks="Memuat antrean..." />
       </PabrikLayout>
     );
   }
 
   if (error && !queue) {
     return (
-      <PabrikLayout title="Antrean Giling">
-        <ErrorState message={error} onRetry={load} />
+      <PabrikLayout title="Antrean giling" aksi={tombolBaru}>
+        <Galat pesan={error} onUlang={load} />
       </PabrikLayout>
     );
   }
 
   const { device, active, queued } = queue ?? {};
+  const jumlahAntre = queued?.length ?? 0;
 
   return (
-    <PabrikLayout title="Antrean Giling">
-      <div className="flex flex-col gap-4">
+    <PabrikLayout
+      title="Antrean giling"
+      subjudul="Diperbarui otomatis setiap 10 detik."
+      aksi={tombolBaru}
+    >
+      <div className="flex flex-col gap-6">
         {stale && (
-          <div className="p-3 bg-jp-amber-muda border border-jp-amber rounded-lg text-jp-hijau-tua text-sm">
-            Data tidak terbarui -- koneksi bermasalah. Menampilkan data terakhir.
-          </div>
+          <Banner nada="peringatan">Data tidak terbarui karena koneksi bermasalah. Menampilkan data terakhir.</Banner>
         )}
 
-        <div className="rounded-xl border border-jp-hijau-garis bg-jp-krem p-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            {device?.online ? (
-              <Wifi className="w-5 h-5 text-jp-hijau-tua" />
-            ) : (
-              <WifiOff className="w-5 h-5 text-jp-merah-tanah" />
-            )}
-            <div>
-              <p className="text-sm font-medium text-jp-hijau-tua">
-                {device?.online ? 'Gateway online' : 'Gateway offline'}
-              </p>
-              {!device?.online && device?.lastSeenAt && (
-                <p className="text-xs text-jp-hijau-sekunder">
-                  Terakhir terlihat {formatDateTime(device.lastSeenAt)}
-                </p>
-              )}
-            </div>
-          </div>
-          {unacknowledgedAlerts !== null && unacknowledgedAlerts > 0 && (
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-jp-merah-tanah">
-              <Bell className="w-4 h-4" /> {unacknowledgedAlerts} alert
-            </span>
-          )}
-        </div>
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Ringkas
+            ikon={device?.online ? Wifi : WifiOff}
+            label="Alat sensor"
+            nilai={device?.online ? 'Online' : 'Offline'}
+            nada={device?.online ? 'baik' : 'buruk'}
+            keterangan={
+              !device?.online && device?.lastSeenAt ? `Terakhir ${formatDateTime(device.lastSeenAt)}` : null
+            }
+          />
+          <Ringkas ikon={Cog} label="Sedang digiling" nilai={active ? '1 batch' : 'Kosong'} />
+          <Ringkas ikon={Inbox} label="Dalam antrean" nilai={`${jumlahAntre} batch`} />
+          <Ringkas
+            ikon={Bell}
+            label="Alert belum dibaca"
+            nilai={unacknowledgedAlerts === null ? '-' : String(unacknowledgedAlerts)}
+            nada={unacknowledgedAlerts > 0 ? 'buruk' : undefined}
+          />
+        </dl>
 
-        <div>
-          <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-2">
+        <section aria-labelledby="judul-giling">
+          <h2 id="judul-giling" className="mb-3 font-heading text-lg font-bold text-jp-tinta">
             Sedang digiling
           </h2>
-          {!active && (
-            <p className="text-jp-hijau-sekunder text-sm p-4 rounded-xl border border-dashed border-jp-hijau-garis">
-              Tidak ada batch yang sedang digiling.
-            </p>
+          {active ? (
+            <BatchAktif batch={active} tandaiSimulasi={perluPenandaSimulasi(active, mode)} />
+          ) : (
+            <Kosong ikon={Cog} judul="Tidak ada batch yang sedang digiling">
+              Batch berikutnya di antrean akan mulai digiling secara otomatis.
+            </Kosong>
           )}
-          {active && (
-            <Link
-              to={`/pabrik/batch/${active.batchId}`}
-              className="block rounded-xl border border-jp-hijau-garis bg-jp-krem p-4 hover:bg-jp-hijau-muda transition-colors"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <p className="font-medium text-jp-hijau-tua">#{active.tokenId}</p>
-                    <StatusPill status={active.status} />
-                    {active.chain?.simulated && <SimulatedBadge />}
-                  </div>
-                  <p className="text-sm text-jp-hijau-sekunder">
-                    {active.riceVariety} · {formatWeight(active.weightKg)}
-                  </p>
-                  <p className="text-xs text-jp-hijau-sekunder mt-1">
-                    {active.readingsCount ?? 0} pembacaan sensor
-                    {active.lastReadingAt ? ` · terakhir ${formatDateTime(active.lastReadingAt)}` : ''}
-                  </p>
-                  {active.instruction && (
-                    <p className="text-sm text-jp-hijau-tua mt-2 bg-jp-amber-muda rounded-md px-2.5 py-1.5 inline-block">
-                      {active.instruction}
-                    </p>
-                  )}
-                </div>
-                <ChevronRight className="w-5 h-5 text-jp-hijau-sekunder shrink-0" />
-              </div>
-            </Link>
-          )}
-        </div>
+        </section>
 
-        <div>
-          <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-2">
-            Antrean ({queued?.length ?? 0})
-          </h2>
-          {(!queued || queued.length === 0) && (
-            <p className="text-jp-hijau-sekunder text-sm p-4 rounded-xl border border-dashed border-jp-hijau-garis">
-              Tidak ada batch di antrean.
-            </p>
-          )}
-          {queued && queued.length > 0 && (
-            <ul className="flex flex-col gap-2">
+        <Kartu as="section" aria-labelledby="judul-antrean" padding="p-0" className="overflow-hidden">
+          <div className="px-5 pt-5">
+            <JudulSeksi id="judul-antrean" keterangan="Urutan sesuai waktu pendaftaran.">
+              Antrean berikutnya ({jumlahAntre})
+            </JudulSeksi>
+          </div>
+          {jumlahAntre === 0 ? (
+            <p className="px-5 pb-5 text-sm text-jp-abu-teks">Tidak ada batch di antrean.</p>
+          ) : (
+            <ol className="divide-y divide-jp-hijau-garis/70 border-t border-jp-hijau-garis/70">
               {queued.map((batch) => (
                 <li key={batch.batchId}>
                   <Link
                     to={`/pabrik/batch/${batch.batchId}`}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-jp-hijau-garis bg-jp-krem p-3.5 hover:bg-jp-hijau-muda transition-colors"
+                    className="flex min-h-[64px] items-center gap-4 px-5 py-3 transition-colors hover:bg-jp-krem focus-visible:bg-jp-krem focus-visible:outline-none"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-7 h-7 shrink-0 rounded-full bg-jp-hijau-muda text-jp-hijau-tua text-xs font-bold flex items-center justify-center">
-                        {batch.queuePosition ?? '-'}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-jp-hijau-tua">#{batch.tokenId}</p>
-                        <p className="text-xs text-jp-hijau-sekunder">
-                          {batch.riceVariety} · {formatWeight(batch.weightKg)}
-                        </p>
-                      </div>
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-jp-hijau-muda font-heading text-sm font-bold text-jp-hijau-tua">
+                      {batch.queuePosition ?? '-'}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-jp-tinta">Batch #{batch.tokenId}</p>
+                      <p className="text-sm text-jp-abu-teks">
+                        {batch.riceVariety} · {formatWeight(batch.weightKg)}
+                      </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-jp-hijau-sekunder shrink-0" />
+                    <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-jp-hijau-sekunder" />
                   </Link>
                 </li>
               ))}
-            </ul>
+            </ol>
           )}
-        </div>
+        </Kartu>
       </div>
     </PabrikLayout>
+  );
+}
+
+function Ringkas({ ikon: Ikon, label, nilai, nada, keterangan }) {
+  const warnaNilai = nada === 'buruk' ? 'text-jp-merah-tanah' : 'text-jp-tinta';
+  const warnaIkon =
+    nada === 'buruk'
+      ? 'bg-jp-merah-muda text-jp-merah-tanah'
+      : nada === 'baik'
+        ? 'bg-jp-hijau-tua text-jp-krem'
+        : 'bg-jp-hijau-muda text-jp-hijau-tua';
+  return (
+    <Kartu padding="p-4" className="flex items-start gap-3">
+      <span className={`flex size-9 shrink-0 items-center justify-center rounded-full ${warnaIkon}`}>
+        <Ikon aria-hidden="true" className="size-[18px]" />
+      </span>
+      <div className="flex min-w-0 flex-col-reverse">
+        <dt className="text-xs text-jp-abu-teks">{label}</dt>
+        <dd className={`font-heading text-lg font-bold leading-tight ${warnaNilai}`}>
+          {nilai}
+          {keterangan && <span className="block font-body text-xs font-normal text-jp-abu-teks">{keterangan}</span>}
+        </dd>
+      </div>
+    </Kartu>
+  );
+}
+
+// Kartu hijau tua seperti kartu "Kadar air" di hero landing: elemen paling
+// menonjol di layar karena ini yang sedang terjadi di mesin.
+function BatchAktif({ batch, tandaiSimulasi }) {
+  return (
+    <Link
+      to={`/pabrik/batch/${batch.batchId}`}
+      className="group relative block overflow-hidden rounded-2xl bg-jp-hijau-tua p-5 text-jp-krem shadow-jp-angkat transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jp-amber sm:p-6"
+    >
+      <span aria-hidden="true" className="jp-hero-cahaya pointer-events-none absolute -right-24 -top-24 size-72 opacity-70" />
+      <div className="relative flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-jp-amber">
+            <span aria-hidden="true" className="relative flex size-2">
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-jp-amber opacity-60 motion-reduce:animate-none" />
+              <span className="relative inline-flex size-2 rounded-full bg-jp-amber" />
+            </span>
+            Sedang digiling
+          </p>
+          <p className="mt-2 font-heading text-3xl font-bold tracking-tight">Batch #{batch.tokenId}</p>
+          <p className="mt-1 text-jp-krem/80">
+            {batch.riceVariety} · {formatWeight(batch.weightKg)}
+          </p>
+        </div>
+        <ChevronRight aria-hidden="true" className="mt-1 size-6 shrink-0 text-jp-krem/70 transition-transform group-hover:translate-x-0.5" />
+      </div>
+
+      <div className="relative mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-jp-krem/90">
+        <span className="inline-flex items-center gap-1.5">
+          <Activity aria-hidden="true" className="size-4 text-jp-amber" />
+          {batch.readingsCount ?? 0} pembacaan sensor
+        </span>
+        {batch.lastReadingAt && <span>Terakhir {formatDateTime(batch.lastReadingAt)}</span>}
+        {tandaiSimulasi && <SimulatedBadge />}
+      </div>
+
+      {batch.instruction && (
+        <p className="relative mt-4 rounded-xl bg-jp-amber-muda px-4 py-3 text-sm font-medium text-jp-hijau-tua">
+          {batch.instruction}
+        </p>
+      )}
+    </Link>
   );
 }

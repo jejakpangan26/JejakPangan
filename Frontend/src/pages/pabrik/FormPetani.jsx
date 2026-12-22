@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
-import { ArrowLeft, Ban, RotateCcw } from 'lucide-react';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { Ban, RotateCcw } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
 import PemilihTitik from '../../components/pabrik/PemilihTitik';
-import ErrorState from '../../components/ErrorState';
+import Banner from '../../components/ui/Banner';
+import { kelasInput, kelasTombol } from '../../components/ui/kelas';
+import { Pemuat, Galat } from '../../components/ui/Keadaan';
 import api, { getFieldErrors } from '../../services/api';
 import { formatDateTime } from '../../utils/format';
+
+const KEMBALI = { ke: '/pabrik/petani', label: 'Daftar petani' };
 
 const EMPTY_FORM = {
   farmerName: '',
@@ -279,18 +283,26 @@ export default function FormPetani() {
 
   if (loading) {
     return (
-      <PabrikLayout title={isEdit ? 'Ubah Petani' : 'Tambah Petani'}>
-        <div className="flex justify-center py-10">
-          <div className="w-8 h-8 border-4 border-jp-amber border-t-transparent rounded-full animate-spin" />
-        </div>
+      <PabrikLayout
+        title={isEdit ? 'Ubah petani' : 'Tambah petani'}
+        subjudul={isEdit ? farmerId : undefined}
+        kembali={KEMBALI}
+        lebar="sempit"
+      >
+        <Pemuat teks="Memuat data petani..." />
       </PabrikLayout>
     );
   }
 
   if (loadError) {
     return (
-      <PabrikLayout title={isEdit ? 'Ubah Petani' : 'Tambah Petani'}>
-        <ErrorState message={loadError} onRetry={loadFarmer} />
+      <PabrikLayout
+        title={isEdit ? 'Ubah petani' : 'Tambah petani'}
+        subjudul={isEdit ? farmerId : undefined}
+        kembali={KEMBALI}
+        lebar="sempit"
+      >
+        <Galat pesan={loadError} onUlang={loadFarmer} />
       </PabrikLayout>
     );
   }
@@ -302,37 +314,31 @@ export default function FormPetani() {
   const tampilkanSaran = saranDesa && saranDesa !== desa.nilai.trim();
 
   return (
-    <PabrikLayout title={isEdit ? 'Ubah Petani' : 'Tambah Petani'}>
-      <Link
-        to="/pabrik/petani"
-        className="inline-flex items-center gap-1.5 text-sm text-jp-hijau-tua underline mb-4"
+    <PabrikLayout
+        title={isEdit ? 'Ubah petani' : 'Tambah petani'}
+        subjudul={isEdit ? farmerId : undefined}
+        kembali={KEMBALI}
+        lebar="sempit"
       >
-        <ArrowLeft className="w-4 h-4" /> Kembali ke daftar petani
-      </Link>
-
       {isEdit && !isActive && (
-        <div className="mb-4 p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">
+        <Banner nada="peringatan" className="mb-4">
           Petani ini nonaktif. Data tetap bisa dilihat dan diubah.
-        </div>
+        </Banner>
       )}
 
       {generalError && (
-        <div className="mb-4 p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">
+        <Banner nada="galat" className="mb-4">
           {generalError}
-        </div>
+        </Banner>
       )}
 
       {notice && (
-        <div
-          role="status"
-          className="mb-4 p-3 bg-jp-hijau-muda border border-jp-hijau-garis rounded-lg text-jp-hijau-tua text-sm"
-        >
+        <Banner nada="sukses" className="mb-4">
           {notice}
-        </div>
+        </Banner>
       )}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-        {isEdit && <p className="text-xs text-jp-hijau-sekunder -mt-1">{farmerId}</p>}
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5 rounded-2xl border border-jp-hijau-garis/70 bg-jp-putih p-5 shadow-jp-kartu sm:p-6">
 
         <Field label="Nama petani" error={errors.farmerName} required>
           <input
@@ -357,7 +363,7 @@ export default function FormPetani() {
 
         <section className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-medium text-jp-hijau-tua">Lokasi sawah</h2>
+            <h2 className="text-sm font-medium text-jp-tinta">Lokasi sawah</h2>
             {titik && (
               <button
                 type="button"
@@ -418,7 +424,7 @@ export default function FormPetani() {
           </Field>
         </div>
 
-        <div className="rounded-lg border border-jp-hijau-garis p-4">
+        <div className="rounded-xl border border-jp-hijau-garis bg-jp-krem p-4">
           <label className="flex items-start gap-3 cursor-pointer">
             <input
               type="checkbox"
@@ -443,7 +449,7 @@ export default function FormPetani() {
         <button
           type="submit"
           disabled={saving}
-          className="w-full min-h-[44px] bg-jp-hijau-tua text-jp-krem font-medium rounded-lg hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+          className={kelasTombol({ penuh: true, className: 'mt-1' })}
         >
           {saving ? 'Menyimpan...' : 'Simpan'}
         </button>
@@ -453,11 +459,7 @@ export default function FormPetani() {
             type="button"
             onClick={toggleActive}
             disabled={togglingActive}
-            className={`w-full min-h-[44px] rounded-lg font-medium border transition-all disabled:opacity-70 flex items-center justify-center gap-2 ${
-              isActive
-                ? 'border-jp-merah-tanah text-jp-merah-tanah hover:bg-jp-merah-muda'
-                : 'border-jp-hijau-tua text-jp-hijau-tua hover:bg-jp-hijau-muda'
-            }`}
+            className={kelasTombol({ varian: isActive ? 'bahaya-garis' : 'kedua', penuh: true })}
           >
             {isActive ? (
               <>
@@ -508,7 +510,7 @@ function StatusWilayah({ wilayah, onUlang }) {
         <button
           type="button"
           onClick={onUlang}
-          className="min-h-[44px] px-3 shrink-0 rounded-lg border border-jp-hijau-tua text-jp-hijau-tua font-medium"
+          className={kelasTombol({ varian: 'kedua', ukuran: 'kecil', className: 'shrink-0' })}
         >
           Coba lagi
         </button>
@@ -520,7 +522,7 @@ function StatusWilayah({ wilayah, onUlang }) {
 function Field({ label, error, required, children }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-sm font-medium text-jp-hijau-tua">
+      <label className="text-sm font-medium text-jp-tinta">
         {label} {required && <span className="text-jp-merah-tanah">*</span>}
       </label>
       {children}
@@ -529,10 +531,5 @@ function Field({ label, error, required, children }) {
   );
 }
 
-function inputClass(error) {
-  return `w-full min-h-[44px] px-4 rounded-lg border focus:outline-none transition-colors bg-jp-krem text-jp-hijau-tua ${
-    error
-      ? 'border-jp-merah-tanah focus:border-jp-merah-tanah focus:ring-1 focus:ring-jp-merah-tanah'
-      : 'border-jp-hijau-garis focus:border-jp-amber focus:ring-1 focus:ring-jp-amber'
-  }`;
-}
+// Kelas isian bersama layar internal (components/ui/kelas.js).
+const inputClass = kelasInput;
