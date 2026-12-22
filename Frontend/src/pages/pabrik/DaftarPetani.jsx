@@ -1,8 +1,11 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Plus, ChevronLeft, ChevronRight, CheckCircle2, CircleDashed } from 'lucide-react';
+import { Search, Plus, ChevronLeft, ChevronRight, CheckCircle2, CircleDashed, UserPlus, UsersRound } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
-import ErrorState from '../../components/ErrorState';
+import Kartu from '../../components/ui/Kartu';
+import Tombol from '../../components/ui/Tombol';
+import { Pemuat, Kosong, Galat } from '../../components/ui/Keadaan';
+import { kelasInput } from '../../components/ui/kelas';
 import api from '../../services/api';
 
 // L10. Daftar petani -- `/pabrik/petani`. Endpoint: GET /farmers
@@ -60,121 +63,128 @@ export default function DaftarPetani() {
   };
 
   return (
-    <PabrikLayout title="Daftar Petani">
+    <PabrikLayout
+      title="Petani"
+      subjudul={meta?.total != null ? `${meta.total} petani${q || includeInactive ? ' cocok' : ' terdaftar'}` : undefined}
+      aksi={
+        <Tombol ke="/pabrik/petani/baru">
+          <Plus aria-hidden="true" className="size-4" /> Tambah petani
+        </Tombol>
+      }
+    >
       <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="font-['Stack_Sans_Headline'] font-bold text-xl text-jp-hijau-tua">
-            Petani terdaftar
-          </h1>
-          <Link
-            to="/pabrik/petani/baru"
-            className="min-h-[44px] px-4 flex items-center gap-1.5 rounded-lg bg-jp-hijau-tua text-jp-krem font-medium text-sm hover:opacity-90 active:scale-[0.98] transition-all shrink-0"
-          >
-            <Plus className="w-4 h-4" /> Tambah
-          </Link>
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-jp-hijau-sekunder absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search aria-hidden="true" className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-jp-abu-teks" />
+            <label htmlFor="pabrik-cari-petani" className="sr-only">
+              Cari petani
+            </label>
             <input
-              type="text"
+              id="pabrik-cari-petani"
+              type="search"
               value={q}
               onChange={handleQChange}
               placeholder="Cari nama, ID petani, atau desa"
-              className="w-full min-h-[44px] pl-9 pr-4 rounded-lg border border-jp-hijau-garis bg-jp-krem text-jp-hijau-tua focus:outline-none focus:border-jp-amber focus:ring-1 focus:ring-jp-amber transition-colors"
+              className={`${kelasInput()} pl-10`}
             />
           </div>
-          <label className="flex items-center gap-2 px-3 min-h-[44px] rounded-lg border border-jp-hijau-garis text-sm text-jp-hijau-tua cursor-pointer">
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-jp-hijau-garis bg-jp-putih px-4 text-sm text-jp-tinta">
             <input
               type="checkbox"
               checked={includeInactive}
               onChange={handleIncludeInactiveChange}
-              className="w-4 h-4 accent-jp-hijau-tua"
+              className="size-4 accent-jp-hijau-tua"
             />
             Tampilkan nonaktif
           </label>
         </div>
 
-        {loading && (
-          <div className="flex justify-center py-10">
-            <div className="w-8 h-8 border-4 border-jp-amber border-t-transparent rounded-full animate-spin" />
-          </div>
-        )}
+        {loading && <Pemuat teks="Memuat petani..." />}
 
-        {!loading && error && <ErrorState message={error} onRetry={load} />}
+        {!loading && error && <Galat pesan={error} onUlang={load} />}
 
         {!loading && !error && items && items.length === 0 && (
-          <p className="text-center text-jp-hijau-sekunder py-10">
-            {q ? 'Tidak ada petani yang cocok dengan pencarian.' : 'Belum ada petani terdaftar.'}
-          </p>
+          <Kosong
+            ikon={UsersRound}
+            judul={q ? 'Tidak ada petani yang cocok' : 'Belum ada petani terdaftar'}
+            aksi={
+              !q && (
+                <Tombol ke="/pabrik/petani/baru" varian="kedua">
+                  <UserPlus aria-hidden="true" className="size-4" /> Daftarkan petani pertama
+                </Tombol>
+              )
+            }
+          >
+            {q ? 'Coba kata kunci lain.' : 'Petani perlu didaftarkan sebelum batch berasnya bisa dicatat.'}
+          </Kosong>
         )}
 
         {!loading && !error && items && items.length > 0 && (
-          <ul className="flex flex-col gap-2">
-            {items.map((farmer) => (
-              <li key={farmer.farmerId}>
-                <Link
-                  to={`/pabrik/petani/${farmer.farmerId}`}
-                  className={`block rounded-xl border border-jp-hijau-garis bg-jp-krem px-4 py-3 hover:bg-jp-hijau-muda transition-colors ${
-                    !farmer.isActive ? 'opacity-60' : ''
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-medium text-jp-hijau-tua truncate">{farmer.farmerName}</p>
-                      <p className="text-xs text-jp-hijau-sekunder">{farmer.farmerId}</p>
-                      {(farmer.villageName || farmer.regionCode) && (
-                        <p className="text-xs text-jp-hijau-sekunder mt-0.5">
-                          {[farmer.villageName, farmer.regionCode].filter(Boolean).join(' · ')}
-                        </p>
-                      )}
+          <Kartu padding="p-0" className="overflow-hidden">
+            <ul className="divide-y divide-jp-hijau-garis/70">
+              {items.map((farmer) => (
+                <li key={farmer.farmerId}>
+                  <Link
+                    to={`/pabrik/petani/${farmer.farmerId}`}
+                    className={`flex min-h-[72px] items-center gap-4 px-5 py-3 transition-colors hover:bg-jp-krem focus-visible:bg-jp-krem focus-visible:outline-none ${
+                      !farmer.isActive ? 'opacity-60' : ''
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="flex size-10 shrink-0 items-center justify-center rounded-full bg-jp-hijau-muda font-heading text-sm font-bold text-jp-hijau-tua"
+                    >
+                      {inisial(farmer.farmerName)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-jp-tinta">{farmer.farmerName}</p>
+                      <p className="truncate text-sm text-jp-abu-teks">
+                        {[farmer.villageName, farmer.farmerId].filter(Boolean).join(' · ')}
+                      </p>
                     </div>
-                    <div className="flex flex-col items-end gap-1 shrink-0">
+                    <div className="flex shrink-0 flex-col items-end gap-1">
                       {farmer.consentRecorded ? (
-                        <span className="inline-flex items-center gap-1 text-xs text-jp-hijau-tua">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Setuju
+                        <span className="inline-flex items-center gap-1 rounded-full bg-jp-hijau-muda px-2.5 py-0.5 text-xs font-medium text-jp-hijau-tua">
+                          <CheckCircle2 aria-hidden="true" className="size-3.5" /> Setuju
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-xs text-jp-hijau-sekunder">
-                          <CircleDashed className="w-3.5 h-3.5" /> Belum setuju
+                        <span className="inline-flex items-center gap-1 rounded-full bg-jp-abu-garis px-2.5 py-0.5 text-xs font-medium text-jp-abu-teks">
+                          <CircleDashed aria-hidden="true" className="size-3.5" /> Belum setuju
                         </span>
                       )}
-                      {!farmer.isActive && (
-                        <span className="text-xs text-jp-merah-tanah">Nonaktif</span>
-                      )}
+                      {!farmer.isActive && <span className="text-xs font-medium text-jp-merah-tanah">Nonaktif</span>}
                     </div>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
+                    <ChevronRight aria-hidden="true" className="hidden size-5 shrink-0 text-jp-hijau-sekunder sm:block" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Kartu>
         )}
 
         {!loading && !error && meta && (meta.hasNext || meta.hasPrev) && (
-          <div className="flex items-center justify-between pt-2">
-            <button
-              type="button"
-              disabled={!meta.hasPrev}
-              onClick={() => setPage((p) => p - 1)}
-              className="min-h-[44px] px-4 flex items-center gap-1 rounded-lg border border-jp-hijau-garis text-jp-hijau-tua text-sm disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <ChevronLeft className="w-4 h-4" /> Sebelumnya
-            </button>
-            <span className="text-sm text-jp-hijau-sekunder">
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <Tombol varian="kedua" ukuran="kecil" disabled={!meta.hasPrev} onClick={() => setPage((p) => p - 1)}>
+              <ChevronLeft aria-hidden="true" className="size-4" /> Sebelumnya
+            </Tombol>
+            <span className="text-sm text-jp-abu-teks">
               Halaman {meta.page} dari {meta.totalPages}
             </span>
-            <button
-              type="button"
-              disabled={!meta.hasNext}
-              onClick={() => setPage((p) => p + 1)}
-              className="min-h-[44px] px-4 flex items-center gap-1 rounded-lg border border-jp-hijau-garis text-jp-hijau-tua text-sm disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              Berikutnya <ChevronRight className="w-4 h-4" />
-            </button>
+            <Tombol varian="kedua" ukuran="kecil" disabled={!meta.hasNext} onClick={() => setPage((p) => p + 1)}>
+              Berikutnya <ChevronRight aria-hidden="true" className="size-4" />
+            </Tombol>
           </div>
         )}
       </div>
     </PabrikLayout>
   );
+}
+
+function inisial(nama) {
+  return (nama ?? '')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((k) => k[0]?.toUpperCase() ?? '')
+    .join('') || '?';
 }

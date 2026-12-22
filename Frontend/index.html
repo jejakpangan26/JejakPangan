@@ -35,7 +35,18 @@
         .jp-boot img { height: 140px; }
         .jp-boot p { font-size: 48px; }
       }
+      /* Layar muat hijau hanya untuk landing. Halaman lain (pabrik, dashboard,
+         login, verifikasi) cukup latar krem polos sampai app siap. */
+      .jp-tanpa-boot body { background: #FBFAF8; }
+      .jp-tanpa-boot .jp-boot { display: none; }
     </style>
+    <!-- Dijalankan sebelum <body> tampil supaya layar hijau tidak sempat
+         berkedip di halaman selain landing. Inline script ini aman karena
+         Backend mematikan CSP helmet saat menyajikan Frontend
+         (Backend/src/app.js); bila CSP dinyalakan, pindahkan ke file. -->
+    <script>
+      if (location.pathname !== '/') document.documentElement.classList.add('jp-tanpa-boot');
+    </script>
   </head>
   <body>
     <div id="root">

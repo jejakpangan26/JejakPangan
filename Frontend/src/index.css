@@ -6,12 +6,10 @@
   --color-jp-action: #F8AD2D;
   --color-jp-secondary: #4D4D4D;
 
-  /* Palet tunggal, keputusan.md bagian 9. Nama token mengikuti kolom "Nama"
-     di tabel palet apa adanya, supaya gampang dicocokkan balik ke dokumen
-     itu dan ke aturan pemakaian di user-flow.md R13. Tiga baris pertama
-     nilainya sama dengan token di atas (jp-bg/jp-primary/jp-action) --
-     sengaja tidak digabung, karena token lama itu bagian dari struktur
-     yang sudah ada dan tidak boleh diubah (lihat CLAUDE.local.md). */
+  /* Palet tunggal. Daftar lengkap, asal warna, dan aturan pakainya ada di
+     Frontend/README.md bagian "Design System". Tiga baris pertama nilainya
+     sama dengan token lama di atas (jp-bg/jp-primary/jp-action); token lama
+     dipertahankan karena masih dipakai layar yang lebih dulu dibuat. */
   --color-jp-krem: #FBFAF8;
   --color-jp-hijau-tua: #243E1F;
   --color-jp-amber: #F8AD2D;
@@ -27,6 +25,20 @@
   --color-jp-amber-teks: #94600A;
   /* Status "On-chain" dan hash transaksi (Figma Foundations). 6,6:1 di putih. */
   --color-jp-ungu: #6B3FC9;
+
+  /* Perluasan palet 22 Desember 2026 (Frontend/README.md): warna netral
+     yang dipakai landing lewat kelas bawaan Tailwind, didaftarkan sebagai
+     token supaya layar internal memakai nilai yang sama persis. */
+  --color-jp-putih: #FFFFFF;
+  --color-jp-tinta: #101828;
+  --color-jp-tinta-sedang: #1E2939;
+  --color-jp-abu-teks: #4A5565;
+  --color-jp-abu-garis: #F3F4F6;
+
+  /* Bayangan bernuansa Hijau tua seperti kartu di hero landing. Dipakai
+     komponen dasar layar internal (components/ui). */
+  --shadow-jp-kartu: 0 1px 2px rgb(36 62 31 / 0.04), 0 12px 32px -18px rgb(36 62 31 / 0.22);
+  --shadow-jp-angkat: 0 2px 4px rgb(36 62 31 / 0.06), 0 20px 40px -18px rgb(36 62 31 / 0.35);
 
   /* Ramp ordinal hijau untuk tahap alur batch di Ringkasan (antre -> diterima
      distributor), terang ke gelap mengikuti urutan alur. Lolos validator

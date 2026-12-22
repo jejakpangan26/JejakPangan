@@ -4,6 +4,8 @@ import { UploadCloud, X } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
 import FarmerPicker from '../../components/pabrik/FarmerPicker';
 import LokasiSawah from '../../components/LokasiSawah';
+import Banner from '../../components/ui/Banner';
+import { kelasInput, kelasTombol } from '../../components/ui/kelas';
 import api, { getFieldErrors } from '../../services/api';
 import { todayWIB, daysAgoWIB } from '../../utils/format';
 
@@ -188,14 +190,19 @@ export default function BatchBaru() {
   };
 
   return (
-    <PabrikLayout title="Daftarkan Batch">
+    <PabrikLayout
+      title="Daftarkan batch"
+      subjudul="Batch masuk antrean giling setelah disimpan."
+      kembali={{ ke: '/pabrik/batch', label: 'Daftar batch' }}
+      lebar="sempit"
+    >
       {generalError && (
-        <div className="mb-4 p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">
+        <Banner nada="galat" className="mb-4">
           {generalError}
-        </div>
+        </Banner>
       )}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5 rounded-2xl border border-jp-hijau-garis/70 bg-jp-putih p-5 shadow-jp-kartu sm:p-6">
         <Field label="Petani" error={errors.farmerId} required>
           <FarmerPicker value={farmer} onSelect={setFarmer} error={errors.farmerId} returnTo={RETURN_TO} />
         </Field>
@@ -256,7 +263,7 @@ export default function BatchBaru() {
             <p className="text-sm text-jp-hijau-sekunder">Pilih petani untuk melihat letak sawahnya.</p>
           ) : farmerHasLetak ? (
             <div className="flex flex-col gap-3">
-              <p className="min-h-[44px] px-4 py-2.5 rounded-lg border border-jp-hijau-garis bg-jp-hijau-muda text-jp-hijau-tua text-sm">
+              <p className="min-h-[44px] px-4 py-2.5 rounded-xl border border-jp-hijau-garis bg-jp-krem text-jp-tinta text-sm">
                 {alamatSawah || 'Nama desa belum diisi'}
               </p>
               {farmerHasLocation ? (
@@ -269,7 +276,7 @@ export default function BatchBaru() {
               )}
             </div>
           ) : (
-            <div className="p-3 bg-jp-amber-muda border border-jp-amber rounded-lg text-jp-hijau-tua text-sm">
+            <div className="p-3 bg-jp-amber-muda border border-jp-amber/60 rounded-xl text-jp-hijau-tua text-sm">
               Letak sawah petani ini belum diisi.{' '}
               <TautanLengkapi farmerId={farmer.farmerId}>Lengkapi lokasi di data petani</TautanLengkapi>
             </div>
@@ -308,7 +315,7 @@ export default function BatchBaru() {
         </div>
 
         <Field label="Foto kemasan (opsional)">
-          <label className="cursor-pointer flex flex-col items-center justify-center py-8 px-4 border-2 border-dashed border-jp-hijau-garis rounded-xl bg-jp-hijau-muda hover:opacity-90 transition-opacity">
+          <label className="cursor-pointer flex flex-col items-center justify-center py-8 px-4 border-2 border-dashed border-jp-hijau-garis rounded-2xl bg-jp-krem hover:border-jp-hijau-sekunder transition-colors">
             <UploadCloud className="w-6 h-6 text-jp-hijau-tua mb-2" />
             <span className="text-sm font-medium text-jp-hijau-tua">Pilih foto kemasan</span>
             <span className="text-xs text-jp-hijau-sekunder mt-1">
@@ -343,7 +350,7 @@ export default function BatchBaru() {
         <button
           type="submit"
           disabled={submitStatus !== ''}
-          className="w-full min-h-[44px] bg-jp-hijau-tua text-jp-krem font-medium rounded-lg hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+          className={kelasTombol({ penuh: true, className: 'mt-1' })}
         >
           {submitStatus === 'saving' && 'Menyimpan batch...'}
           {submitStatus === 'uploading' && 'Mengunggah foto...'}
@@ -369,7 +376,7 @@ function TautanLengkapi({ farmerId, children }) {
 function Field({ label, error, required, children }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-sm font-medium text-jp-hijau-tua">
+      <label className="text-sm font-medium text-jp-tinta">
         {label} {required && <span className="text-jp-merah-tanah">*</span>}
       </label>
       {children}
@@ -378,10 +385,5 @@ function Field({ label, error, required, children }) {
   );
 }
 
-function inputClass(error) {
-  return `w-full min-h-[44px] px-4 rounded-lg border focus:outline-none transition-colors bg-jp-krem text-jp-hijau-tua ${
-    error
-      ? 'border-jp-merah-tanah focus:border-jp-merah-tanah focus:ring-1 focus:ring-jp-merah-tanah'
-      : 'border-jp-hijau-garis focus:border-jp-amber focus:ring-1 focus:ring-jp-amber'
-  }`;
-}
+// Kelas isian bersama layar internal (components/ui/kelas.js).
+const inputClass = kelasInput;

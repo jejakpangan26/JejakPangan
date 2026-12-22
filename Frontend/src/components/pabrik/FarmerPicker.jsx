@@ -53,7 +53,7 @@ export default function FarmerPicker({ value, onSelect, error, returnTo }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`w-full min-h-[44px] px-4 rounded-lg border text-left flex items-center justify-between gap-2 bg-jp-krem transition-colors ${
+        className={`w-full min-h-[44px] px-4 rounded-xl border text-left flex items-center justify-between gap-2 bg-jp-putih transition-colors ${
           error
             ? 'border-jp-merah-tanah'
             : 'border-jp-hijau-garis focus:border-jp-amber'
@@ -71,7 +71,7 @@ export default function FarmerPicker({ value, onSelect, error, returnTo }) {
       </button>
 
       {open && (
-        <div className="absolute z-20 mt-1 w-full bg-jp-krem border border-jp-hijau-garis rounded-lg shadow-lg overflow-hidden">
+        <div className="absolute z-20 mt-1 w-full bg-jp-putih border border-jp-hijau-garis rounded-xl shadow-jp-angkat overflow-hidden">
           <div className="p-2 border-b border-jp-hijau-garis">
             <input
               ref={cariRef}
@@ -80,7 +80,7 @@ export default function FarmerPicker({ value, onSelect, error, returnTo }) {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Cari nama atau ID petani"
-              className="w-full min-h-[40px] px-3 rounded-md border border-jp-hijau-garis bg-jp-krem text-jp-hijau-tua text-sm focus:outline-none focus:border-jp-amber"
+              className="w-full min-h-[40px] px-3 rounded-lg border border-jp-hijau-garis bg-jp-putih text-jp-tinta text-sm focus:outline-none focus:border-jp-amber"
             />
           </div>
           <div className="max-h-56 overflow-y-auto">

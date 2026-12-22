@@ -51,7 +51,11 @@ function App() {
   // Splash sekali per sesi browser, di atas rute yang tetap dimuat di bawahnya.
   // Selama splash tampil, app di bawahnya `inert` agar fokus keyboard tidak
   // masuk ke halaman yang belum terlihat.
-  const [splashTampil, setSplashTampil] = useState(() => splashPerluTampil(storageSesi()));
+  // Hanya di landing (`/`): layar internal (pabrik, dashboard) dan halaman
+  // lain langsung tampil tanpa splash (permintaan Fasa, 2026-12-22).
+  const [splashTampil, setSplashTampil] = useState(
+    () => window.location.pathname === '/' && splashPerluTampil(storageSesi())
+  );
   const selesaiSplash = useCallback(() => {
     tandaiSplashTampil(storageSesi());
     setSplashTampil(false);
