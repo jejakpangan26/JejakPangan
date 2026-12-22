@@ -632,6 +632,10 @@ function TinjauPendaftaran({ user, onSaved }) {
 
 function DetailPengguna({ user, isSelf, onSaved }) {
   const [editForm, setEditForm] = useState({ name: user.name ?? '', walletAddress: '', pin: '' });
+  // Akun bernomor HP bisa diatur ulang PIN-nya (semua peran). Wallet hanya
+  // untuk Admin Pabrik dan selalu opsional.
+  const pakaiPin = Boolean(user.phone);
+  const bisaWallet = user.role === 'mill_operator';
   const [isActive, setIsActive] = useState(user.isActive !== false);
   const [errors, setErrors] = useState({});
   const [generalError, setGeneralError] = useState('');
@@ -655,14 +659,14 @@ function DetailPengguna({ user, isSelf, onSaved }) {
 
     const body = {};
     if (editForm.name.trim() && editForm.name.trim() !== user.name) body.name = editForm.name.trim();
-    if (user.role === 'mill_operator' && editForm.walletAddress.trim()) {
+    if (bisaWallet && editForm.walletAddress.trim()) {
       if (!/^0x[0-9a-fA-F]{40}$/.test(editForm.walletAddress.trim())) {
         setErrors({ walletAddress: 'Alamat wallet tidak valid' });
         return;
       }
       body.walletAddress = editForm.walletAddress.trim();
     }
-    if (user.role !== 'mill_operator' && editForm.pin) {
+    if (pakaiPin && editForm.pin) {
       if (!/^\d{6}$/.test(editForm.pin)) {
         setErrors({ pin: 'PIN harus 6 digit angka' });
         return;
@@ -738,21 +742,7 @@ function DetailPengguna({ user, isSelf, onSaved }) {
           {(props) => <input {...props} type="text" value={editForm.name} onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))} className={inputClass(errors.name)} />}
         </Field>
 
-        {user.role === 'mill_operator' ? (
-          <Field label="Ganti alamat wallet" bantuan="Kosongkan bila tidak diganti. Isi bila Admin Pabrik memakai wallet baru." error={errors.walletAddress}>
-            {(props) => (
-              <input
-                {...props}
-                type="text"
-                spellCheck="false"
-                value={editForm.walletAddress}
-                onChange={(e) => setEditForm((p) => ({ ...p, walletAddress: e.target.value }))}
-                placeholder={singkatWallet(user.walletAddress) || '0x...'}
-                className={`${inputClass(errors.walletAddress)} font-mono text-sm`}
-              />
-            )}
-          </Field>
-        ) : (
+        {pakaiPin && (
           <Field label="Atur ulang PIN" bantuan="Kosongkan bila tidak diganti. Isi 6 digit bila pemilik akun lupa PIN-nya." error={errors.pin}>
             {(props) => (
               <input
@@ -764,6 +754,30 @@ function DetailPengguna({ user, isSelf, onSaved }) {
                 value={editForm.pin}
                 onChange={(e) => setEditForm((p) => ({ ...p, pin: e.target.value }))}
                 className={inputClass(errors.pin)}
+              />
+            )}
+          </Field>
+        )}
+
+        {bisaWallet && (
+          <Field
+            label={user.walletAddress ? 'Ganti alamat wallet (opsional)' : 'Tambah alamat wallet (opsional)'}
+            bantuan={
+              user.walletAddress
+                ? 'Boleh dikosongkan. Isi hanya bila Admin Pabrik memakai wallet baru.'
+                : 'Boleh dikosongkan. Isi hanya bila Admin Pabrik ingin juga masuk dengan wallet.'
+            }
+            error={errors.walletAddress}
+          >
+            {(props) => (
+              <input
+                {...props}
+                type="text"
+                spellCheck="false"
+                value={editForm.walletAddress}
+                onChange={(e) => setEditForm((p) => ({ ...p, walletAddress: e.target.value }))}
+                placeholder={singkatWallet(user.walletAddress) || '0x...'}
+                className={`${inputClass(errors.walletAddress)} font-mono text-sm`}
               />
             )}
           </Field>
