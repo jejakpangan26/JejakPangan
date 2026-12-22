@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { UploadCloud, X } from 'lucide-react';
+import { ImagePlus, X } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
 import FarmerPicker from '../../components/pabrik/FarmerPicker';
 import LokasiSawah from '../../components/LokasiSawah';
 import Banner from '../../components/ui/Banner';
+import { BagianForm, BilahSimpan, Isian, Lipatan } from '../../components/ui/Formulir';
 import { kelasInput, kelasTombol } from '../../components/ui/kelas';
 import api, { getFieldErrors } from '../../services/api';
 import { todayWIB, daysAgoWIB } from '../../utils/format';
+import { atributIsian, fokusGalatPertama, hitungTerisi } from '../../utils/formulir';
 
 const RETURN_TO = '/pabrik/batch/baru';
 
@@ -25,9 +27,16 @@ const EMPTY_FORM = {
   partnerBatchNo: '',
 };
 
+// Isian di bagian "Tambahan" (terlipat). Bagian itu dibuka otomatis bila
+// salah satunya bergalat.
+const ISIAN_TAMBAHAN = ['notes', 'millName', 'partnerBatchNo'];
+
 // L08. Daftar batch baru -- `/pabrik/batch/baru` (user-flow.md bagian 3.1.D
 // dan bagian 5). unitCount tidak ditampilkan -- Backend yang menentukan
 // (T3, ditutup).
+//
+// Susunan: 1. petani dan letak sawah, 2. data panen, lalu isian opsional
+// yang terlipat. Tombol simpan menempel di bawah layar.
 export default function BatchBaru() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -39,6 +48,9 @@ export default function BatchBaru() {
   const [errors, setErrors] = useState({});
   const [generalError, setGeneralError] = useState('');
   const [submitStatus, setSubmitStatus] = useState('');
+  const [bukaTambahan, setBukaTambahan] = useState(false);
+  const [galatFoto, setGalatFoto] = useState('');
+  const formRef = useRef(null);
 
   useEffect(() => {
     api
@@ -85,14 +97,15 @@ export default function BatchBaru() {
     const accepted = ['image/jpeg', 'image/png', 'image/webp'];
     const valid = files.filter((f) => accepted.includes(f.type) && f.size <= 5 * 1024 * 1024);
 
+    setGalatFoto('');
     if (valid.length + photos.length > 5) {
-      setGeneralError('Maksimal 5 foto kemasan.');
+      setGalatFoto('Maksimal 5 foto kemasan.');
       e.target.value = null;
       return;
     }
     const totalSize = [...photos, ...valid].reduce((sum, p) => sum + (p.file?.size ?? p.size ?? 0), 0);
     if (totalSize > 20 * 1024 * 1024) {
-      setGeneralError('Total ukuran foto maksimal 20 MB.');
+      setGalatFoto('Total ukuran foto maksimal 20 MB.');
       e.target.value = null;
       return;
     }
@@ -102,6 +115,7 @@ export default function BatchBaru() {
   };
 
   const removePhoto = (index) => {
+    setGalatFoto('');
     setPhotos((prev) => prev.filter((_, i) => i !== index));
   };
 
@@ -134,13 +148,24 @@ export default function BatchBaru() {
     if (form.partnerBatchNo.length > 100) next.partnerBatchNo = 'Maksimal 100 karakter';
 
     setErrors(next);
-    return Object.keys(next).length === 0;
+    return next;
+  };
+
+  // Tampilkan galat: buka bagian tambahan bila perlu, lalu gulir ke isian
+  // bergalat pertama.
+  const tunjukkanGalat = (galat) => {
+    if (ISIAN_TAMBAHAN.some((k) => galat[k])) setBukaTambahan(true);
+    fokusGalatPertama(formRef.current);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setGeneralError('');
-    if (!validate()) return;
+    const galat = validate();
+    if (Object.keys(galat).length > 0) {
+      tunjukkanGalat(galat);
+      return;
+    }
 
     const body = {
       farmerId: farmer.farmerId,
@@ -182,12 +207,17 @@ export default function BatchBaru() {
       const fieldErrors = getFieldErrors(err);
       if (Object.keys(fieldErrors).length > 0) {
         setErrors(fieldErrors);
+        tunjukkanGalat(fieldErrors);
       } else {
         setGeneralError(err.friendlyMessage || 'Gagal mendaftarkan batch.');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
       setSubmitStatus('');
     }
   };
+
+  const jumlahTambahan = hitungTerisi([form.notes, form.millName, form.partnerBatchNo, photos]);
+  const sibuk = submitStatus !== '';
 
   return (
     <PabrikLayout
@@ -202,160 +232,205 @@ export default function BatchBaru() {
         </Banner>
       )}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5 rounded-2xl border border-jp-hijau-garis/70 bg-jp-putih p-5 shadow-jp-kartu sm:p-6">
-        <Field label="Petani" error={errors.farmerId} required>
-          <FarmerPicker value={farmer} onSelect={setFarmer} error={errors.farmerId} returnTo={RETURN_TO} />
-        </Field>
-
-        <Field label="Varietas" error={errors.riceVariety} required>
-          <select
-            value={form.riceVariety}
-            onChange={handleChange('riceVariety')}
-            className={inputClass(errors.riceVariety)}
-          >
-            <option value="" disabled>
-              Pilih varietas
-            </option>
-            {varieties.map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </Field>
-
-        <Field label="Tanggal panen" error={errors.harvestDate} required>
-          <input
-            type="date"
-            value={form.harvestDate}
-            max={todayWIB()}
-            min={daysAgoWIB(30)}
-            onChange={handleChange('harvestDate')}
-            className={inputClass(errors.harvestDate)}
-          />
-        </Field>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field label="Berat batch (kg)" error={errors.weightKg} required>
-            <input
-              type="number"
-              step="any"
-              value={form.weightKg}
-              onChange={handleChange('weightKg')}
-              placeholder="1 - 5000"
-              className={inputClass(errors.weightKg)}
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+        <BagianForm nomor="1" judul="Petani dan sawah" keterangan="Petani harus sudah terdaftar.">
+          <Isian id="batch-petani" label="Petani" galat={errors.farmerId} wajib>
+            <FarmerPicker
+              id="batch-petani"
+              value={farmer}
+              onSelect={(f) => {
+                setFarmer(f);
+                setErrors((prev) => ({ ...prev, farmerId: '' }));
+              }}
+              error={errors.farmerId}
+              returnTo={RETURN_TO}
             />
-          </Field>
-          <Field label="Ukuran kemasan (kg)" error={errors.packageSizeKg} required>
-            <input
-              type="number"
-              step="any"
-              value={form.packageSizeKg}
-              onChange={handleChange('packageSizeKg')}
-              placeholder="maks. 100"
-              className={inputClass(errors.packageSizeKg)}
-            />
-          </Field>
-        </div>
+          </Isian>
 
-        <Field label="Letak sawah">
-          {!farmer ? (
-            <p className="text-sm text-jp-hijau-sekunder">Pilih petani untuk melihat letak sawahnya.</p>
-          ) : farmerHasLetak ? (
+          {farmer && (
             <div className="flex flex-col gap-3">
-              <p className="min-h-[44px] px-4 py-2.5 rounded-xl border border-jp-hijau-garis bg-jp-krem text-jp-tinta text-sm">
-                {alamatSawah || 'Nama desa belum diisi'}
-              </p>
-              {farmerHasLocation ? (
-                <LokasiSawah lat={farmer.fieldLocation.lat} lng={farmer.fieldLocation.lng} />
+              <p className="text-sm font-medium text-jp-tinta">Letak sawah</p>
+              {farmerHasLetak ? (
+                <>
+                  <p className="rounded-xl bg-jp-krem px-4 py-3 text-sm text-jp-tinta">
+                    {alamatSawah || 'Nama desa belum diisi'}
+                  </p>
+                  {farmerHasLocation ? (
+                    <LokasiSawah lat={farmer.fieldLocation.lat} lng={farmer.fieldLocation.lng} />
+                  ) : (
+                    <p className="text-sm text-jp-abu-teks">
+                      Titik sawah belum ada.{' '}
+                      <TautanLengkapi farmerId={farmer.farmerId}>Lengkapi lokasi di data petani</TautanLengkapi>
+                    </p>
+                  )}
+                </>
               ) : (
-                <p className="text-sm text-jp-hijau-tua">
-                  Titik sawah belum ada.{' '}
+                <Banner nada="peringatan">
+                  Letak sawah petani ini belum diisi.{' '}
                   <TautanLengkapi farmerId={farmer.farmerId}>Lengkapi lokasi di data petani</TautanLengkapi>
-                </p>
+                </Banner>
               )}
             </div>
-          ) : (
-            <div className="p-3 bg-jp-amber-muda border border-jp-amber/60 rounded-xl text-jp-hijau-tua text-sm">
-              Letak sawah petani ini belum diisi.{' '}
-              <TautanLengkapi farmerId={farmer.farmerId}>Lengkapi lokasi di data petani</TautanLengkapi>
-            </div>
           )}
-        </Field>
+        </BagianForm>
 
-        <Field label="Catatan (opsional)" error={errors.notes}>
-          <textarea
-            rows={3}
-            maxLength={500}
-            value={form.notes}
-            onChange={handleChange('notes')}
-            className={`${inputClass(errors.notes)} min-h-0 py-2.5 resize-y`}
-          />
-        </Field>
+        <BagianForm nomor="2" judul="Data panen">
+          <Isian id="batch-varietas" label="Varietas" galat={errors.riceVariety} wajib>
+            <select
+              {...atributIsian('batch-varietas', errors.riceVariety)}
+              value={form.riceVariety}
+              onChange={handleChange('riceVariety')}
+              className={inputClass(errors.riceVariety)}
+            >
+              <option value="" disabled>
+                Pilih varietas
+              </option>
+              {varieties.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </Isian>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field label="Nama penggilingan (opsional)" error={errors.millName}>
+          <Isian
+            id="batch-panen"
+            label="Tanggal panen"
+            galat={errors.harvestDate}
+            wajib
+            petunjuk="Paling lama 30 hari yang lalu."
+          >
             <input
-              type="text"
-              maxLength={255}
-              value={form.millName}
-              onChange={handleChange('millName')}
-              className={inputClass(errors.millName)}
+              {...atributIsian('batch-panen', errors.harvestDate)}
+              type="date"
+              value={form.harvestDate}
+              max={todayWIB()}
+              min={daysAgoWIB(30)}
+              onChange={handleChange('harvestDate')}
+              className={inputClass(errors.harvestDate)}
             />
-          </Field>
-          <Field label="Nomor batch internal mitra (opsional)" error={errors.partnerBatchNo}>
-            <input
-              type="text"
-              maxLength={100}
-              value={form.partnerBatchNo}
-              onChange={handleChange('partnerBatchNo')}
-              className={inputClass(errors.partnerBatchNo)}
-            />
-          </Field>
-        </div>
+          </Isian>
 
-        <Field label="Foto kemasan (opsional)">
-          <label className="cursor-pointer flex flex-col items-center justify-center py-8 px-4 border-2 border-dashed border-jp-hijau-garis rounded-2xl bg-jp-krem hover:border-jp-hijau-sekunder transition-colors">
-            <UploadCloud className="w-6 h-6 text-jp-hijau-tua mb-2" />
-            <span className="text-sm font-medium text-jp-hijau-tua">Pilih foto kemasan</span>
-            <span className="text-xs text-jp-hijau-sekunder mt-1">
-              Maks. 5 foto, JPG/PNG/WEBP, 5 MB per file
-            </span>
-            <input
-              type="file"
-              multiple
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              onChange={handleFileChange}
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-4">
+            <Isian id="batch-berat" label="Berat batch (kg)" galat={errors.weightKg} wajib>
+              <input
+                {...atributIsian('batch-berat', errors.weightKg)}
+                type="number"
+                step="any"
+                inputMode="decimal"
+                value={form.weightKg}
+                onChange={handleChange('weightKg')}
+                placeholder="1 - 5000"
+                className={inputClass(errors.weightKg)}
+              />
+            </Isian>
+            <Isian id="batch-kemasan" label="Ukuran kemasan (kg)" galat={errors.packageSizeKg} wajib>
+              <input
+                {...atributIsian('batch-kemasan', errors.packageSizeKg)}
+                type="number"
+                step="any"
+                inputMode="decimal"
+                value={form.packageSizeKg}
+                onChange={handleChange('packageSizeKg')}
+                placeholder="maks. 100"
+                className={inputClass(errors.packageSizeKg)}
+              />
+            </Isian>
+          </div>
+        </BagianForm>
+
+        <Lipatan
+          id="batch-tambahan"
+          judul="Tambahan"
+          ringkasan={
+            jumlahTambahan > 0
+              ? `${jumlahTambahan} dari 4 terisi`
+              : 'Catatan, nama penggilingan, nomor batch mitra, foto kemasan'
+          }
+          terbuka={bukaTambahan}
+          onUbah={setBukaTambahan}
+        >
+          <Isian id="batch-catatan" label="Catatan" galat={errors.notes} opsional>
+            <textarea
+              {...atributIsian('batch-catatan', errors.notes)}
+              rows={3}
+              maxLength={500}
+              value={form.notes}
+              onChange={handleChange('notes')}
+              className={`${inputClass(errors.notes)} min-h-0 resize-y py-2.5`}
             />
-          </label>
-          {photos.length > 0 && (
-            <div className="grid grid-cols-5 gap-2 mt-3">
+          </Isian>
+
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-4">
+            <Isian id="batch-penggilingan" label="Nama penggilingan" galat={errors.millName} opsional>
+              <input
+                {...atributIsian('batch-penggilingan', errors.millName)}
+                type="text"
+                maxLength={255}
+                value={form.millName}
+                onChange={handleChange('millName')}
+                className={inputClass(errors.millName)}
+              />
+            </Isian>
+            <Isian id="batch-nomor-mitra" label="Nomor batch internal mitra" galat={errors.partnerBatchNo} opsional>
+              <input
+                {...atributIsian('batch-nomor-mitra', errors.partnerBatchNo)}
+                type="text"
+                maxLength={100}
+                value={form.partnerBatchNo}
+                onChange={handleChange('partnerBatchNo')}
+                className={inputClass(errors.partnerBatchNo)}
+              />
+            </Isian>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <p className="text-sm font-medium text-jp-tinta">
+              Foto kemasan <span className="font-normal text-jp-abu-teks">(opsional)</span>
+            </p>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
               {photos.map((p, i) => (
                 <div key={p.url} className="relative aspect-square">
-                  <img src={p.url} alt="" className="w-full h-full object-cover rounded-lg border border-jp-hijau-garis" />
+                  <img src={p.url} alt={`Foto kemasan ${i + 1}`} className="size-full rounded-xl border border-jp-hijau-garis object-cover" />
                   <button
                     type="button"
                     onClick={() => removePhoto(i)}
-                    className="absolute -top-1.5 -right-1.5 bg-jp-merah-tanah text-jp-krem rounded-full p-1"
+                    aria-label={`Hapus foto ${i + 1}`}
+                    className="absolute -right-2 -top-2 flex size-8 items-center justify-center rounded-full border-2 border-jp-putih bg-jp-merah-tanah text-jp-krem"
                   >
-                    <X className="w-3 h-3" />
+                    <X aria-hidden="true" className="size-4" />
                   </button>
                 </div>
               ))}
+              {photos.length < 5 && (
+                <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-jp-hijau-garis bg-jp-krem px-2 text-center transition-colors hover:border-jp-hijau-sekunder focus-within:border-jp-amber">
+                  <ImagePlus aria-hidden="true" className="size-6 text-jp-hijau-tua" />
+                  <span className="text-xs font-medium text-jp-hijau-tua">Tambah foto</span>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    onChange={handleFileChange}
+                  />
+                </label>
+              )}
             </div>
-          )}
-        </Field>
+            {galatFoto ? (
+              <p role="alert" className="text-xs font-medium text-jp-merah-tanah">{galatFoto}</p>
+            ) : (
+              <p className="text-xs text-jp-abu-teks">Maks. 5 foto, JPG/PNG/WEBP, 5 MB per file.</p>
+            )}
+          </div>
+        </Lipatan>
 
-        <button
-          type="submit"
-          disabled={submitStatus !== ''}
-          className={kelasTombol({ penuh: true, className: 'mt-1' })}
-        >
-          {submitStatus === 'saving' && 'Menyimpan batch...'}
-          {submitStatus === 'uploading' && 'Mengunggah foto...'}
-          {submitStatus === '' && 'Daftarkan Batch'}
-        </button>
+        <BilahSimpan>
+          <button type="submit" disabled={sibuk} className={kelasTombol({ penuh: true, className: 'sm:w-auto sm:min-w-[220px]' })}>
+            {submitStatus === 'saving' && 'Menyimpan batch...'}
+            {submitStatus === 'uploading' && 'Mengunggah foto...'}
+            {submitStatus === '' && 'Daftarkan batch'}
+          </button>
+        </BilahSimpan>
       </form>
     </PabrikLayout>
   );
@@ -366,22 +441,10 @@ function TautanLengkapi({ farmerId, children }) {
     <Link
       to={`/pabrik/petani/${encodeURIComponent(farmerId)}`}
       state={{ returnTo: RETURN_TO }}
-      className="underline font-medium"
+      className="font-medium text-jp-hijau-tua underline underline-offset-2"
     >
       {children}
     </Link>
-  );
-}
-
-function Field({ label, error, required, children }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-sm font-medium text-jp-tinta">
-        {label} {required && <span className="text-jp-merah-tanah">*</span>}
-      </label>
-      {children}
-      {error && <p className="text-jp-merah-tanah text-xs mt-0.5">{error}</p>}
-    </div>
   );
 }
 

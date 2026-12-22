@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
-import { Ban, RotateCcw } from 'lucide-react';
+import { Ban, RotateCcw, Trash2 } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
 import PemilihTitik from '../../components/pabrik/PemilihTitik';
 import Banner from '../../components/ui/Banner';
+import Kartu, { JudulSeksi } from '../../components/ui/Kartu';
+import { BagianForm, BilahSimpan, Isian } from '../../components/ui/Formulir';
 import { kelasInput, kelasTombol } from '../../components/ui/kelas';
 import { Pemuat, Galat } from '../../components/ui/Keadaan';
 import api, { getFieldErrors } from '../../services/api';
 import { formatDateTime } from '../../utils/format';
+import { atributIsian, fokusGalatPertama } from '../../utils/formulir';
 
 const KEMBALI = { ke: '/pabrik/petani', label: 'Daftar petani' };
 
@@ -52,6 +55,7 @@ export default function FormPetani() {
   const [saving, setSaving] = useState(false);
   const [togglingActive, setTogglingActive] = useState(false);
 
+  const formRef = useRef(null);
   const cari = useRef({ timer: null, lambat: null, abort: null, id: 0, cache: new Map() });
 
   useEffect(() => {
@@ -210,14 +214,17 @@ export default function FormPetani() {
       next.villageName = `Maksimal ${MAKS_DESA} karakter`;
     }
     setErrors(next);
-    return Object.keys(next).length === 0;
+    return next;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setGeneralError('');
     setNotice('');
-    if (!validate()) return;
+    if (Object.keys(validate()).length > 0) {
+      fokusGalatPertama(formRef.current);
+      return;
+    }
 
     // Kolom yang dikosongkan dikirim `null`, bukan `undefined`: key
     // `undefined` hilang saat JSON diserialisasi sehingga PATCH tidak
@@ -260,8 +267,10 @@ export default function FormPetani() {
       const fieldErrors = getFieldErrors(err);
       if (Object.keys(fieldErrors).length > 0) {
         setErrors(fieldErrors);
+        fokusGalatPertama(formRef.current);
       } else {
         setGeneralError(err.friendlyMessage || 'Gagal menyimpan data petani.');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } finally {
       setSaving(false);
@@ -276,6 +285,7 @@ export default function FormPetani() {
       setIsActive((prev) => !prev);
     } catch (err) {
       setGeneralError(err.friendlyMessage || 'Gagal mengubah status petani.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setTogglingActive(false);
     }
@@ -315,11 +325,11 @@ export default function FormPetani() {
 
   return (
     <PabrikLayout
-        title={isEdit ? 'Ubah petani' : 'Tambah petani'}
-        subjudul={isEdit ? farmerId : undefined}
-        kembali={KEMBALI}
-        lebar="sempit"
-      >
+      title={isEdit ? 'Ubah petani' : 'Tambah petani'}
+      subjudul={isEdit ? farmerId : 'Lengkapi bersama petani saat ia hadir di pabrik.'}
+      kembali={KEMBALI}
+      lebar="sempit"
+    >
       {isEdit && !isActive && (
         <Banner nada="peringatan" className="mb-4">
           Petani ini nonaktif. Data tetap bisa dilihat dan diubah.
@@ -338,141 +348,163 @@ export default function FormPetani() {
         </Banner>
       )}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5 rounded-2xl border border-jp-hijau-garis/70 bg-jp-putih p-5 shadow-jp-kartu sm:p-6">
-
-        <Field label="Nama petani" error={errors.farmerName} required>
-          <input
-            type="text"
-            maxLength={255}
-            value={form.farmerName}
-            onChange={handleChange('farmerName')}
-            placeholder="Nama lengkap"
-            className={inputClass(errors.farmerName)}
-          />
-        </Field>
-
-        <Field label="Nomor kontak" error={errors.contact}>
-          <input
-            type="tel"
-            value={form.contact}
-            onChange={handleChange('contact')}
-            placeholder="08xxxxxxxxxx"
-            className={inputClass(errors.contact)}
-          />
-        </Field>
-
-        <section className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-medium text-jp-tinta">Lokasi sawah</h2>
-            {titik && (
-              <button
-                type="button"
-                onClick={hapusTitik}
-                className="min-h-[44px] px-3 text-sm text-jp-merah-tanah underline"
-              >
-                Hapus titik
-              </button>
-            )}
-          </div>
-          <PemilihTitik value={titik} onChange={handleTitik} />
-          <p className="text-xs text-jp-hijau-sekunder">
-            {titik
-              ? 'Ketuk peta atau seret penanda untuk menggeser titik.'
-              : 'Ketuk peta untuk menunjuk titik sawah.'}
-          </p>
-          <StatusWilayah
-            wilayah={wilayah}
-            onUlang={() => titik && jalankanCari(titik)}
-          />
-        </section>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field label="Alamat sawah (desa)" error={errors.villageName}>
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+        <BagianForm nomor="1" judul="Identitas">
+          <Isian id="petani-nama" label="Nama petani" galat={errors.farmerName} wajib>
             <input
+              {...atributIsian('petani-nama', errors.farmerName)}
               type="text"
-              maxLength={MAKS_DESA}
-              value={desa.nilai}
-              onChange={handleDesaChange}
-              className={inputClass(errors.villageName)}
+              maxLength={255}
+              autoComplete="off"
+              value={form.farmerName}
+              onChange={handleChange('farmerName')}
+              placeholder="Nama lengkap"
+              className={inputClass(errors.farmerName)}
             />
-            {desa.asal === 'auto' && (
-              <p className="text-xs text-jp-hijau-sekunder">
-                Terisi dari peta. Ubah bila tidak sesuai.
+          </Isian>
+
+          <Isian id="petani-kontak" label="Nomor kontak" galat={errors.contact} opsional>
+            <input
+              {...atributIsian('petani-kontak', errors.contact)}
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              value={form.contact}
+              onChange={handleChange('contact')}
+              placeholder="08xxxxxxxxxx"
+              className={inputClass(errors.contact)}
+            />
+          </Isian>
+        </BagianForm>
+
+        <BagianForm nomor="2" judul="Lokasi sawah" keterangan="Tunjuk titik sawah di peta bersama petani.">
+          <div className="flex flex-col gap-2">
+            <PemilihTitik value={titik} onChange={handleTitik} />
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-jp-abu-teks">
+                {titik
+                  ? 'Ketuk peta atau seret penanda untuk menggeser titik.'
+                  : 'Ketuk peta untuk menunjuk titik sawah.'}
               </p>
-            )}
-            {tampilkanSaran && (
-              <p className="text-xs text-jp-hijau-sekunder">
-                Dari peta: {saranDesa}{' '}
+              {titik && (
                 <button
                   type="button"
-                  onClick={() => setDesa({ nilai: saranDesa, asal: 'auto' })}
-                  className="min-h-[44px] px-2 text-jp-hijau-tua underline font-medium"
+                  onClick={hapusTitik}
+                  className={kelasTombol({ varian: 'polos', ukuran: 'kecil', className: 'shrink-0 text-jp-merah-tanah' })}
                 >
-                  Pakai
+                  <Trash2 aria-hidden="true" className="size-4" /> Hapus titik
                 </button>
-              </p>
-            )}
-          </Field>
-          <Field label="Kode wilayah" error={errors.regionCode}>
-            <input
-              type="text"
-              maxLength={20}
-              value={form.regionCode}
-              onChange={handleChange('regionCode')}
-              className={inputClass(errors.regionCode)}
-            />
-          </Field>
-        </div>
+              )}
+            </div>
+            <StatusWilayah wilayah={wilayah} onUlang={() => titik && jalankanCari(titik)} />
+          </div>
 
-        <div className="rounded-xl border border-jp-hijau-garis bg-jp-krem p-4">
-          <label className="flex items-start gap-3 cursor-pointer">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-4">
+            <Isian
+              id="petani-desa"
+              label="Alamat sawah (desa)"
+              galat={errors.villageName}
+              petunjuk={desa.asal === 'auto' ? 'Terisi dari peta. Ubah bila tidak sesuai.' : undefined}
+            >
+              <input
+                {...atributIsian('petani-desa', errors.villageName)}
+                type="text"
+                maxLength={MAKS_DESA}
+                value={desa.nilai}
+                onChange={handleDesaChange}
+                className={inputClass(errors.villageName)}
+              />
+              {tampilkanSaran && (
+                <p className="text-xs text-jp-abu-teks">
+                  Dari peta: {saranDesa}{' '}
+                  <button
+                    type="button"
+                    onClick={() => setDesa({ nilai: saranDesa, asal: 'auto' })}
+                    className="min-h-[44px] px-2 font-medium text-jp-hijau-tua underline"
+                  >
+                    Pakai
+                  </button>
+                </p>
+              )}
+            </Isian>
+            <Isian id="petani-kode-wilayah" label="Kode wilayah" galat={errors.regionCode}>
+              <input
+                {...atributIsian('petani-kode-wilayah', errors.regionCode)}
+                type="text"
+                maxLength={20}
+                value={form.regionCode}
+                onChange={handleChange('regionCode')}
+                className={inputClass(errors.regionCode)}
+              />
+            </Isian>
+          </div>
+        </BagianForm>
+
+        <BagianForm nomor="3" judul="Persetujuan">
+          <label
+            htmlFor="petani-setuju"
+            className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${
+              form.consentRecorded ? 'border-jp-hijau-tua bg-jp-hijau-muda' : 'border-jp-hijau-garis bg-jp-krem hover:border-jp-hijau-sekunder'
+            }`}
+          >
             <input
+              id="petani-setuju"
               type="checkbox"
               checked={form.consentRecorded}
               onChange={handleChange('consentRecorded')}
-              className="w-5 h-5 mt-0.5 accent-jp-hijau-tua shrink-0"
+              className="mt-0.5 size-5 shrink-0 accent-jp-hijau-tua"
             />
             {/* Centang ini hanya menentukan nama petani tampil ke publik
                 (Backend/src/services/verify.js: producerName). Cakupan resmi
                 teksnya masih menunggu konfirmasi Hans (T4, user-flow.md). */}
-            <span className="text-sm text-jp-hijau-tua">
+            <span className="text-sm text-jp-tinta">
               Petani setuju namanya ditampilkan kepada pembeli yang memindai kode QR di kemasan beras.
+              {consentTimestamp && (
+                <span className="mt-1 block text-xs text-jp-abu-teks">
+                  Disetujui sejak {formatDateTime(consentTimestamp)}
+                </span>
+              )}
             </span>
           </label>
-          {consentTimestamp && (
-            <p className="text-xs text-jp-hijau-sekunder mt-2 ml-8">
-              Disetujui sejak {formatDateTime(consentTimestamp)}
-            </p>
-          )}
-        </div>
+        </BagianForm>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className={kelasTombol({ penuh: true, className: 'mt-1' })}
-        >
-          {saving ? 'Menyimpan...' : 'Simpan'}
-        </button>
+        <BilahSimpan>
+          <button type="submit" disabled={saving} className={kelasTombol({ penuh: true, className: 'sm:w-auto sm:min-w-[200px]' })}>
+            {saving ? 'Menyimpan...' : isEdit ? 'Simpan perubahan' : 'Simpan petani'}
+          </button>
+        </BilahSimpan>
+      </form>
 
-        {isEdit && (
+      {isEdit && (
+        <Kartu as="section" aria-labelledby="judul-status-petani" className="mt-8">
+          <JudulSeksi
+            id="judul-status-petani"
+            keterangan={
+              isActive
+                ? 'Petani nonaktif tidak muncul saat memilih petani untuk batch baru.'
+                : 'Aktifkan kembali agar petani bisa dipilih untuk batch baru.'
+            }
+          >
+            Status petani
+          </JudulSeksi>
           <button
             type="button"
             onClick={toggleActive}
             disabled={togglingActive}
-            className={kelasTombol({ varian: isActive ? 'bahaya-garis' : 'kedua', penuh: true })}
+            className={kelasTombol({ varian: isActive ? 'bahaya-garis' : 'kedua' })}
           >
             {isActive ? (
               <>
-                <Ban className="w-4 h-4" /> Nonaktifkan petani
+                <Ban aria-hidden="true" className="size-4" /> Nonaktifkan petani
               </>
             ) : (
               <>
-                <RotateCcw className="w-4 h-4" /> Aktifkan kembali
+                <RotateCcw aria-hidden="true" className="size-4" /> Aktifkan kembali
               </>
             )}
           </button>
-        )}
-      </form>
+        </Kartu>
+      )}
     </PabrikLayout>
   );
 }
@@ -515,18 +547,6 @@ function StatusWilayah({ wilayah, onUlang }) {
           Coba lagi
         </button>
       )}
-    </div>
-  );
-}
-
-function Field({ label, error, required, children }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-sm font-medium text-jp-tinta">
-        {label} {required && <span className="text-jp-merah-tanah">*</span>}
-      </label>
-      {children}
-      {error && <p className="text-jp-merah-tanah text-xs mt-0.5">{error}</p>}
     </div>
   );
 }
