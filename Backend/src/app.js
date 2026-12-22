@@ -7,6 +7,7 @@ import pinoHttp from 'pino-http';
 import { config } from './config.js';
 import { parseTrustProxy } from './lib/trustProxy.js';
 import { pasangFrontend } from './lib/frontendStatic.js';
+import { pasangPerlindungan } from './lib/lindungiSitus.js';
 import { logger } from './lib/logger.js';
 import { router } from './routes/index.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
@@ -44,6 +45,8 @@ export function createApp() {
       allowedHeaders: ['Content-Type', 'Authorization', 'X-IoT-Key'],
     })
   );
+  // Laporan QA, QA-01: noindex rute internal, dan Basic Auth di staging.
+  pasangPerlindungan(app, { staging: config.STAGING, basicAuth: config.STAGING_BASIC_AUTH });
   app.use(express.json({ limit: '1mb' }));
   app.use(pinoHttp({ logger }));
 

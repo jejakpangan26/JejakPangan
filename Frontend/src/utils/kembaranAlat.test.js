@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bagianAwal, bagianMasalah, kembaranAlat, komponenAlat, ringkasanBagian, varianSah } from './kembaranAlat';
+import { bagianAwal, bagianMasalah, kembaranAlat, komponenAlat, ringkasanBagian, susunDaftarBagian, varianSah } from './kembaranAlat';
 
 const NOW = new Date('2026-11-29T03:00:00Z').getTime();
 const menitLalu = (m) => new Date(NOW - m * 60_000).toISOString();
@@ -190,5 +190,21 @@ describe('ringkasanBagian dan bagianAwal', () => {
 
   it('alat baru: kalimat belum terhubung', () => {
     expect(ringkasanBagian(kembar(alat()).bagian).teks).toBe('Alat belum pernah mengirim data ke JejakPangan.');
+  });
+});
+
+describe('susunDaftarBagian (QA-03)', () => {
+  const komponen = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
+  const bagian = {
+    a: { kode: 'tidak_dipantau' },
+    b: { kode: 'diam' },
+    c: { kode: 'perhatian' },
+    d: { kode: 'tidak_dipantau' },
+  };
+
+  it('yang perlu dicek paling atas, tidak dipantau dipisah', () => {
+    const { utama, tidakDipantau } = susunDaftarBagian(komponen, bagian);
+    expect(utama.map((k) => k.id)).toEqual(['c', 'b']);
+    expect(tidakDipantau.map((k) => k.id)).toEqual(['a', 'd']);
   });
 });

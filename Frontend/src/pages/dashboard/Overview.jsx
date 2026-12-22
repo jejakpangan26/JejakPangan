@@ -277,7 +277,45 @@ function AlurBatch({ alur }) {
         ))}
       </div>
 
-      <ol className="mt-4 grid gap-2 sm:grid-cols-5">
+      {/* Laporan QA, QA-03: di ponsel, timeline vertikal ringkas (satu baris per
+          tahap) supaya seluruh tahap terlihat tanpa scroll; tahap berjumlah 0
+          ditampilkan redup. Kartu besar hanya mulai layar sm. */}
+      <ol className="mt-4 sm:hidden" aria-label="Tahap perjalanan batch">
+        {alur.tahap.map((t, i) => (
+          <li key={t.status} className="relative">
+            {i < alur.tahap.length - 1 && (
+              <span aria-hidden="true" className="absolute left-[7px] top-6 bottom-0 w-0.5 bg-jp-hijau-garis" />
+            )}
+            <Link
+              to={`/admin/batch?status=${t.status}`}
+              className={`flex min-h-[44px] items-center gap-3 rounded-lg pr-1 ${t.jumlah ? '' : 'opacity-60'}`}
+            >
+              <span aria-hidden="true" className={`relative size-4 shrink-0 rounded-full border-2 border-white ring-1 ring-jp-hijau-garis ${WARNA_TAHAP[t.status]}`} />
+              <span className="min-w-0 flex-1">
+                <span className="text-xs font-bold uppercase tracking-wide text-jp-hijau-sekunder">Tahap {i + 1} </span>
+                <span className="text-sm font-bold text-jp-hijau-tua">{t.judul}</span>
+              </span>
+              <span className="font-heading text-lg font-bold text-jp-hijau-tua">{t.jumlah}</span>
+              <ChevronRight className="size-4 shrink-0 text-jp-hijau-nonaktif" aria-hidden="true" />
+            </Link>
+          </li>
+        ))}
+        {alur.lain.map((t, i) => (
+          <li key={t.status} className={i === 0 ? 'mt-1 border-t border-jp-hijau-garis pt-1' : ''}>
+            <Link
+              to={`/admin/batch?status=${t.status}`}
+              className={`flex min-h-[44px] items-center gap-3 rounded-lg pr-1 ${t.jumlah ? '' : 'opacity-60'}`}
+            >
+              <span aria-hidden="true" className={`size-4 shrink-0 rounded-full ${WARNA_TAHAP[t.status]}`} />
+              <span className="min-w-0 flex-1 text-sm font-bold text-jp-hijau-tua">{t.judul}</span>
+              <span className={`font-heading text-lg font-bold ${t.status === 'rejected' && t.jumlah ? 'text-jp-merah-tanah' : 'text-jp-hijau-tua'}`}>{t.jumlah}</span>
+              <ChevronRight className="size-4 shrink-0 text-jp-hijau-nonaktif" aria-hidden="true" />
+            </Link>
+          </li>
+        ))}
+      </ol>
+
+      <ol className="mt-4 hidden gap-2 sm:grid sm:grid-cols-5">
         {alur.tahap.map((t, i) => (
           <li key={t.status} className="relative">
             <Link
@@ -305,7 +343,7 @@ function AlurBatch({ alur }) {
         ))}
       </ol>
 
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+      <div className="mt-2 hidden gap-2 sm:grid sm:grid-cols-2">
         {alur.lain.map((t) => (
           <Link
             key={t.status}

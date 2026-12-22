@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Cpu, RefreshCw, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, Cpu, Info, RefreshCw, XCircle } from 'lucide-react';
 import ErrorState from '../../components/ErrorState';
 import PanelKembaran from '../../components/iot/PanelKembaran';
 import PilStatus from '../../components/iot/PilStatus';
 import api from '../../services/api';
 import { formatDateTime, formatNumber } from '../../utils/format';
 import {
+  hitungPerTingkat,
+  kelompokkanMasalah,
+  LABEL_TINGKAT,
   bacaMetrik,
   batasNormal,
   formatNilai,
@@ -37,8 +40,7 @@ import { KOTAK, TEKS, TITIK } from '../../utils/nadaKelas';
 // tab disembunyikan.
 const POLL_MS = 15_000;
 
-const NADA_TINGKAT = { bermasalah: 'merah', perhatian: 'kuning', info: 'abu' };
-const URUT_TINGKAT = { bermasalah: 3, perhatian: 2, info: 1 };
+const NADA_TINGKAT = { bermasalah: 'merah', perhatian: 'kuning', info: 'biru' };
 const URUT_STATUS = ['bermasalah', 'perlu_dicek', 'menunggu', 'normal', 'belum', 'diam'];
 
 // Parameter yang diukur RiceGrader, ditampilkan di riwayat.
@@ -113,6 +115,19 @@ export default function MonitoringIot() {
     };
   }, [load]);
 
+  // Beberapa alert sejenis ditandai sekaligus, lalu data dimuat ulang sekali.
+  const tandaiBanyak = async (alertIds) => {
+    setAckId('banyak');
+    try {
+      for (const alertId of alertIds) await api.post(`/alerts/${alertId}/acknowledge`);
+    } catch {
+      // Yang sudah berhasil tetap tercatat; admin bisa mencoba sisanya.
+    } finally {
+      await load();
+      setAckId(null);
+    }
+  };
+
   const tandai = async (alertId) => {
     setAckId(alertId);
     try {
@@ -165,7 +180,7 @@ export default function MonitoringIot() {
           <RefreshCw className={`w-4 h-4 ${memuat ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
           <span>
             Perbarui · data {relatif(data?.generatedAt, now)}
-            <span className="block text-[11px] text-jp-hijau-sekunder text-left">otomatis tiap 15 detik</span>
+            <span className="block text-xs text-jp-hijau-sekunder text-left">otomatis tiap 15 detik</span>
           </span>
         </button>
       </div>
@@ -230,7 +245,7 @@ export default function MonitoringIot() {
         </>
       )}
 
-      <PerluDitangani problems={problems} defs={defs} now={now} onTandai={tandai} ackId={ackId} />
+      <PerluDitangani problems={problems} defs={defs} now={now} onTandai={tandai} onTandaiBanyak={tandaiBanyak} ackId={ackId} />
 
       {alatDipilih && (
         <DataAlat
@@ -259,15 +274,15 @@ function Angka({ label, nilai, sub, nada }) {
   );
 }
 
-function PerluDitangani({ problems, defs, now, onTandai, ackId }) {
+// Laporan QA, QA-02: alert dikelompokkan per jenis dengan penghitung, diberi
+// tingkat (merah kritis, kuning peringatan, biru info), diurutkan dari yang
+// kritis, dan bisa dilipat. Dalam keadaan tertutup kelompok tampil sebagai kartu
+// bertumpuk, sehingga ringkasan tingkat terlihat tanpa scroll di layar 390 px.
+function PerluDitangani({ problems, defs, now, onTandai, onTandaiBanyak, ackId }) {
   const [semua, setSemua] = useState(false);
-  const [lengkap, setLengkap] = useState(false);
-  const daftar = [...(semua ? problems : problems.filter((p) => masalahAktif(p, now)))].sort(
-    (a, b) =>
-      (URUT_TINGKAT[jenisMasalah(b).tingkat] ?? 0) - (URUT_TINGKAT[jenisMasalah(a).tingkat] ?? 0) ||
-      new Date(b.at).getTime() - new Date(a.at).getTime()
-  );
-  const tampil = lengkap ? daftar : daftar.slice(0, 6);
+  const daftar = semua ? problems : problems.filter((p) => masalahAktif(p, now));
+  const grup = kelompokkanMasalah(daftar);
+  const perTingkat = hitungPerTingkat(daftar);
 
   return (
     <section>
@@ -290,23 +305,117 @@ function PerluDitangani({ problems, defs, now, onTandai, ackId }) {
         </div>
       ) : (
         <>
-          <ul className="flex flex-col gap-2">
-            {tampil.map((m) => (
-              <KartuMasalah key={m.id} masalah={m} defs={defs} now={now} onTandai={onTandai} ackId={ackId} />
+          <ul className="mb-3 flex flex-wrap gap-2" aria-label="Ringkasan menurut tingkat">
+            {['bermasalah', 'perhatian', 'info'].map((t) => (
+              <li
+                key={t}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
+                  perTingkat[t] ? `${KOTAK[NADA_TINGKAT[t]]} ${TEKS[NADA_TINGKAT[t]]}` : 'border-jp-hijau-garis text-jp-hijau-sekunder'
+                }`}
+              >
+                <span aria-hidden="true" className={`size-2 rounded-full ${perTingkat[t] ? TITIK[NADA_TINGKAT[t]] : 'bg-jp-hijau-nonaktif'}`} />
+                {perTingkat[t]} {LABEL_TINGKAT[t]}
+              </li>
             ))}
           </ul>
-          {daftar.length > tampil.length && (
-            <button type="button" onClick={() => setLengkap(true)} className="mt-2 min-h-[44px] text-sm text-jp-hijau-tua underline">
-              Tampilkan semua ({daftar.length})
-            </button>
-          )}
+          <ul className="flex flex-col gap-3">
+            {grup.map((g) => (
+              <GrupMasalah
+                key={g.kunci}
+                grup={g}
+                defs={defs}
+                now={now}
+                onTandai={onTandai}
+                onTandaiBanyak={onTandaiBanyak}
+                ackId={ackId}
+              />
+            ))}
+          </ul>
         </>
       )}
     </section>
   );
 }
 
-function KartuMasalah({ masalah: m, defs, now, onTandai, ackId, tampilkanAlat = true }) {
+function IkonTingkat({ nada, className }) {
+  if (nada === 'merah') return <XCircle aria-hidden="true" className={`${className} text-jp-merah-tanah`} />;
+  if (nada === 'biru') return <Info aria-hidden="true" className={`${className} text-jp-biru`} />;
+  if (nada === 'abu') return <CheckCircle2 aria-hidden="true" className={`${className} text-jp-hijau-sekunder`} />;
+  return <AlertTriangle aria-hidden="true" className={`${className} text-jp-hijau-tua`} />;
+}
+
+function GrupMasalah({ grup, defs, now, onTandai, onTandaiBanyak, ackId }) {
+  const [buka, setBuka] = useState(false);
+  const { jenis, item } = grup;
+  const belum = item.filter((m) => (m.source === 'alert' ? !m.acknowledgedAt : masalahAktif(m, now)));
+  const nada = belum.length === 0 ? 'abu' : NADA_TINGKAT[grup.tingkat];
+  const alertBelum = belum.filter((m) => m.source === 'alert' && m.alertId).map((m) => m.alertId);
+  const bertumpuk = item.length > 1 && !buka;
+  const idIsi = `grup-${grup.kunci.replace(/[^a-z0-9]/gi, '-')}`;
+
+  return (
+    <li className={`relative ${bertumpuk ? 'mb-2' : ''}`}>
+      {bertumpuk && (
+        <>
+          <span aria-hidden="true" className={`absolute inset-x-4 -bottom-2 h-full rounded-xl border opacity-50 ${KOTAK[nada]}`} />
+          <span aria-hidden="true" className={`absolute inset-x-2 -bottom-1 h-full rounded-xl border opacity-75 ${KOTAK[nada]}`} />
+        </>
+      )}
+      <div className={`relative rounded-xl border ${KOTAK[nada]}`}>
+        <button
+          type="button"
+          aria-expanded={buka}
+          aria-controls={idIsi}
+          onClick={() => setBuka((v) => !v)}
+          className="flex w-full min-h-[56px] items-center gap-3 p-3 text-left"
+        >
+          <IkonTingkat nada={nada} className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold text-jp-hijau-tua">
+              {jenis.judul}
+              {item.length > 1 && <span className="ml-1.5 font-normal text-jp-hijau-sekunder">· {item.length}×</span>}
+            </span>
+            <span className="block text-xs text-jp-hijau-sekunder">
+              {LABEL_TINGKAT[grup.tingkat]} · terakhir {relatif(grup.terbaru, now)}
+              {belum.length < item.length ? ` · ${item.length - belum.length} sudah ditangani` : ''}
+            </span>
+          </span>
+          <ChevronDown aria-hidden="true" className={`size-5 shrink-0 text-jp-hijau-sekunder transition-transform ${buka ? 'rotate-180' : ''}`} />
+        </button>
+
+        {buka && (
+          <div id={idIsi} className="flex flex-col gap-3 border-t border-jp-hijau-garis px-3 pb-3 pt-3">
+            <p className="text-sm text-jp-hijau-tua">
+              <span className="font-medium">Artinya: </span>
+              {jenis.arti}
+            </p>
+            <p className="text-sm text-jp-hijau-tua">
+              <span className="font-medium">Yang perlu dilakukan: </span>
+              {jenis.tindakan}
+            </p>
+            {alertBelum.length > 1 && (
+              <button
+                type="button"
+                onClick={() => onTandaiBanyak(alertBelum)}
+                disabled={ackId !== null}
+                className="self-start min-h-[44px] px-3 rounded-lg bg-jp-hijau-tua text-jp-krem text-xs font-medium disabled:opacity-70"
+              >
+                {ackId === 'banyak' ? 'Memproses...' : `Tandai semua sudah ditangani (${alertBelum.length})`}
+              </button>
+            )}
+            <ul className="flex flex-col gap-2">
+              {item.map((m) => (
+                <KartuMasalah key={m.id} masalah={m} defs={defs} now={now} onTandai={onTandai} ackId={ackId} ringkas />
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function KartuMasalah({ masalah: m, defs, now, onTandai, ackId, tampilkanAlat = true, ringkas = false }) {
   const [mentah, setMentah] = useState(false);
   const jenis = jenisMasalah(m);
   const selesai = m.source === 'alert' ? Boolean(m.acknowledgedAt) : !masalahAktif(m, now);
@@ -320,18 +429,12 @@ function KartuMasalah({ masalah: m, defs, now, onTandai, ackId, tampilkanAlat = 
   ].filter(Boolean);
 
   return (
-    <li className={`rounded-xl border p-3 ${KOTAK[nada]}`}>
+    <li className={`rounded-xl border p-3 ${ringkas ? 'bg-jp-putih border-jp-hijau-garis' : KOTAK[nada]}`}>
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div className="flex items-start gap-2 min-w-0">
-          {nada === 'merah' ? (
-            <XCircle className="w-5 h-5 text-jp-merah-tanah shrink-0 mt-0.5" />
-          ) : selesai ? (
-            <CheckCircle2 className="w-5 h-5 text-jp-hijau-sekunder shrink-0 mt-0.5" />
-          ) : (
-            <AlertTriangle className="w-5 h-5 text-jp-hijau-tua shrink-0 mt-0.5" />
-          )}
+          {!ringkas && <IkonTingkat nada={nada} className="w-5 h-5 shrink-0 mt-0.5" />}
           <div className="min-w-0 flex flex-col gap-1">
-            <p className="text-sm font-bold text-jp-hijau-tua">{jenis.judul}</p>
+            {!ringkas && <p className="text-sm font-bold text-jp-hijau-tua">{jenis.judul}</p>}
             <p className="text-xs text-jp-hijau-sekunder">{keterangan.join(' · ')}</p>
             {rincian.length > 0 && (
               <ul className="list-disc pl-4 text-sm text-jp-hijau-tua">
@@ -340,21 +443,25 @@ function KartuMasalah({ masalah: m, defs, now, onTandai, ackId, tampilkanAlat = 
                 ))}
               </ul>
             )}
-            <p className="text-sm text-jp-hijau-tua">
-              <span className="font-medium">Artinya: </span>
-              {jenis.arti}
-            </p>
-            <p className="text-sm text-jp-hijau-tua">
-              <span className="font-medium">Yang perlu dilakukan: </span>
-              {jenis.tindakan}
-            </p>
+            {!ringkas && (
+              <>
+                <p className="text-sm text-jp-hijau-tua">
+                  <span className="font-medium">Artinya: </span>
+                  {jenis.arti}
+                </p>
+                <p className="text-sm text-jp-hijau-tua">
+                  <span className="font-medium">Yang perlu dilakukan: </span>
+                  {jenis.tindakan}
+                </p>
+              </>
+            )}
             {m.payload && (
               <div>
                 <button type="button" onClick={() => setMentah((v) => !v)} className="min-h-[32px] text-xs text-jp-hijau-tua underline">
                   {mentah ? 'Sembunyikan' : 'Lihat'} data mentah dari alat
                 </button>
                 {mentah && (
-                  <pre className="mt-1 p-2 rounded-lg bg-jp-krem border border-jp-hijau-garis text-[11px] text-jp-hijau-tua whitespace-pre-wrap break-all max-h-48 overflow-y-auto">
+                  <pre className="mt-1 p-2 rounded-lg bg-jp-krem border border-jp-hijau-garis text-xs text-jp-hijau-tua whitespace-pre-wrap break-all max-h-48 overflow-y-auto">
                     {m.payload}
                   </pre>
                 )}
@@ -372,7 +479,11 @@ function KartuMasalah({ masalah: m, defs, now, onTandai, ackId, tampilkanAlat = 
               type="button"
               onClick={() => onTandai(m.alertId)}
               disabled={ackId === m.alertId}
-              className="shrink-0 min-h-[44px] px-3 rounded-lg bg-jp-hijau-tua text-jp-krem text-xs font-medium disabled:opacity-70"
+              className={`shrink-0 min-h-[44px] px-3 rounded-lg text-xs font-medium disabled:opacity-70 ${
+                ringkas
+                  ? 'border border-jp-hijau-tua text-jp-hijau-tua bg-jp-putih hover:bg-jp-hijau-muda'
+                  : 'bg-jp-hijau-tua text-jp-krem'
+              }`}
             >
               {ackId === m.alertId ? 'Memproses...' : 'Tandai sudah ditangani'}
             </button>

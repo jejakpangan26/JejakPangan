@@ -260,3 +260,34 @@ export function nilaiTidakWajar(metrics, defs) {
       rentang: `${formatNilai(def.validRange.min, def)} sampai ${formatNilai(def.validRange.max, def)}`,
     }));
 }
+
+// Label tingkat untuk ringkasan alert (Laporan QA, QA-02).
+export const LABEL_TINGKAT = { bermasalah: 'Kritis', perhatian: 'Peringatan', info: 'Info' };
+
+// Alert sejenis digabung menjadi satu kelompok dengan jumlah kejadian,
+// diurutkan dari tingkat terberat lalu kejadian terbaru (Laporan QA, QA-02).
+export function kelompokkanMasalah(daftar = []) {
+  const grup = new Map();
+  for (const m of daftar) {
+    const jenis = jenisMasalah(m);
+    const kunci = `${jenis.tingkat}:${jenis.judul}`;
+    const g = grup.get(kunci) ?? { kunci, jenis, tingkat: jenis.tingkat, item: [], terbaru: null };
+    g.item.push(m);
+    if (!g.terbaru || new Date(m.at) > new Date(g.terbaru)) g.terbaru = m.at;
+    grup.set(kunci, g);
+  }
+  for (const g of grup.values()) g.item.sort((a, b) => new Date(b.at) - new Date(a.at));
+  return [...grup.values()].sort(
+    (a, b) => (URUT_TINGKAT[b.tingkat] ?? 0) - (URUT_TINGKAT[a.tingkat] ?? 0) || new Date(b.terbaru) - new Date(a.terbaru)
+  );
+}
+
+// Jumlah kejadian per tingkat, untuk ringkasan di atas daftar alert.
+export function hitungPerTingkat(daftar = []) {
+  const hasil = { bermasalah: 0, perhatian: 0, info: 0 };
+  for (const m of daftar) {
+    const t = jenisMasalah(m).tingkat;
+    if (t in hasil) hasil[t] += 1;
+  }
+  return hasil;
+}

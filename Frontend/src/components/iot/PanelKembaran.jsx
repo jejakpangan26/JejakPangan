@@ -1,8 +1,8 @@
 import { lazy, Suspense, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock, Cpu, Package, ScanLine } from 'lucide-react';
+import { ChevronRight, Clock, Cpu, Package, ScanLine } from 'lucide-react';
 import PilStatus from './PilStatus';
-import { bagianAwal, kembaranAlat, komponenAlat, ringkasanBagian, VARIAN_ALAT, varianSah } from '../../utils/kembaranAlat';
+import { bagianAwal, kembaranAlat, komponenAlat, ringkasanBagian, susunDaftarBagian, VARIAN_ALAT, varianSah } from '../../utils/kembaranAlat';
 import { jenisMasalah, relatif, rincianMasalah, statusAlat } from '../../utils/iotMonitor';
 import { formatNumber } from '../../utils/format';
 import { KOTAK, TEKS, TITIK } from '../../utils/nadaKelas';
@@ -101,30 +101,12 @@ export default function PanelKembaran({ alat, problems, defs, now, generatedAt, 
         <div>
           <h3 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-2">Bagian alat</h3>
           <p className="text-xs text-jp-hijau-sekunder mb-2">Pilih bagian di gambar atau di daftar ini untuk melihat rinciannya.</p>
-          <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2">
-            {komponenAlat(varian).map((k) => {
-              const b = kembaran.bagian[k.id];
-              const aktif = k.id === terpilih;
-              return (
-                <li key={k.id}>
-                  <button
-                    type="button"
-                    onClick={() => setPilihan(k.id)}
-                    aria-pressed={aktif}
-                    className={`w-full min-h-[48px] text-left rounded-lg border px-3 py-2 transition-colors ${
-                      aktif ? 'border-jp-amber bg-jp-amber-muda ring-1 ring-jp-amber' : 'border-jp-hijau-garis bg-jp-krem hover:border-jp-hijau-tua'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 text-sm font-medium text-jp-hijau-tua">
-                      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${TITIK[b.nada]}`} aria-hidden="true" />
-                      <span className="truncate">{k.nama}</span>
-                    </span>
-                    <span className="block pl-[18px] text-[11px] text-jp-hijau-sekunder">{b.label}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <DaftarBagian
+            komponen={komponenAlat(varian)}
+            bagian={kembaran.bagian}
+            terpilih={terpilih}
+            onPilih={setPilihan}
+          />
         </div>
 
         {bagian && <RincianBagian bagian={bagian} defs={defs} now={now} />}
@@ -278,6 +260,88 @@ function Legenda() {
         Garis data bergerak bila ada data dalam 10 menit terakhir; merah putus-putus bila jalurnya terganggu. Bagian bergaris putus-putus tidak
         mengirim data, jadi kondisinya hanya bisa dicek langsung di pabrik.
       </p>
+    </div>
+  );
+}
+
+// Laporan QA, QA-03: daftar satu kolom yang ringkas, diurutkan dari yang
+// paling mendesak, dengan filter per status. Bagian "Tidak dipantau" digabung
+// menjadi satu baris yang bisa dibuka, karena kondisinya memang tidak dikirim
+// alat. Tanpa kotak scroll di dalam halaman.
+function DaftarBagian({ komponen, bagian, terpilih, onPilih }) {
+  const [filter, setFilter] = useState('semua');
+  const [lihatTidakDipantau, setLihatTidakDipantau] = useState(false);
+  const { utama, tidakDipantau } = susunDaftarBagian(komponen, bagian);
+
+  // Chip filter: satu per label status yang ada, urut sesuai urgensi.
+  const chip = [];
+  for (const k of [...utama, ...tidakDipantau]) {
+    const label = bagian[k.id].label;
+    const ada = chip.find((c) => c.label === label);
+    if (ada) ada.jumlah += 1;
+    else chip.push({ label, nada: bagian[k.id].nada, jumlah: 1 });
+  }
+  const sesuai = (k) => filter === 'semua' || bagian[k.id].label === filter;
+  const daftarUtama = utama.filter(sesuai);
+  const gabungTidakDipantau = filter === 'semua' && tidakDipantau.length > 0;
+  const daftarTidakDipantau = filter === 'semua' ? (lihatTidakDipantau ? tidakDipantau : []) : tidakDipantau.filter(sesuai);
+
+  const baris = (k) => {
+    const b = bagian[k.id];
+    const aktif = k.id === terpilih;
+    return (
+      <li key={k.id}>
+        <button
+          type="button"
+          onClick={() => onPilih(k.id)}
+          aria-pressed={aktif}
+          className={`flex w-full min-h-[44px] items-center gap-2 px-3 py-2 text-left transition-colors ${
+            aktif ? 'bg-jp-amber-muda' : 'hover:bg-jp-hijau-muda'
+          }`}
+        >
+          <span className={`size-2.5 shrink-0 rounded-full ${TITIK[b.nada]}`} aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-sm font-medium text-jp-hijau-tua">{k.nama}</span>
+          <span className="shrink-0 text-xs text-jp-hijau-sekunder">{b.label}</span>
+        </button>
+      </li>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Saring bagian menurut status">
+        {[{ label: 'semua', tampil: 'Semua', jumlah: komponen.length }, ...chip.map((c) => ({ ...c, tampil: c.label }))].map((c) => (
+          <button
+            key={c.label}
+            type="button"
+            aria-pressed={filter === c.label}
+            onClick={() => setFilter(c.label)}
+            className={`min-h-[36px] rounded-full border px-3 text-xs font-medium transition-colors ${
+              filter === c.label ? 'border-jp-hijau-tua bg-jp-hijau-tua text-jp-krem' : 'border-jp-hijau-garis bg-jp-krem text-jp-hijau-tua hover:border-jp-hijau-tua'
+            }`}
+          >
+            {c.tampil} <span className={filter === c.label ? 'text-jp-krem/80' : 'text-jp-hijau-sekunder'}>{c.jumlah}</span>
+          </button>
+        ))}
+      </div>
+
+      <ul className="divide-y divide-jp-hijau-garis overflow-hidden rounded-lg border border-jp-hijau-garis bg-jp-krem">
+        {daftarUtama.map(baris)}
+        {gabungTidakDipantau && (
+          <li>
+            <button
+              type="button"
+              aria-expanded={lihatTidakDipantau}
+              onClick={() => setLihatTidakDipantau((v) => !v)}
+              className="flex w-full min-h-[44px] items-center gap-2 px-3 py-2 text-left text-sm text-jp-hijau-sekunder hover:bg-jp-hijau-muda"
+            >
+              <ChevronRight aria-hidden="true" className={`size-4 shrink-0 transition-transform ${lihatTidakDipantau ? 'rotate-90' : ''}`} />
+              {tidakDipantau.length} bagian tidak dipantau
+            </button>
+          </li>
+        )}
+        {daftarTidakDipantau.map(baris)}
+      </ul>
     </div>
   );
 }

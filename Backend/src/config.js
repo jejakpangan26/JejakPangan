@@ -28,6 +28,10 @@ const schema = z.object({
   // Hosting satu-aplikasi: path build Frontend (relatif ke root repo), mis.
   // Frontend/dist. Kosong = backend hanya API. Lihat lib/frontendStatic.js.
   FRONTEND_DIST: z.string().default(''),
+  // Laporan QA, QA-01: true di staging.jejakpangan.com. Seluruh situs noindex
+  // dan wajib HTTP Basic Auth STAGING_BASIC_AUTH ("user:password").
+  STAGING: bool(false),
+  STAGING_BASIC_AUTH: z.string().default(''),
 
   DATABASE_URL: z.string().min(1, 'DATABASE_URL wajib diisi'),
   // 'auto' menyalakan SSL untuk host non-lokal (Supabase mewajibkannya) dan
@@ -128,6 +132,11 @@ if (!parsed.success) {
 }
 
 const env = parsed.data;
+
+if (env.STAGING && !/^[^:]+:.{8,}$/.test(env.STAGING_BASIC_AUTH)) {
+  console.error('\nSTAGING=true wajib disertai STAGING_BASIC_AUTH berformat user:password (password minimal 8 karakter).\n');
+  process.exit(1);
+}
 
 const PROVIDER_NAMES = ['phone_pin', 'wallet'];
 const authProviders = env.AUTH_PROVIDERS.split(',').map((s) => s.trim()).filter(Boolean);

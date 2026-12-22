@@ -20,6 +20,10 @@
   --color-jp-amber-muda: #FAE7C5;
   --color-jp-merah-tanah: #8B3123;
   --color-jp-merah-muda: #F0E6E3;
+  /* Tingkat "info" pada alert (Laporan QA, QA-02): merah = kritis, kuning =
+     peringatan, biru = info. Teks biru di atas biru muda 7,25:1. */
+  --color-jp-biru: #1F4E79;
+  --color-jp-biru-muda: #E3ECF5;
   /* Eyebrow amber di Figma landing (UNTUK SIAPA) gagal kontras di atas krem
      (1,9:1). Versi gelap ini 5,1:1, dipakai hanya untuk teks kecil amber. */
   --color-jp-amber-teks: #94600A;

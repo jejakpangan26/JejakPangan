@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   bacaMetrik,
+  hitungPerTingkat,
+  kelompokkanMasalah,
   batasNormal,
   formatNilai,
   jenisDariCatatan,
@@ -133,5 +135,34 @@ describe('relatif', () => {
     expect(relatif(menitLalu(180), NOW)).toBe('3 jam lalu');
     expect(relatif(menitLalu(60 * 50), NOW)).toBe('2 hari lalu');
     expect(relatif(null, NOW)).toBe('belum pernah');
+  });
+});
+
+describe('kelompokkanMasalah (QA-02)', () => {
+  const m = (id, type, at) => ({ id, type, at, source: 'alert' });
+
+  it('menggabungkan alert sejenis menjadi satu kelompok dengan jumlah kejadian', () => {
+    const grup = kelompokkanMasalah([
+      m(1, 'tidak_ada_batch_aktif', '2026-12-22T01:00:00Z'),
+      m(2, 'tidak_ada_batch_aktif', '2026-12-22T03:00:00Z'),
+      m(3, 'tidak_ada_batch_aktif', '2026-12-22T02:00:00Z'),
+    ]);
+    expect(grup).toHaveLength(1);
+    expect(grup[0].item.map((x) => x.id)).toEqual([2, 3, 1]);
+    expect(grup[0].terbaru).toBe('2026-12-22T03:00:00Z');
+  });
+
+  it('mengurutkan dari tingkat terberat', () => {
+    const tingkat = kelompokkanMasalah([
+      m(1, 'tidak_ada_batch_aktif', '2026-12-22T05:00:00Z'),
+      m(2, 'commit_failed', '2026-12-22T01:00:00Z'),
+    ]).map((g) => g.tingkat);
+    expect(tingkat[0]).toBe('bermasalah');
+  });
+
+  it('hitungPerTingkat menjumlah kejadian per tingkat', () => {
+    const n = hitungPerTingkat([m(1, 'commit_failed', 'x'), m(2, 'commit_failed', 'x'), m(3, 'tidak_ada_batch_aktif', 'x')]);
+    expect(n.bermasalah).toBe(2);
+    expect(n.perhatian).toBe(1);
   });
 });

@@ -398,3 +398,18 @@ export function bagianAwal(bagian) {
   const terburuk = urut.reduce((a, b) => (URUT_KODE.indexOf(b.kode) < URUT_KODE.indexOf(a.kode) ? b : a), urut[0]);
   return terburuk && ['rusak', 'perhatian'].includes(terburuk.kode) ? terburuk.id : 'pi';
 }
+
+// Daftar "Bagian alat" diurutkan dari yang paling mendesak; bagian yang tidak
+// dipantau dipisah supaya bisa digabung menjadi satu baris (Laporan QA, QA-03).
+// Urutan asli dipertahankan untuk bagian dengan status yang sama.
+export function susunDaftarBagian(komponen, bagian) {
+  const peringkat = (k) => {
+    const i = URUT_KODE.indexOf(bagian[k.id]?.kode);
+    return i === -1 ? URUT_KODE.length : i;
+  };
+  const urut = komponen.map((k, i) => ({ k, i })).sort((a, b) => peringkat(a.k) - peringkat(b.k) || a.i - b.i).map(({ k }) => k);
+  return {
+    utama: urut.filter((k) => bagian[k.id]?.kode !== 'tidak_dipantau'),
+    tidakDipantau: urut.filter((k) => bagian[k.id]?.kode === 'tidak_dipantau'),
+  };
+}
