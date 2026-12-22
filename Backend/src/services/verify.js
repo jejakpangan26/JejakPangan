@@ -8,6 +8,7 @@ import { chain } from './chain/index.js';
 import { BURN_ADDRESS } from './chain/abi.js';
 import { hashFromRow } from './hash/index.js';
 import { ipfs } from './ipfs/index.js';
+import { bentukJenis } from './mesin.js';
 import { aggregateForBatch } from './metrics.js';
 import { displayParams, QUALITY_CLASS_LABEL, readQualityParams, readTestedGrainCount } from './quality.js';
 import { ambilRingkasanSensor } from './sensor.js';
@@ -194,6 +195,8 @@ export async function verifikasiBatch(ref, { baseUrl = '', userAgent = null } = 
 
     product: {
       riceVariety: batch.rice_variety,
+      millingType: bentukJenis(batch).millingType,
+      millingTypeLabel: bentukJenis(batch).millingTypeLabel,
       qualityClass: batch.quality_class,
       qualityClassLabel: batch.quality_class ? QUALITY_CLASS_LABEL[batch.quality_class] : null,
       harvestDate: batch.harvest_date,
@@ -214,6 +217,8 @@ export async function verifikasiBatch(ref, { baseUrl = '', userAgent = null } = 
 
     quality: {
       graded: Boolean(batch.quality_class),
+      // false = beras tanpa pemutihan, sengaja tidak diberi kelas SNI 6128.
+      gradedBySni: bentukJenis(batch).graded,
       rulesetVersion: batch.grading_ruleset_version,
       // Batch lama ikut menampilkan butir gabah yang dulu dinilai.
       params: displayParams(batch).map((p) => ({

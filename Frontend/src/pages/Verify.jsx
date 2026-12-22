@@ -18,6 +18,7 @@ import SimulatedBadge from '../components/SimulatedBadge';
 import PeriksaSendiri from '../components/verify/PeriksaSendiri';
 import api, { getFieldErrors } from '../services/api';
 import { formatDate, formatDateTime, formatNumber, formatWeight } from '../utils/format';
+import { labelJenis } from '../utils/mesin';
 
 // L03/L04. Verifikasi publik + panel distributor -- `/verify/:tokenId`
 // (user-flow.md bagian 3.2, 3.3, dan bagian 5 L03/L04). Route publik, tanpa
@@ -241,8 +242,12 @@ export default function Verify() {
 
         <Section title="Produk">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <Info label="Jenis beras" value={labelJenis(verify)} full />
             <Info label="Varietas" value={verify.product?.riceVariety} />
-            <Info label="Kelas mutu" value={verify.product?.qualityClassLabel ?? 'Tidak lengkap'} />
+            <Info
+              label="Kelas mutu"
+              value={verify.product?.qualityClassLabel ?? (verify.quality?.gradedBySni === false ? 'Tanpa kelas SNI' : 'Tidak lengkap')}
+            />
             <Info label="Tanggal panen" value={formatDate(verify.product?.harvestDate)} />
             <Info label="Tanggal giling" value={formatDate(verify.product?.millingDate)} />
             <Info label="Berat" value={formatWeight(verify.product?.weightKg)} />

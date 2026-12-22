@@ -12,6 +12,12 @@
 // menyimpan 'sni-6128-2020' dan nilai butir gabahnya.
 export const RULESET_VERSION = 'sni-6128-2020-v2';
 
+// Beras dari mesin tanpa pemutihan (23 Des 2026): SNI 6128:2020 mewajibkan
+// derajat sosoh 100% di semua kelas, jadi beras ini tidak diberi kelas SNI
+// (keputusan tim). Parameter terukur tetap dicatat; derajat sosoh tidak wajib.
+export const RULESET_TANPA_SOSOH = 'tanpa-kelas-sni-v1';
+const PARAM_TIDAK_WAJIB_TANPA_SOSOH = ['millingDegreePct'];
+
 // Urutan, kolom, dan jumlah desimal parameter mutu. Jumlah desimal di sini
 // sama dengan skala NUMERIC kolomnya dan dengan format di hash v2 -- nilai
 // yang dinilai, disimpan, dan di-hash selalu angka yang sama persis.
@@ -104,9 +110,13 @@ export function displayParams(row) {
   return [...QUALITY_PARAMS, ...LEGACY_PARAMS.filter((p) => angka(row[p.column]) !== null)];
 }
 
-/** Hanya parameter ruleset berjalan; parameter lama tidak pernah dianggap kurang. */
-export function missingParams(params) {
-  return QUALITY_KEYS.filter((k) => params[k] === null || params[k] === undefined);
+/**
+ * Hanya parameter ruleset berjalan; parameter lama tidak pernah dianggap kurang.
+ * Untuk beras tanpa pemutihan, derajat sosoh tidak wajib.
+ */
+export function missingParams(params, millingType = 'sosoh_putih') {
+  const wajib = millingType === 'tanpa_sosoh' ? QUALITY_KEYS.filter((k) => !PARAM_TIDAK_WAJIB_TANPA_SOSOH.includes(k)) : QUALITY_KEYS;
+  return wajib.filter((k) => params[k] === null || params[k] === undefined);
 }
 
 // Alasan yang dibaca manusia untuk batch BelowStandard: dibandingkan dengan
@@ -133,10 +143,16 @@ function alasanTidakLolos(p) {
 /**
  * @returns {{ qualityClass: string|null, rulesetVersion: string, complete: boolean,
  *             missing: string[], reasons: Array }}
- *   qualityClass null = parameter tidak lengkap, kelas tidak bisa ditentukan.
+ *   qualityClass null = parameter tidak lengkap, kelas tidak bisa ditentukan,
+ *   atau beras tanpa pemutihan (tidak diberi kelas SNI).
  */
-export function gradeBatch(params) {
-  const missing = missingParams(params);
+export function gradeBatch(params, millingType = 'sosoh_putih') {
+  const missing = missingParams(params, millingType);
+  if (millingType === 'tanpa_sosoh') {
+    // Tidak ada kelas SNI: qualityClass selalu null. complete menandai semua
+    // parameter wajib sudah terisi, sehingga batch boleh difinalisasi.
+    return { qualityClass: null, rulesetVersion: RULESET_TANPA_SOSOH, complete: missing.length === 0, missing, reasons: [] };
+  }
   if (missing.length > 0) {
     // Parameter yang tidak terukur tidak boleh dianggap lolos. Kamera mati
     // tidak boleh diam-diam menghasilkan Premium.

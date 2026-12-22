@@ -10,6 +10,7 @@ import { kelasInput, kelasTombol } from '../../components/ui/kelas';
 import api, { getFieldErrors } from '../../services/api';
 import { todayWIB, daysAgoWIB } from '../../utils/format';
 import { atributIsian, fokusGalatPertama, hitungTerisi } from '../../utils/formulir';
+import { KETERANGAN_MESIN, MESIN_FALLBACK } from '../../utils/mesin';
 
 const RETURN_TO = '/pabrik/batch/baru';
 
@@ -18,6 +19,8 @@ const RETURN_TO = '/pabrik/batch/baru';
 const VARIETY_FALLBACK = ['IR64', 'Ciherang', 'Pandan Wangi', 'Rojolele', 'Mentik Wangi', 'Lainnya'];
 
 const EMPTY_FORM = {
+  // Mesin dipilih sendiri oleh Admin Pabrik; sengaja kosong (tanpa bawaan).
+  millingType: '',
   riceVariety: '',
   harvestDate: '',
   weightKg: '',
@@ -35,13 +38,15 @@ const ISIAN_TAMBAHAN = ['notes', 'millName', 'partnerBatchNo'];
 // dan bagian 5). unitCount tidak ditampilkan -- Backend yang menentukan
 // (T3, ditutup).
 //
-// Susunan: 1. petani dan letak sawah, 2. data panen, lalu isian opsional
-// yang terlipat. Tombol simpan menempel di bawah layar.
+// Susunan: 1. mesin giling (pemutihan / tanpa pemutihan), 2. petani dan
+// letak sawah, 3. data panen, lalu isian opsional yang terlipat. Tombol
+// simpan menempel di bawah layar.
 export default function BatchBaru() {
   const navigate = useNavigate();
   const location = useLocation();
 
   const [varieties, setVarieties] = useState(VARIETY_FALLBACK);
+  const [mesin, setMesin] = useState(MESIN_FALLBACK);
   const [farmer, setFarmer] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [photos, setPhotos] = useState([]);
@@ -58,6 +63,8 @@ export default function BatchBaru() {
       .then((response) => {
         const list = response.data?.data?.varieties;
         if (Array.isArray(list) && list.length > 0) setVarieties(list);
+        const daftarMesin = response.data?.data?.machines;
+        if (Array.isArray(daftarMesin) && daftarMesin.length > 0) setMesin(daftarMesin);
       })
       .catch(() => {
         // Cadangan hardcode sudah dipakai sebagai state awal.
@@ -121,6 +128,7 @@ export default function BatchBaru() {
 
   const validate = () => {
     const next = {};
+    if (!form.millingType) next.millingType = 'Pilih mesin: dengan pemutihan atau tanpa pemutihan';
     if (!farmer) next.farmerId = 'Pilih petani terdaftar';
     else if (!farmerHasLetak) next.farmerId = 'Letak sawah petani ini belum diisi. Lengkapi data petani dulu.';
     if (!form.riceVariety) next.riceVariety = 'Pilih varietas';
@@ -168,6 +176,7 @@ export default function BatchBaru() {
     }
 
     const body = {
+      millingType: form.millingType,
       farmerId: farmer.farmerId,
       riceVariety: form.riceVariety,
       harvestDate: form.harvestDate,
@@ -233,7 +242,20 @@ export default function BatchBaru() {
       )}
 
       <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
-        <BagianForm nomor="1" judul="Petani dan sawah" keterangan="Petani harus sudah terdaftar.">
+        <BagianForm nomor="1" judul="Mesin giling" keterangan="Pilih mesin yang akan menggiling batch ini. Jenis beras mengikuti mesinnya.">
+          <PilihMesin
+            mesin={mesin}
+            value={form.millingType}
+            galat={errors.millingType}
+            onPilih={(millingType) => {
+              setForm((prev) => ({ ...prev, millingType }));
+              setErrors((prev) => ({ ...prev, millingType: '' }));
+              setGeneralError('');
+            }}
+          />
+        </BagianForm>
+
+        <BagianForm nomor="2" judul="Petani dan sawah" keterangan="Petani harus sudah terdaftar.">
           <Isian id="batch-petani" label="Petani" galat={errors.farmerId} wajib>
             <FarmerPicker
               id="batch-petani"
@@ -274,7 +296,7 @@ export default function BatchBaru() {
           )}
         </BagianForm>
 
-        <BagianForm nomor="2" judul="Data panen">
+        <BagianForm nomor="3" judul="Data panen">
           <Isian id="batch-varietas" label="Varietas" galat={errors.riceVariety} wajib>
             <select
               {...atributIsian('batch-varietas', errors.riceVariety)}
@@ -433,6 +455,59 @@ export default function BatchBaru() {
         </BilahSimpan>
       </form>
     </PabrikLayout>
+  );
+}
+
+// Dua kartu pilihan (radio). Tidak ada yang terpilih di awal: Admin Pabrik
+// wajib memilih sendiri supaya batch tidak masuk mesin yang salah.
+function PilihMesin({ mesin, value, galat, onPilih }) {
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-1.5" data-galat={galat ? 'ya' : undefined}>
+      <legend className="mb-1.5 text-sm font-medium text-jp-tinta">
+        Mesin
+        <span aria-hidden="true" className="ml-0.5 text-jp-merah-tanah">
+          *
+        </span>
+      </legend>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {mesin.map((m) => {
+          const dipilih = value === m.millingType;
+          return (
+            <label
+              key={m.id}
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 px-4 py-3 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-jp-amber ${
+                dipilih
+                  ? 'border-jp-hijau-tua bg-jp-hijau-muda'
+                  : galat
+                    ? 'border-jp-merah-tanah bg-jp-putih'
+                    : 'border-jp-hijau-garis bg-jp-putih hover:border-jp-hijau-nonaktif'
+              }`}
+            >
+              <input
+                type="radio"
+                name="batch-mesin"
+                value={m.millingType}
+                checked={dipilih}
+                onChange={() => onPilih(m.millingType)}
+                aria-describedby={galat ? 'batch-mesin-galat' : undefined}
+                aria-invalid={galat ? 'true' : undefined}
+                className="mt-1 size-4 shrink-0 accent-jp-hijau-tua"
+              />
+              <span className="min-w-0">
+                <span className="block font-heading font-bold text-jp-tinta">{m.label}</span>
+                <span className="block text-sm font-medium text-jp-hijau-tua">{m.millingTypeLabel}</span>
+                <span className="mt-1 block text-xs text-jp-abu-teks">{KETERANGAN_MESIN[m.millingType]}</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      {galat && (
+        <p id="batch-mesin-galat" role="alert" className="text-xs font-medium text-jp-merah-tanah">
+          {galat}
+        </p>
+      )}
+    </fieldset>
   );
 }
 

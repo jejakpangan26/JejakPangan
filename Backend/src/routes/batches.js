@@ -12,6 +12,7 @@ import { ipfs } from '../services/ipfs/index.js';
 import { chain } from '../services/chain/index.js';
 import * as svc from '../services/batches.js';
 import { cancelBatch, inputQuality, registerBatch, requestFinish } from '../services/milling.js';
+import { JENIS_GILING, JENIS_GILING_KEYS, MESIN } from '../services/mesin.js';
 import { commitBatch } from '../services/commit.js';
 import { burnBatch } from '../services/burn.js';
 import { acceptBatch, rejectBatch, ALASAN_TOLAK, KONDISI_TERIMA } from '../services/handoff.js';
@@ -38,6 +39,11 @@ const tanggalPanen = z
   .refine((d) => d >= addDays(todayJakarta(), -30), 'Tanggal panen tidak boleh lebih dari 30 hari yang lalu');
 
 const skemaDaftar = z.object({
+  // Mesin giling dipilih sendiri oleh Admin Pabrik (services/mesin.js); tanpa
+  // nilai bawaan, supaya batch tidak diam-diam masuk mesin yang salah.
+  millingType: z.enum(JENIS_GILING_KEYS, {
+    message: 'Pilih mesin giling: dengan pemutihan atau tanpa pemutihan',
+  }),
   farmerId: z.string().regex(/^PTN-[0-9A-Z]{8}$/, 'farmerId tidak valid (contoh: PTN-7K2M9QXA)'),
   riceVariety: z.enum(VARIETAS, { message: `Varietas harus salah satu dari: ${VARIETAS.join(', ')}` }),
   harvestDate: tanggalPanen,
@@ -58,6 +64,7 @@ const STATUS = ['draft', 'queued', 'milling', 'iot_complete', 'on_chain_minted',
 const skemaFilter = z.object({
   status: z.enum(STATUS).optional(),
   riceVariety: z.string().optional(),
+  millingType: z.enum(JENIS_GILING_KEYS).optional(),
   farmerId: z.string().max(20).optional(),
   dariTanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   sampaiTanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -131,6 +138,14 @@ batchesRouter.get('/reference', (_req, res) =>
       { key: SAMPLE_PARAM.key, label: SAMPLE_PARAM.label, unit: SAMPLE_PARAM.unit, decimals: SAMPLE_PARAM.decimals, graded: false },
     ],
     qualityClasses: Object.entries(QUALITY_CLASS_LABEL).map(([value, label]) => ({ value, label })),
+    // Pilihan mesin di form daftar batch; jenis beras mengikuti mesinnya.
+    machines: MESIN.map((m) => ({
+      id: m.id,
+      label: m.label,
+      millingType: m.millingType,
+      millingTypeLabel: JENIS_GILING[m.millingType].label,
+      gradedBySni: JENIS_GILING[m.millingType].dinilaiSni,
+    })),
     statuses: STATUS.map((s) => ({ value: s, label: svc.LABEL_STATUS[s] })),
   })
 );

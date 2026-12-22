@@ -40,7 +40,7 @@ describe.skipIf(!siap)('endpoint di luar alur utama', () => {
     const b = await request(app)
       .post('/api/v1/batches')
       .set(auth(akun.tokens.operator))
-      .send({ farmerId, riceVariety: 'IR64', harvestDate: todayJakarta(), weightKg: 250, packageSizeKg: 5 });
+      .send({ millingType: 'sosoh_putih', farmerId, riceVariety: 'IR64', harvestDate: todayJakarta(), weightKg: 250, packageSizeKg: 5 });
     if (b.status !== 201) throw new Error(`Gagal membuat batch: ${JSON.stringify(b.body)}`);
     tokenId = b.body.data.tokenId;
   });

@@ -7,6 +7,7 @@ import { validateMetrics } from './metrics.js';
 import { QUALITY_PARAMS, SAMPLE_PARAM } from './quality.js';
 import { buatAlert, catatEvent, kondisiRef, labelBatch } from './batches.js';
 import { tryFinalize } from './milling.js';
+import { mesinUntukAlat } from './mesin.js';
 
 // Ingestion data IoT. Dipakai dua jalur yang isinya sama persis:
 //   - MQTT (jalur utama, PRD v1.2 §5.1)       -> services/mqtt.js
@@ -75,7 +76,9 @@ async function sentuhPerangkat(deviceId, { online = true, status = null } = {}) 
 }
 
 // Batch yang dimaksud payload: yang disebut eksplisit (tokenId/UUID), atau
-// batch yang sedang digiling di perangkat ini.
+// batch yang sedang digiling di mesin tempat perangkat ini terpasang. Hanya
+// ada satu RiceGrader yang dipindah antar mesin (services/mesin.js), jadi
+// posisinya menentukan batch mana yang menerima hasil.
 async function cariBatch(client, ref, deviceId, { forUpdate = false } = {}) {
   const kunci = forUpdate ? 'FOR UPDATE' : '';
   if (ref !== null && ref !== undefined && ref !== '') {
@@ -87,7 +90,7 @@ async function cariBatch(client, ref, deviceId, { forUpdate = false } = {}) {
   const { rows } = await client.query(
     `SELECT * FROM batches WHERE status = 'milling' AND device_id = $1
       ORDER BY milling_started_at DESC LIMIT 1 ${kunci}`,
-    [deviceId]
+    [await mesinUntukAlat(client, deviceId)]
   );
   return rows[0] ?? null;
 }
@@ -331,7 +334,7 @@ export async function activeBatchFor(deviceId) {
   const { rows } = await query(
     `SELECT batch_id, token_id, milling_started_at FROM batches
       WHERE status = 'milling' AND device_id = $1 LIMIT 1`,
-    [deviceId]
+    [await mesinUntukAlat({ query }, deviceId)]
   );
   const b = rows[0];
   return b ? { tokenId: Number(b.token_id), batchUuid: b.batch_id, startedAt: b.milling_started_at } : null;

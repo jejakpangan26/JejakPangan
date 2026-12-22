@@ -1,17 +1,21 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { ok } from '../lib/response.js';
+import { parseOrThrow } from '../lib/validate.js';
 import { baseUrl, periksaFoto, unggahFoto } from '../lib/upload.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ipfs } from '../services/ipfs/index.js';
 import { bentukBatch } from '../services/batches.js';
 import { queueSnapshot } from '../services/milling.js';
+import { JENIS_GILING, MESIN_IDS, pindahkanAlat } from '../services/mesin.js';
 import { mqttStatus } from '../services/mqtt.js';
 
 export const millingRouter = Router();
 
-// Layar Admin Pabrik: batch yang sedang digiling (dengan instruksi untuk
-// operator) dan antrean berikutnya. Frontend cukup polling endpoint ini --
-// "Info Mulai Giling" di sequence diagram v1.2 muncul di sini.
+// Layar Admin Pabrik: tiap mesin (pemutihan / tanpa pemutihan) dengan batch
+// yang sedang digiling (dan instruksi untuk operator) serta antreannya, plus
+// posisi RiceGrader. Frontend cukup polling endpoint ini -- "Info Mulai
+// Giling" di sequence diagram v1.2 muncul di sini.
 millingRouter.get('/milling/queue', requireAuth, requireRole('mill_operator', 'admin'), async (req, res) => {
   const s = await queueSnapshot();
   const base = baseUrl(req);
@@ -21,26 +25,49 @@ millingRouter.get('/milling/queue', requireAuth, requireRole('mill_operator', 'a
   // Batch operator lain yang sedang digiling hanya dikabarkan "mesin dipakai",
   // tanpa isinya. Posisi antrean tetap posisi di mesin (dihitung dari semua batch).
   const milik = (row) => req.user.role !== 'mill_operator' || row.registered_by === req.user.id;
-  let active = null;
-  if (s.active && milik(s.active.row)) {
-    active = bentuk(s.active.row, {
-      readingsCount: s.active.readingsCount,
-      lastReadingAt: s.active.lastReadingAt,
-      instruction: s.active.instruction,
-    });
-  } else if (s.active) {
-    active = { milikOperatorLain: true, status: 'milling', millingStartedAt: s.active.row.milling_started_at };
-  }
+
+  const machines = s.machines.map((m) => {
+    let active = null;
+    if (m.active && milik(m.active.row)) {
+      active = bentuk(m.active.row, {
+        readingsCount: m.active.readingsCount,
+        lastReadingAt: m.active.lastReadingAt,
+        instruction: m.active.instruction,
+      });
+    } else if (m.active) {
+      active = { milikOperatorLain: true, status: 'milling', millingStartedAt: m.active.row.milling_started_at };
+    }
+    return {
+      machineId: m.machineId,
+      machineLabel: m.machineLabel,
+      millingType: m.millingType,
+      millingTypeLabel: JENIS_GILING[m.millingType].label,
+      // RiceGrader sedang terpasang di mesin ini: hasilnya masuk ke batch aktif di sini.
+      hasSensor: s.alat.machineId === m.machineId,
+      active,
+      queued: m.queued
+        .map((row, i) => ({ row, posisi: i + 1 }))
+        .filter(({ row }) => milik(row))
+        .map(({ row, posisi }) => bentuk(row, { queuePosition: posisi })),
+    };
+  });
 
   return ok(res, {
     deviceId: s.deviceId,
     device: { ...s.device, mqtt: mqttStatus() },
-    active,
-    queued: s.queued
-      .map((row, i) => ({ row, posisi: i + 1 }))
-      .filter(({ row }) => milik(row))
-      .map(({ row, posisi }) => bentuk(row, { queuePosition: posisi })),
+    sensorPosition: s.alat,
+    machines,
   });
+});
+
+// Admin Pabrik menandai RiceGrader sedang dipasang di mesin mana. Hasil alat
+// berikutnya masuk ke batch yang sedang digiling di mesin itu.
+const skemaPosisi = z.object({ machineId: z.enum(MESIN_IDS, { message: 'Pilih mesin pemutihan atau tanpa pemutihan' }) });
+
+millingRouter.put('/milling/sensor-position', requireAuth, requireRole('mill_operator', 'admin'), async (req, res) => {
+  const { machineId } = parseOrThrow(skemaPosisi, req.body);
+  const posisi = await pindahkanAlat(machineId, req.user);
+  return ok(res, posisi, `RiceGrader dipindah ke ${posisi.machineLabel.toLowerCase()}.`);
 });
 
 // PRD §6.2: POST /upload/photo. Unggah satu foto tanpa menempelkannya ke

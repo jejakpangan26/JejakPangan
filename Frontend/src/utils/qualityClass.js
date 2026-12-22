@@ -7,7 +7,10 @@ export const QUALITY_CLASS_LABEL = {
   BelowStandard: 'Di bawah standar',
 };
 
-export function getQualityClassLabel(qualityClass) {
+// gradedBySni=false: beras tanpa pemutihan memang tidak diberi kelas SNI
+// (utils/mesin.js), jadi bukan "tidak lengkap".
+export function getQualityClassLabel(qualityClass, gradedBySni = true) {
+  if (!qualityClass && gradedBySni === false) return 'Tanpa kelas SNI';
   if (!qualityClass) return 'Tidak lengkap';
   return QUALITY_CLASS_LABEL[qualityClass] ?? qualityClass;
 }

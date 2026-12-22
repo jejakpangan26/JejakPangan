@@ -9,6 +9,7 @@ import SimulatedBadge from '../../components/SimulatedBadge';
 import api from '../../services/api';
 import DialogKonfirmasi from '../../components/ui/DialogKonfirmasi';
 import { formatDate, formatWeight } from '../../utils/format';
+import { labelJenis } from '../../utils/mesin';
 
 // Tab per status (user-flow.md L05: "tab per status"). GET /batches sudah
 // dibatasi server untuk role distributor ke on_chain_minted/distributed/
@@ -153,7 +154,7 @@ export default function DaftarBatch() {
                     {batch.chain?.simulated && <SimulatedBadge />}
                   </div>
                   <p className="text-sm text-jp-hijau-sekunder">
-                    {batch.riceVariety} · {formatDate(batch.harvestDate)} · {formatWeight(batch.weightKg)}
+                    {labelJenis(batch)} · {batch.riceVariety} · {formatDate(batch.harvestDate)} · {formatWeight(batch.weightKg)}
                   </p>
                   {batch.rejection && (
                     <p className="text-xs text-jp-merah-tanah mt-1">{batch.rejection.sourceLabel}</p>

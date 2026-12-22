@@ -13,6 +13,7 @@ import { useModeChain, perluPenandaSimulasi } from '../../services/modeChain';
 import { formatDate, formatWeight } from '../../utils/format';
 import { nomorBatch } from '../../utils/nomorBatch';
 import { getQualityClassLabel } from '../../utils/qualityClass';
+import { kelasDaftar, jenisBatch, LABEL_PENDEK } from '../../utils/mesin';
 
 const VARIETY_FALLBACK = ['IR64', 'Ciherang', 'Pandan Wangi', 'Rojolele', 'Mentik Wangi', 'Lainnya'];
 
@@ -280,7 +281,7 @@ export default function DaftarBatch() {
 
 // Satu baris: kartu bertumpuk di HP, baris tabel di desktop (md ke atas).
 function BarisBatch({ batch, tandaiSimulasi }) {
-  const mutu = batch.quality?.qualityClass ? getQualityClassLabel(batch.quality.qualityClass) : null;
+  const mutu = kelasDaftar(batch, getQualityClassLabel);
   return (
     <Link
       to={`/pabrik/batch/${batch.batchId}`}
@@ -297,7 +298,7 @@ function BarisBatch({ batch, tandaiSimulasi }) {
       </div>
 
       <p className="mt-2 text-sm text-jp-abu-teks md:mt-0 md:truncate md:text-jp-tinta">
-        {batch.riceVariety}
+        {batch.riceVariety} · {LABEL_PENDEK[jenisBatch(batch)]}
         <span className="md:hidden">
           {' · '}
           {formatDate(batch.harvestDate)} · {formatWeight(batch.weightKg)}

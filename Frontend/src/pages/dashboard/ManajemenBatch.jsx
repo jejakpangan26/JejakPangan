@@ -8,6 +8,7 @@ import DialogQr from '../../components/DialogQr';
 import api from '../../services/api';
 import { formatDate, formatWeight } from '../../utils/format';
 import { getQualityClassLabel } from '../../utils/qualityClass';
+import { jenisBatch, kelasDaftar, LABEL_PENDEK } from '../../utils/mesin';
 import { keteranganOperator, penggilinganBatch } from '../../utils/nomorBatch';
 import { STATUS_LABEL } from '../../utils/batchStatus';
 
@@ -206,11 +207,11 @@ export default function ManajemenBatch() {
                     {keteranganOperator(batch) ? ` · ${keteranganOperator(batch)}` : ''}
                   </p>
                   <p className="text-sm text-jp-hijau-sekunder">
-                    {batch.riceVariety} · {formatDate(batch.harvestDate)} · {formatWeight(batch.weightKg)}
+                    {LABEL_PENDEK[jenisBatch(batch)]} · {batch.riceVariety} · {formatDate(batch.harvestDate)} · {formatWeight(batch.weightKg)}
                   </p>
-                  {batch.quality?.qualityClass && (
+                  {kelasDaftar(batch, getQualityClassLabel) && (
                     <p className="text-xs text-jp-hijau-sekunder mt-1">
-                      Mutu: {getQualityClassLabel(batch.quality.qualityClass)}
+                      Mutu: {kelasDaftar(batch, getQualityClassLabel)}
                     </p>
                   )}
                   {batch.rejection && (
@@ -260,14 +261,17 @@ export default function ManajemenBatch() {
                       </p>
                       <p className="text-xs text-jp-hijau-sekunder">{keteranganOperator(batch) ?? 'Operator tidak tercatat'}</p>
                     </td>
-                    <td className="px-3 py-2 text-jp-hijau-tua">{batch.riceVariety}</td>
+                    <td className="px-3 py-2 text-jp-hijau-tua">
+                      {batch.riceVariety}
+                      <span className="block text-xs text-jp-hijau-sekunder">{LABEL_PENDEK[jenisBatch(batch)]}</span>
+                    </td>
                     <td className="px-3 py-2">
                       <StatusPill status={batch.status} label={batch.statusLabel} />
                     </td>
                     <td className="px-3 py-2 text-jp-hijau-tua">{formatDate(batch.harvestDate)}</td>
                     <td className="px-3 py-2 text-jp-hijau-tua">{formatWeight(batch.weightKg)}</td>
                     <td className="px-3 py-2 text-jp-hijau-tua">
-                      {batch.quality?.qualityClass ? getQualityClassLabel(batch.quality.qualityClass) : '-'}
+                      {kelasDaftar(batch, getQualityClassLabel) ?? '-'}
                       {batch.rejection && (
                         <span className="block text-xs text-jp-merah-tanah">{batch.rejection.sourceLabel}</span>
                       )}

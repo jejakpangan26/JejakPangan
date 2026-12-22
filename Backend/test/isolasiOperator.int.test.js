@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { pool, query } from '../src/db/pool.js';
 import { todayJakarta } from '../src/lib/dates.js';
-import { auth, bersihkan, bersihkanSisaMesinUji, buatPetani, dbSiap, PIN, siapkanAkun } from './helpers/fixtures.js';
+import { auth, bersihkan, bersihkanSisaMesinUji, buatPetani, dbSiap, mesinDi, PIN, siapkanAkun } from './helpers/fixtures.js';
 
 // ═══════════════════════════════════════════════════════════════════════
 // Pemisahan data per Admin Pabrik (keputusan Hans, 22 Desember 2026):
@@ -29,7 +29,7 @@ describe.skipIf(!siap)('pemisahan data per Admin Pabrik', () => {
     request(app)
       .post('/api/v1/batches')
       .set(auth(token))
-      .send({ farmerId, riceVariety: 'IR64', harvestDate: todayJakarta(), weightKg: 50, packageSizeKg: 5 });
+      .send({ millingType: 'sosoh_putih', farmerId, riceVariety: 'IR64', harvestDate: todayJakarta(), weightKg: 50, packageSizeKg: 5 });
 
   beforeAll(async () => {
     await bersihkanSisaMesinUji();
@@ -145,20 +145,20 @@ describe.skipIf(!siap)('pemisahan data per Admin Pabrik', () => {
   describe('antrean mesin bersama', () => {
     it('batch operator lain yang sedang digiling hanya tampil sebagai "mesin dipakai"', async () => {
       // Batch A pertama langsung digiling (mesin kosong), batch B mengantre.
-      const res = await request(app).get('/api/v1/milling/queue').set(auth(tokenB));
-      expect(res.body.data.active).toEqual(expect.objectContaining({ milikOperatorLain: true, status: 'milling' }));
-      expect(res.body.data.active.tokenId).toBeUndefined();
-      const antre = res.body.data.queued.map((x) => x.batchId);
+      const m = mesinDi(await request(app).get('/api/v1/milling/queue').set(auth(tokenB)));
+      expect(m.active).toEqual(expect.objectContaining({ milikOperatorLain: true, status: 'milling' }));
+      expect(m.active.tokenId).toBeUndefined();
+      const antre = m.queued.map((x) => x.batchId);
       expect(antre).toEqual([batch.b1.batchId]);
-      expect(res.body.data.queued[0].queuePosition).toBe(1);
+      expect(m.queued[0].queuePosition).toBe(1);
     });
 
     it('pemilik batch yang digiling melihat batchnya beserta instruksi bernomor operator', async () => {
-      const res = await request(app).get('/api/v1/milling/queue').set(auth(akun.tokens.operator));
-      expect(res.body.data.active.batchId).toBe(batch.a1.batchId);
-      expect(res.body.data.active.instruction).toMatch(/batch #1\b/);
-      expect(res.body.data.queued.map((x) => x.batchId)).toEqual([batch.a2.batchId]);
-      expect(res.body.data.queued[0].queuePosition).toBe(2);
+      const m = mesinDi(await request(app).get('/api/v1/milling/queue').set(auth(akun.tokens.operator)));
+      expect(m.active.batchId).toBe(batch.a1.batchId);
+      expect(m.active.instruction).toMatch(/batch #1\b/);
+      expect(m.queued.map((x) => x.batchId)).toEqual([batch.a2.batchId]);
+      expect(m.queued[0].queuePosition).toBe(2);
     });
   });
 

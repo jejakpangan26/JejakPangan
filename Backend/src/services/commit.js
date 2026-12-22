@@ -7,6 +7,7 @@ import { chain } from './chain/index.js';
 import { v2 } from './hash/index.js';
 import { ipfs } from './ipfs/index.js';
 import { withBatchLock } from './locks.js';
+import { bentukJenis } from './mesin.js';
 import { displayParams, QUALITY_CLASS_LABEL } from './quality.js';
 import { ambilRingkasanSensor } from './sensor.js';
 
@@ -49,20 +50,25 @@ export function buildMetadata(batch, farmer, photos, sensor = null) {
   const input = v2.inputFromRow(batch);
   const hashInput = v2.publicHashInput(input);
   const tokenId = Number(batch.token_id);
-  const kelas = batch.quality_class ? QUALITY_CLASS_LABEL[batch.quality_class] : 'Tidak dinilai';
+  const jenis = bentukJenis(batch);
+  let kelas = 'Tidak dinilai';
+  if (batch.quality_class) kelas = QUALITY_CLASS_LABEL[batch.quality_class];
+  else if (!jenis.graded) kelas = 'Tanpa kelas SNI';
+  const kalimatKelas = jenis.graded ? `kelas mutu ${kelas} (SNI 6128:2020)` : 'tanpa pemutihan, tidak diberi kelas mutu SNI 6128:2020';
 
   const attr = (trait_type, value) => ({ trait_type, value });
 
   return {
     name: `JejakPangan Batch #${tokenId}`,
     description:
-      `Beras ${batch.rice_variety}, kelas mutu ${kelas} (SNI 6128:2020), ` +
+      `Beras ${batch.rice_variety}, ${kalimatKelas}, ` +
       `${Number(batch.final_weight_kg)} kg dalam ${batch.unit_count} kemasan. ` +
       'Asal dan mutu tercatat di blockchain melalui JejakPangan.',
     ...(photos.length > 0 ? { image: `ipfs://${photos[0].ipfs_cid}` } : {}),
     external_url: verifyUrl(tokenId),
     attributes: [
       attr('Varietas', batch.rice_variety),
+      attr('Jenis beras', jenis.millingTypeLabel),
       attr('Kelas mutu', kelas),
       attr('Tanggal panen', hashInput.harvestDate),
       attr('Berat (kg)', Number(batch.final_weight_kg)),
@@ -91,6 +97,8 @@ export function buildMetadata(batch, farmer, photos, sensor = null) {
         villageName: farmer?.village_name ?? null,
       },
       millName: batch.mill_name ?? null,
+      millingType: jenis.millingType,
+      machine: jenis.machine?.label ?? null,
       photos: photos.map((p) => `ipfs://${p.ipfs_cid}`),
       qualitySources: batch.quality_sources ?? {},
       sensor,

@@ -1,5 +1,6 @@
 # ─── Dependensi ────────────────────────────────────────────────
 node_modules/
+package-lock.json
 
 # ─── Environment variables ─────────────────────────────────────
 # .env.example SENGAJA di-commit sebagai contoh untuk QA/anggota baru.

@@ -58,7 +58,11 @@ export function labelBulan(month) {
 const waktu = (v) => (v ? `${fmtTanggal.format(new Date(v))} ${fmtJam.format(new Date(v))}` : KOSONG);
 const angka = (v) => (v === null || v === undefined || v === '' ? KOSONG : fmtAngka.format(Number(v)));
 const teks = (v) => (v === null || v === undefined || v === '' ? KOSONG : String(v));
-const kelas = (v) => (v ? QUALITY_CLASS_LABEL[v] ?? v : KOSONG);
+// Beras tanpa pemutihan memang tidak diberi kelas SNI (services/mesin.js).
+const kelas = (v, r = null) => {
+  if (v) return QUALITY_CLASS_LABEL[v] ?? v;
+  return r?.milling_type === 'tanpa_sosoh' ? 'Tanpa kelas SNI' : KOSONG;
+};
 
 // harvest_date dikirim pg sebagai 'YYYY-MM-DD' tanpa zona waktu (db/pool.js).
 function tanggalKalender(ymd) {
@@ -318,7 +322,7 @@ export function pdfLaporanBulanan({ month, rows, dibuat }) {
       angka(r.weight_kg),
       angka(r.final_weight_kg),
       angka(r.unit_count),
-      kelas(r.quality_class),
+      kelas(r.quality_class, r),
       { teks: statusBatch(r), titik: warnaStatus(r), warna: r.status === 'rejected' ? WARNA.merah : undefined },
       angka(r.jumlah_scan),
       waktu(r.created_at),
@@ -357,7 +361,7 @@ export function pdfLaporanPenolakan({ month, rows, dibuat }) {
       teks(r.rice_variety),
       PENYEBAB[r.rejection_source] ?? teks(r.rejection_source),
       teks(r.rejection_reason),
-      kelas(r.quality_class),
+      kelas(r.quality_class, r),
       waktu(r.ditolak_pada),
       teks(r.oleh),
     ]),

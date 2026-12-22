@@ -9,6 +9,7 @@ import { publishCommand, publishState } from './mqtt.js';
 import { gradeBatch, QUALITY_PARAMS, QUALITY_CLASS_LABEL, readQualityParams, SAMPLE_PARAM } from './quality.js';
 import { commitBatch } from './commit.js';
 import { CURRENT_HASH_VERSION } from './hash/index.js';
+import { ambilMesin, jenisBatch, MESIN, MESIN_IDS, mesinUntukJenis, posisiAlat } from './mesin.js';
 
 // ═══════════════════════════════════════════════════════════════════════
 // Alur penggilingan (activity & sequence diagram PRD v1.2)
@@ -29,9 +30,20 @@ import { CURRENT_HASH_VERSION } from './hash/index.js';
 //
 // "Trigger mesin giling" di diagram, untuk saat ini, adalah notifikasi ke
 // operator (mesin belum punya antarmuka yang bisa dipicu backend).
+//
+// Sejak 23 Des 2026 ada dua mesin (services/mesin.js): pemutihan dan tanpa
+// pemutihan. Tiap mesin punya antrean sendiri dan bisa menggiling bersamaan.
 // ═══════════════════════════════════════════════════════════════════════
 
-const KUNCI_ANTREAN = 'jejakpangan:milling-queue';
+const kunciAntrean = (mesinId) => `jejakpangan:milling-queue:${mesinId}`;
+
+// Perintah MQTT hanya dikirim ke RiceGrader bila alat itu sedang terpasang
+// di mesin batch tersebut. Batch lama (device_id = id alat) tetap ke alatnya.
+async function alatUntuk(deviceId) {
+  if (!ambilMesin(deviceId)) return deviceId ?? config.MILL_DEVICE_ID;
+  const posisi = await posisiAlat();
+  return posisi.machineId === deviceId ? posisi.deviceId : null;
+}
 const KOLOM_PARAM = Object.fromEntries(QUALITY_PARAMS.map((p) => [p.key, p.column]));
 
 function pastikanV2(batch) {
@@ -54,6 +66,9 @@ function pastikanStatus(batch, ...status) {
 
 // ─── Pendaftaran batch oleh Admin Pabrik ───────────────────────────────
 export async function registerBatch(data, user) {
+  // Mesin dipilih sendiri oleh Admin Pabrik; tanpa pilihan bawaan.
+  const mesin = mesinUntukJenis(data.millingType);
+
   // Admin Pabrik hanya bisa memakai petani yang ia data sendiri.
   const farmer = await ambilFarmer(data.farmerId, user);
   if (!farmer.is_active) throw badRequest(`Petani ${farmer.farmer_id} sudah dinonaktifkan`);
@@ -80,8 +95,8 @@ export async function registerBatch(data, user) {
     const { rows } = await c.query(
       `INSERT INTO batches (farmer_id, rice_variety, harvest_date, weight_kg, package_size_kg, unit_count,
                             location_lat, location_lng, notes, mill_name, partner_batch_no,
-                            registered_by, hash_version, device_id, status, queued_at, nomor_operator)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'queued',now(),
+                            registered_by, hash_version, device_id, milling_type, status, queued_at, nomor_operator)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'queued',now(),
                (SELECT coalesce(max(nomor_operator), 0) + 1 FROM batches WHERE registered_by = $12))
        RETURNING *`,
       [
@@ -98,38 +113,54 @@ export async function registerBatch(data, user) {
         data.partnerBatchNo ?? null,
         user.id,
         CURRENT_HASH_VERSION,
-        // Antrean per mesin. Pilot memakai satu mesin, jadi semua batch masuk
-        // antrean MILL_DEVICE_ID.
-        config.MILL_DEVICE_ID,
+        // Antrean per mesin: batch masuk antrean mesin yang dipilih.
+        mesin.id,
+        mesin.millingType,
       ]
     );
     const b = rows[0];
     await catatEvent(c, { batchId: b.batch_id, eventType: 'created', actorId: user.id });
-    await catatEvent(c, { batchId: b.batch_id, eventType: 'queued', actorId: user.id });
+    await catatEvent(c, {
+      batchId: b.batch_id,
+      eventType: 'queued',
+      actorId: user.id,
+      payload: { machineId: mesin.id, millingType: mesin.millingType },
+    });
     return b;
   });
 
-  const dimulai = await advanceQueue();
+  const dimulai = await advanceQueue(mesin.id);
   const terbaru = await ambilBatch(batch.batch_id);
 
   return {
     batch: terbaru,
-    started: dimulai?.batch_id === batch.batch_id,
+    started: dimulai.some((d) => d.batch_id === batch.batch_id),
   };
 }
 
 // ─── Antrean ───────────────────────────────────────────────────────────
 /**
- * Menjalankan batch berikutnya kalau mesin kosong. Aman dipanggil kapan saja
- * dan dari mana saja: advisory lock membuat pemeriksaan "mesin kosong?" dan
- * pengambilan antrean terjadi atomik, dan indeks unik uq_batches_milling_device
- * menjadi pengaman terakhir di level database.
+ * Menjalankan batch berikutnya di setiap mesin yang kosong (atau hanya di
+ * `mesinId` bila diberikan). Aman dipanggil kapan saja dan dari mana saja:
+ * advisory lock per mesin membuat pemeriksaan "mesin kosong?" dan pengambilan
+ * antrean terjadi atomik, dan indeks unik uq_batches_milling_device menjadi
+ * pengaman terakhir di level database.
+ *
+ * @returns {Promise<object[]>} batch yang baru mulai digiling
  */
-export async function advanceQueue() {
-  const deviceId = config.MILL_DEVICE_ID;
+export async function advanceQueue(mesinId = null) {
+  const daftar = mesinId ? [mesinId] : MESIN_IDS;
+  const hasil = [];
+  for (const id of daftar) {
+    const b = await majukanAntrean(id);
+    if (b) hasil.push(b);
+  }
+  return hasil;
+}
 
+async function majukanAntrean(deviceId) {
   const mulai = await withTransaction(async (c) => {
-    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [KUNCI_ANTREAN]);
+    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [kunciAntrean(deviceId)]);
 
     const sibuk = await c.query(`SELECT 1 FROM batches WHERE status = 'milling' AND device_id = $1 LIMIT 1`, [deviceId]);
     if (sibuk.rows.length > 0) return null;
@@ -159,8 +190,11 @@ export async function advanceQueue() {
     const tokenId = Number(mulai.token_id);
     // State retained dulu, baru perintah: perangkat yang tersambung ulang di
     // tengah jalan tetap tahu batch aktifnya walau perintah "start" terlewat.
-    await publishState(deviceId, { tokenId, batchUuid: mulai.batch_id, startedAt: mulai.milling_started_at });
-    await publishCommand(deviceId, 'start', { batchId: tokenId, batchUuid: mulai.batch_id });
+    const alat = await alatUntuk(deviceId);
+    if (alat) {
+      await publishState(alat, { tokenId, batchUuid: mulai.batch_id, startedAt: mulai.milling_started_at });
+      await publishCommand(alat, 'start', { batchId: tokenId, batchUuid: mulai.batch_id });
+    }
     logger.info({ tokenId, deviceId }, 'Batch mulai digiling');
   }
 
@@ -183,10 +217,8 @@ export async function requestFinish(ref, user) {
       await catatEvent(c, { batchId: b.batch_id, eventType: 'milling_finish_requested', actorId: user.id });
     });
     // Minta perangkat mengirim hasil akhirnya sekarang.
-    await publishCommand(b.device_id ?? config.MILL_DEVICE_ID, 'finalize', {
-      batchId: Number(b.token_id),
-      batchUuid: b.batch_id,
-    });
+    const alat = await alatUntuk(b.device_id);
+    if (alat) await publishCommand(alat, 'finalize', { batchId: Number(b.token_id), batchUuid: b.batch_id });
   }
 
   return tryFinalize(b.batch_id);
@@ -266,10 +298,12 @@ export async function cancelBatch(ref, reason, user) {
   });
 
   if (b.status === 'milling') {
-    const deviceId = b.device_id ?? config.MILL_DEVICE_ID;
-    await publishCommand(deviceId, 'stop', { batchId: Number(b.token_id), batchUuid: b.batch_id, reason: 'cancelled' });
-    await publishState(deviceId, null);
-    await advanceQueue();
+    const alat = await alatUntuk(b.device_id);
+    if (alat) {
+      await publishCommand(alat, 'stop', { batchId: Number(b.token_id), batchUuid: b.batch_id, reason: 'cancelled' });
+      await publishState(alat, null);
+    }
+    await advanceQueue(ambilMesin(b.device_id) ? b.device_id : null);
   }
 
   return ambilBatch(b.batch_id);
@@ -305,7 +339,7 @@ export async function tryFinalize(batchUuid) {
     if (String(b.hash_version) !== CURRENT_HASH_VERSION) return { finalized: false, reason: 'batch_lama' };
 
     const params = readQualityParams(b);
-    const grading = gradeBatch(params);
+    const grading = gradeBatch(params, jenisBatch(b));
     const adaIot = b.iot_result_at !== null;
 
     // Siap difinalisasi kalau hasil IoT lengkap, atau operator sudah menekan
@@ -388,10 +422,12 @@ export async function tryFinalize(batchUuid) {
   if (!keputusan.finalized) return keputusan;
 
   const b = keputusan.batch;
-  const deviceId = b.device_id ?? config.MILL_DEVICE_ID;
-  await publishCommand(deviceId, 'stop', { batchId: Number(b.token_id), batchUuid: b.batch_id, outcome: keputusan.outcome });
-  await publishState(deviceId, null);
-  await advanceQueue();
+  const alat = await alatUntuk(b.device_id);
+  if (alat) {
+    await publishCommand(alat, 'stop', { batchId: Number(b.token_id), batchUuid: b.batch_id, outcome: keputusan.outcome });
+    await publishState(alat, null);
+  }
+  await advanceQueue(ambilMesin(b.device_id) ? b.device_id : null);
 
   let commit = null;
   if (keputusan.outcome === 'passed' && config.COMMIT_AUTO) {
@@ -445,19 +481,44 @@ export async function alertSilentSensors() {
   return rows.length;
 }
 
-/** Keadaan mesin dan antrean untuk layar Admin Pabrik. */
-export async function queueSnapshot() {
-  const deviceId = config.MILL_DEVICE_ID;
-  const [aktif, antre, perangkat] = await Promise.all([
+/** Keadaan satu mesin: batch yang sedang digiling dan antreannya. */
+async function snapshotMesin(mesin) {
+  const [aktif, antre] = await Promise.all([
     query(
       `SELECT b.*,
               (SELECT count(*)::int FROM iot_readings r WHERE r.batch_id = b.batch_id) AS jumlah_reading,
               (SELECT max(r.received_at) FROM iot_readings r WHERE r.batch_id = b.batch_id) AS reading_terakhir
          FROM batches b WHERE b.status = 'milling' AND b.device_id = $1 LIMIT 1`,
-      [deviceId]
+      [mesin.id]
     ),
-    query(`SELECT * FROM batches WHERE status = 'queued' AND device_id = $1 ORDER BY queued_at, token_id`, [deviceId]),
+    query(`SELECT * FROM batches WHERE status = 'queued' AND device_id = $1 ORDER BY queued_at, token_id`, [mesin.id]),
+  ]);
+  const a = aktif.rows[0];
+  return {
+    machineId: mesin.id,
+    machineLabel: mesin.label,
+    millingType: mesin.millingType,
+    active: a
+      ? {
+          row: a,
+          readingsCount: a.jumlah_reading,
+          lastReadingAt: a.reading_terakhir,
+          instruction: a.finish_requested_at
+            ? 'Menunggu hasil akhir IoT'
+            : `Giling batch ${labelBatch(a)} di ${mesin.label.toLowerCase()}. Tekan "Giling Selesai" setelah mesin berhenti.`,
+        }
+      : null,
+    queued: antre.rows,
+  };
+}
+
+/** Keadaan kedua mesin, antreannya, dan posisi RiceGrader untuk layar Admin Pabrik. */
+export async function queueSnapshot() {
+  const deviceId = config.MILL_DEVICE_ID;
+  const [mesin, perangkat, alat] = await Promise.all([
+    Promise.all(MESIN.map(snapshotMesin)),
     query(`SELECT * FROM iot_devices WHERE device_id = $1`, [deviceId]),
+    posisiAlat(),
   ]);
 
   const d = perangkat.rows[0];
@@ -468,16 +529,7 @@ export async function queueSnapshot() {
     device: d
       ? { online: d.online, lastSeenAt: d.last_seen_at, secondsSinceLastSeen: detikSejak(d.last_seen_at) }
       : { online: false, lastSeenAt: null, secondsSinceLastSeen: null },
-    active: aktif.rows[0]
-      ? {
-          row: aktif.rows[0],
-          readingsCount: aktif.rows[0].jumlah_reading,
-          lastReadingAt: aktif.rows[0].reading_terakhir,
-          instruction: aktif.rows[0].finish_requested_at
-            ? 'Menunggu hasil akhir IoT'
-            : `Giling batch ${labelBatch(aktif.rows[0])}. Tekan "Giling Selesai" setelah mesin berhenti.`,
-        }
-      : null,
-    queued: antre.rows,
+    alat,
+    machines: mesin,
   };
 }

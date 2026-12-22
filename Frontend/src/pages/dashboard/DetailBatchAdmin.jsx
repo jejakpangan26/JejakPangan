@@ -9,6 +9,7 @@ import api from '../../services/api';
 import { formatDate, formatDateTime, formatWeight, formatNumber } from '../../utils/format';
 import { keteranganOperator, penggilinganBatch } from '../../utils/nomorBatch';
 import { getQualityClassLabel, QUALITY_PARAM_FALLBACK, paramDefsUntuk } from '../../utils/qualityClass';
+import { dinilaiSni, labelJenis } from '../../utils/mesin';
 
 const EVENT_LABEL = {
   created: 'Batch dibuat',
@@ -169,6 +170,8 @@ export default function DetailBatchAdmin() {
         )}
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+          <InfoRow label="Jenis beras" value={labelJenis(batch)} />
+          <InfoRow label="Mesin" value={batch.machine?.label ?? '-'} />
           <InfoRow label="Varietas" value={batch.riceVariety} />
           <InfoRow label="Tanggal panen" value={formatDate(batch.harvestDate)} />
           <InfoRow label="Berat input" value={formatWeight(batch.weightKg)} />
@@ -189,7 +192,7 @@ export default function DetailBatchAdmin() {
       <Section>
         <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-3">Mutu</h2>
         <p className="text-jp-hijau-tua mb-3">
-          Kelas mutu: <span className="font-medium">{getQualityClassLabel(batch.quality?.qualityClass)}</span>
+          Kelas mutu: <span className="font-medium">{getQualityClassLabel(batch.quality?.qualityClass, dinilaiSni(batch))}</span>
         </p>
         <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-sm">
           {paramDefsUntuk(QUALITY_PARAM_FALLBACK, params).map((p) => (

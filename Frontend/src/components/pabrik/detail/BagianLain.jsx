@@ -6,6 +6,7 @@ import { kelasTombol } from '../../ui/kelas';
 import Banner from '../../ui/Banner';
 import api from '../../../services/api';
 import { formatDate, formatDateTime, formatWeight } from '../../../utils/format';
+import { labelJenis } from '../../../utils/mesin';
 
 // Bagian halaman detail batch (L09) selain mutu dan aksi. Dipecah dari
 // pages/pabrik/DetailBatch.jsx; panggilan API dan kondisinya tidak berubah.
@@ -43,6 +44,8 @@ export function BagianData({ batch }) {
     <Kartu as="section" aria-labelledby="judul-data">
       <JudulSeksi id="judul-data">Data batch</JudulSeksi>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-3">
+        <Info label="Jenis beras" value={labelJenis(batch)} />
+        <Info label="Mesin" value={batch.machine?.label ?? '-'} />
         <Info label="Varietas" value={batch.riceVariety} />
         <Info label="Tanggal panen" value={formatDate(batch.harvestDate)} />
         <Info label="Petani" value={batch.farmer ? `${batch.farmer.farmerName ?? '(nama tersembunyi)'}` : '-'} />

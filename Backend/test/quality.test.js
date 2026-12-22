@@ -85,3 +85,31 @@ describe('gradeBatch', () => {
     expect(displayParams({ paddy_grain_per_100g: '0.00' }).map((p) => p.key)).toContain('paddyGrainPer100g');
   });
 });
+
+// Dua mesin giling (23 Des 2026): beras tanpa pemutihan tidak diberi kelas SNI.
+describe('gradeBatch untuk beras tanpa pemutihan', () => {
+  const TANPA_SOSOH = { ...PREMIUM, millingDegreePct: null };
+
+  it('tidak pernah diberi kelas, tapi lengkap tanpa derajat sosoh', () => {
+    const g = gradeBatch(TANPA_SOSOH, 'tanpa_sosoh');
+    expect(g).toMatchObject({ qualityClass: null, complete: true, missing: [], reasons: [] });
+    expect(g.rulesetVersion).toBe('tanpa-kelas-sni-v1');
+  });
+
+  it('angka di bawah SNI tidak membuatnya ditolak', () => {
+    const g = gradeBatch({ ...TANPA_SOSOH, millingDegreePct: 60, headRicePct: 50, moistureContentPct: 16 }, 'tanpa_sosoh');
+    expect(g.qualityClass).toBeNull();
+    expect(g.complete).toBe(true);
+  });
+
+  it('parameter terukur lain tetap wajib', () => {
+    const g = gradeBatch({ ...TANPA_SOSOH, headRicePct: null }, 'tanpa_sosoh');
+    expect(g.complete).toBe(false);
+    expect(g.missing).toEqual(['headRicePct']);
+  });
+
+  it('beras putih tetap wajib derajat sosoh dan dinilai SNI', () => {
+    expect(gradeBatch(TANPA_SOSOH, 'sosoh_putih').missing).toEqual(['millingDegreePct']);
+    expect(gradeBatch(PREMIUM).qualityClass).toBe('Premium');
+  });
+});

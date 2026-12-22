@@ -95,7 +95,7 @@ reportsRouter.get('/reports/monthly', requireAuth, requireRole('admin'), async (
 
   const { rows } = await query(
     `SELECT b.token_id, b.batch_id, b.farmer_id, f.village_name, b.rice_variety, b.harvest_date,
-            b.weight_kg, b.final_weight_kg, b.unit_count, b.quality_class, b.status, b.rejection_source,
+            b.weight_kg, b.final_weight_kg, b.unit_count, b.quality_class, b.milling_type, b.status, b.rejection_source,
             b.tx_hash, b.iot_data_flag, b.created_at,
             (SELECT count(*)::int FROM scan_logs s WHERE s.batch_id = b.batch_id) AS jumlah_scan
        FROM batches b LEFT JOIN farmers f ON f.farmer_id = b.farmer_id
@@ -110,9 +110,9 @@ reportsRouter.get('/reports/monthly', requireAuth, requireRole('admin'), async (
       res,
       `jejakpangan-batch-${month}.csv`,
       ['token_id', 'batch_id', 'farmer_id', 'desa', 'varietas', 'tanggal_panen', 'berat_input_kg', 'berat_akhir_kg',
-       'jumlah_kemasan', 'kelas_mutu', 'status', 'ditolak_oleh', 'tx_hash', 'data_iot', 'jumlah_scan', 'dibuat'],
+       'jumlah_kemasan', 'kelas_mutu', 'jenis_giling', 'status', 'ditolak_oleh', 'tx_hash', 'data_iot', 'jumlah_scan', 'dibuat'],
       rows.map((r) => [r.token_id, r.batch_id, r.farmer_id, r.village_name, r.rice_variety, r.harvest_date, r.weight_kg,
-        r.final_weight_kg, r.unit_count, r.quality_class, r.status, r.rejection_source, r.tx_hash, r.iot_data_flag,
+        r.final_weight_kg, r.unit_count, r.quality_class, r.milling_type, r.status, r.rejection_source, r.tx_hash, r.iot_data_flag,
         r.jumlah_scan, r.created_at?.toISOString?.() ?? r.created_at])
     );
   }
@@ -135,6 +135,7 @@ reportsRouter.get('/reports/monthly', requireAuth, requireRole('admin'), async (
       finalWeightKg: r.final_weight_kg === null ? null : Number(r.final_weight_kg),
       unitCount: r.unit_count,
       qualityClass: r.quality_class,
+      millingType: r.milling_type,
       status: r.status,
       rejectionSource: r.rejection_source,
       txHash: r.tx_hash,
@@ -149,7 +150,7 @@ reportsRouter.get('/reports/monthly', requireAuth, requireRole('admin'), async (
 reportsRouter.get('/reports/rejections', requireAuth, requireRole('admin'), async (req, res) => {
   const { month = bulanIni(), format } = parseOrThrow(skemaBulan, req.query);
   const { rows } = await query(
-    `SELECT b.token_id, b.batch_id, b.rice_variety, b.rejection_source, b.rejection_reason, b.quality_class,
+    `SELECT b.token_id, b.batch_id, b.rice_variety, b.rejection_source, b.rejection_reason, b.quality_class, b.milling_type,
             e.created_at AS ditolak_pada, u.name AS oleh
        FROM batches b
        LEFT JOIN LATERAL (

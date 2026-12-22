@@ -3,6 +3,7 @@ import { query } from '../db/pool.js';
 import { forbidden, notFound } from '../lib/errors.js';
 import { chain } from './chain/index.js';
 import { ipfs } from './ipfs/index.js';
+import { bentukJenis } from './mesin.js';
 import { QUALITY_CLASS_LABEL, readQualityParams, readTestedGrainCount, SAMPLE_PARAM } from './quality.js';
 
 // Akses data dan bentuk response batch. Logika alur (antrean, finalisasi,
@@ -157,6 +158,7 @@ export function verifyUrl(tokenId) {
 
 export function bentukBatch(b, { role = null, farmer = null, photos = null, queuePosition = null, baseUrl = '' } = {}) {
   const tokenId = Number(b.token_id);
+  const jenis = bentukJenis(b);
   const tercatat = STATUS_TERCATAT.includes(b.status) || (b.status === 'rejected' && b.rejection_source === 'distributor');
   const lihatNama = role === 'admin' || role === 'mill_operator' || farmer?.consent_recorded;
 
@@ -199,12 +201,18 @@ export function bentukBatch(b, { role = null, farmer = null, photos = null, queu
     statusLabel: LABEL_STATUS[b.status] ?? b.status,
     queuePosition,
     deviceId: b.device_id,
+    // Jenis beras mengikuti mesin yang dipilih Admin Pabrik (services/mesin.js).
+    millingType: jenis.millingType,
+    millingTypeLabel: jenis.millingTypeLabel,
+    machine: jenis.machine,
 
     quality: {
       params: { ...readQualityParams(b), [SAMPLE_PARAM.key]: readTestedGrainCount(b) },
       sources: b.quality_sources ?? {},
       qualityClass: b.quality_class,
       qualityClassLabel: b.quality_class ? QUALITY_CLASS_LABEL[b.quality_class] : null,
+      // false = beras tanpa pemutihan: memang tidak diberi kelas SNI.
+      gradedBySni: jenis.graded,
       rulesetVersion: b.grading_ruleset_version,
       iotDataFlag: b.iot_data_flag,
     },
@@ -276,7 +284,7 @@ export function bentukBatch(b, { role = null, farmer = null, photos = null, queu
   };
 }
 
-export async function daftarBatch({ status, riceVariety, farmerId, dariTanggal, sampaiTanggal, q }, { limit, offset }, user) {
+export async function daftarBatch({ status, riceVariety, millingType, farmerId, dariTanggal, sampaiTanggal, q }, { limit, offset }, user) {
   const syarat = [];
   const nilai = [];
   const tambah = (sql, v) => {
@@ -289,6 +297,7 @@ export async function daftarBatch({ status, riceVariety, farmerId, dariTanggal, 
   // Admin tetap bisa melihatnya lewat filter status "burned".
   else syarat.push(`b.status <> 'burned'`);
   if (riceVariety) tambah('b.rice_variety = ?', riceVariety);
+  if (millingType) tambah('b.milling_type = ?', millingType);
   if (farmerId) tambah('b.farmer_id = ?', farmerId);
   if (dariTanggal) tambah('b.harvest_date >= ?', dariTanggal);
   if (sampaiTanggal) tambah('b.harvest_date <= ?', sampaiTanggal);

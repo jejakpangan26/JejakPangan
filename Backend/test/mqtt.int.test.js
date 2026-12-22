@@ -83,7 +83,7 @@ describe.skipIf(!siap)('jalur MQTT (PRD v1.2 §5.1)', () => {
   it('batch baru -> perangkat menerima state retained dan perintah start', async () => {
     const farmerId = await buatPetani(app, akun.tokens.operator);
     const { batch, started } = await registerBatch(
-      { farmerId, riceVariety: 'Pandan Wangi', harvestDate: todayJakarta(), weightKg: 300, packageSizeKg: 10 },
+      { millingType: 'sosoh_putih', farmerId, riceVariety: 'Pandan Wangi', harvestDate: todayJakarta(), weightKg: 300, packageSizeKg: 10 },
       { id: akun.ids.operator }
     );
     expect(started).toBe(true);

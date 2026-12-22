@@ -13,6 +13,7 @@ import {
   hashDariMetadata,
   HASIL,
   IOT,
+  mesinDi,
   siapkanAkun,
   tungguStatus,
 } from './helpers/fixtures.js';
@@ -39,7 +40,7 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
     request(app)
       .post('/api/v1/batches')
       .set(auth(akun.tokens.operator))
-      .send({ farmerId, riceVariety: 'IR64', harvestDate: todayJakarta(), weightKg: 250, packageSizeKg: 5, ...extra });
+      .send({ millingType: 'sosoh_putih', farmerId, riceVariety: 'IR64', harvestDate: todayJakarta(), weightKg: 250, packageSizeKg: 5, ...extra });
 
   const kirimHasil = (tokenId, metrics) =>
     request(app)
@@ -85,16 +86,16 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
     it('batch pertama langsung digiling, batch kedua masuk antrean', async () => {
       const a = await daftar();
       expect(a.status).toBe(201);
-      expect(a.body.data).toMatchObject({ started: true, status: 'milling', deviceId: DEVICE });
+      expect(a.body.data).toMatchObject({ started: true, status: 'milling', deviceId: 'mesin-pemutihan', millingType: 'sosoh_putih' });
       t.A = a.body.data.tokenId;
 
       const b = await daftar({ riceVariety: 'Ciherang' });
       expect(b.body.data).toMatchObject({ started: false, status: 'queued', queuePosition: 1 });
       t.B = b.body.data.tokenId;
 
-      const q = await request(app).get('/api/v1/milling/queue').set(auth(akun.tokens.operator));
-      expect(q.body.data.active.tokenId).toBe(t.A);
-      expect(q.body.data.queued.map((x) => x.tokenId)).toEqual([t.B]);
+      const q = mesinDi(await request(app).get('/api/v1/milling/queue').set(auth(akun.tokens.operator)));
+      expect(q.active.tokenId).toBe(t.A);
+      expect(q.queued.map((x) => x.tokenId)).toEqual([t.B]);
     });
 
     it('validasi F-01: tanggal panen di masa depan dan lebih dari 30 hari ditolak', async () => {
@@ -354,8 +355,8 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       const be = await request(app).post(`/api/v1/batches/${e.body.data.tokenId}/cancel`).set(auth(akun.tokens.operator)).send({ reason: 'Mesin rusak' });
       expect(be.body.data.status).toBe('rejected');
 
-      const q = await request(app).get('/api/v1/milling/queue').set(auth(akun.tokens.operator));
-      expect(q.body.data.active).toBeNull();
+      const q = mesinDi(await request(app).get('/api/v1/milling/queue').set(auth(akun.tokens.operator)));
+      expect(q.active).toBeNull();
     });
   });
 

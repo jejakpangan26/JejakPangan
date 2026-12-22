@@ -6,6 +6,11 @@ import { kelasInput } from '../../ui/kelas';
 import api, { getFieldErrors } from '../../../services/api';
 import { formatNumber } from '../../../utils/format';
 import { getQualityClassLabel, paramDefsUntuk } from '../../../utils/qualityClass';
+import { dinilaiSni, labelJenis } from '../../../utils/mesin';
+
+// Beras tanpa pemutihan tidak diberi kelas SNI, jadi derajat sosohnya boleh
+// dikosongkan (Backend/src/services/quality.js).
+const OPSIONAL_TANPA_SOSOH = ['millingDegreePct'];
 
 // Mutu batch dan input parameter manual (PATCH /batches/:id/quality).
 // Logika validasi dan pemetaan galat sama seperti sebelum dipecah dari
@@ -81,6 +86,7 @@ export default function BagianMutu({ batch, actions, paramDefs, onSaved }) {
   };
 
   const kelas = batch.quality?.qualityClass;
+  const sni = dinilaiSni(batch);
 
   return (
     <Kartu as="section" id="bagian-mutu" aria-labelledby="judul-mutu" className="scroll-mt-24">
@@ -90,11 +96,17 @@ export default function BagianMutu({ batch, actions, paramDefs, onSaved }) {
         <span className="text-sm text-jp-abu-teks">Kelas mutu</span>
         <span
           className={`rounded-full px-3 py-1 font-heading text-sm font-bold ${
-            kelas ? 'bg-jp-hijau-muda text-jp-hijau-tua' : 'bg-jp-abu-garis text-jp-abu-teks'
+            kelas || !sni ? 'bg-jp-hijau-muda text-jp-hijau-tua' : 'bg-jp-abu-garis text-jp-abu-teks'
           }`}
         >
-          {getQualityClassLabel(kelas)}
+          {getQualityClassLabel(kelas, sni)}
         </span>
+        <span className="text-sm text-jp-abu-teks">· {labelJenis(batch)}</span>
+        {!sni && (
+          <span className="w-full text-xs text-jp-abu-teks">
+            Beras tanpa pemutihan tidak dinilai kelas SNI 6128 (syaratnya derajat sosoh 100%). Hasil ukur tetap dicatat.
+          </span>
+        )}
         {batch.quality?.iotDataFlag === false && kelas === null && (
           <span className="w-full text-xs text-jp-abu-teks">Difinalisasi tanpa data IoT lengkap (timeout).</span>
         )}
@@ -132,6 +144,9 @@ export default function BagianMutu({ batch, actions, paramDefs, onSaved }) {
                 <div key={p.key} className="flex flex-col gap-1.5">
                   <label htmlFor={`mutu-${p.key}`} className="text-sm font-medium text-jp-tinta">
                     {p.label} <span className="font-normal text-jp-abu-teks">({p.unit})</span>
+                    {!sni && OPSIONAL_TANPA_SOSOH.includes(p.key) && (
+                      <span className="ml-1.5 font-normal text-jp-abu-teks">(opsional)</span>
+                    )}
                   </label>
                   <input
                     id={`mutu-${p.key}`}

@@ -22,6 +22,7 @@ import { formatDate, formatWeight } from '../../utils/format';
 import { QUALITY_PARAM_FALLBACK } from '../../utils/qualityClass';
 import { nomorBatch } from '../../utils/nomorBatch';
 import { adaAksi } from '../../utils/detailBatch';
+import { jenisBatch, LABEL_PENDEK } from '../../utils/mesin';
 
 const POLL_MS = 10_000;
 const POLLING_STATUSES = ['queued', 'milling', 'iot_complete'];
@@ -146,7 +147,7 @@ export default function DetailBatch() {
           {perluPenandaSimulasi(batch, mode) && <SimulatedBadge />}
         </>
       }
-      subjudul={`${batch.riceVariety} · ${formatWeight(batch.weightKg)} · panen ${formatDate(batch.harvestDate)}`}
+      subjudul={`${LABEL_PENDEK[jenisBatch(batch)]} · ${batch.riceVariety} · ${formatWeight(batch.weightKg)} · panen ${formatDate(batch.harvestDate)}`}
     >
       <div className="flex flex-col gap-5">
         {justCreated && (

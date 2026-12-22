@@ -26,14 +26,23 @@ export async function dbSiap() {
 
 const hpAcak = () => `0899${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
 
-/** Membersihkan sisa run sebelumnya yang gagal di tengah, di mesin uji saja. */
+/**
+ * Membersihkan sisa run sebelumnya yang gagal di tengah: hanya batch milik
+ * akun uji ("TEST ...") di antrean mesin, dan posisi alat uji.
+ */
 export async function bersihkanSisaMesinUji() {
   await query(
     `UPDATE batches SET status = 'rejected', rejection_source = 'cancelled', rejection_reason = 'sisa test'
-      WHERE device_id = $1 AND status IN ('queued','milling')`,
+      WHERE status IN ('queued','milling')
+        AND (device_id = $1
+             OR registered_by IN (SELECT id FROM users WHERE name LIKE 'TEST %'))`,
     [config.MILL_DEVICE_ID]
   );
+  await query(`DELETE FROM posisi_alat WHERE device_id = $1`, [config.MILL_DEVICE_ID]);
 }
+
+/** Mesin di respons GET /milling/queue. */
+export const mesinDi = (res, machineId = 'mesin-pemutihan') => res.body.data.machines.find((m) => m.machineId === machineId);
 
 export async function siapkanAkun(app) {
   const pinHash = await bcrypt.hash(PIN, 4);
@@ -98,6 +107,7 @@ export async function bersihkan(akun) {
   await query(`DELETE FROM orphan_readings WHERE device_id = $1`, [config.MILL_DEVICE_ID]);
   await query(`DELETE FROM iot_results WHERE device_id = $1 AND batch_id IS NULL`, [config.MILL_DEVICE_ID]);
   await query(`DELETE FROM iot_devices WHERE device_id = $1`, [config.MILL_DEVICE_ID]);
+  await query(`DELETE FROM posisi_alat WHERE device_id = $1`, [config.MILL_DEVICE_ID]);
   await query(`DELETE FROM auth_challenges WHERE address = $1`, [akun.operatorWallet.address.toLowerCase()]);
   await query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [userIds]);
 }
