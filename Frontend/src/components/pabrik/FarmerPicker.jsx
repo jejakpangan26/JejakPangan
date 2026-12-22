@@ -6,7 +6,9 @@ import api from '../../services/api';
 // Pemilih petani terdaftar dipakai L08 (Daftar batch baru). Batch harus
 // dibuat dari `farmerId` terdaftar, bukan isian nama bebas (user-flow.md
 // bagian 3.1.D dan R di bagian 4).
-export default function FarmerPicker({ value, onSelect, error, returnTo }) {
+// Pesan galat ditampilkan oleh pembungkus (Isian di BatchBaru.jsx); di sini
+// hanya garis tepi merah, supaya pesan tidak muncul dua kali.
+export default function FarmerPicker({ id, value, onSelect, error, returnTo }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [results, setResults] = useState([]);
@@ -51,7 +53,12 @@ export default function FarmerPicker({ value, onSelect, error, returnTo }) {
   return (
     <div className="relative" ref={boxRef}>
       <button
+        id={id}
         type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error && id ? `${id}-galat` : undefined}
         onClick={() => setOpen((v) => !v)}
         className={`w-full min-h-[44px] px-4 rounded-xl border text-left flex items-center justify-between gap-2 bg-jp-putih transition-colors ${
           error
@@ -127,8 +134,6 @@ export default function FarmerPicker({ value, onSelect, error, returnTo }) {
           </Link>
         </div>
       )}
-
-      {error && <p className="text-jp-merah-tanah text-xs mt-0.5">{error}</p>}
     </div>
   );
 }
