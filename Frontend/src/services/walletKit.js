@@ -55,8 +55,8 @@ export const appKit = createAppKit({
   // Hanya koneksi wallet. Fitur lain AppKit dimatikan: email dan login sosial
   // membuat wallet baru yang tidak terdaftar di Backend, sedangkan kirim,
   // tukar, dan beli aset tidak dipakai. reownAuthentication (SIWX bawaan
-  // Reown) tidak dipakai karena pesan SIWE disusun Backend (keputusan.md
-  // bagian 5, login wallet).
+  // Reown) tidak dipakai karena pesan SIWE disusun Backend dan butuh
+  // alamat wallet lebih dulu.
   features: {
     email: false,
     socials: false,
@@ -73,8 +73,8 @@ export const appKit = createAppKit({
   // Tanpa color-mix: campuran krem membuat latar gelap jadi abu-abu.
   themeMode: 'dark',
   // Modal milik Reown. Hanya aksen yang diatur; warna di dalam modal (ikon
-  // wallet, teks bawaan) di luar aturan palet, sama seperti iframe peta
-  // (keputusan.md bagian 4). Aksen amber, karena hijau tua (#243E1F) hampir
+  // wallet, teks bawaan) di luar aturan palet (Frontend/README.md), sama
+  // seperti iframe peta. Aksen amber, karena hijau tua (#243E1F) hampir
   // tak terlihat di atas latar gelap.
   themeVariables: {
     '--apkt-accent': '#F8AD2D',

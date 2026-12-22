@@ -1,5 +1,5 @@
 // Bahasa admin untuk halaman Pengguna (/dashboard/pengguna): arti setiap
-// peran dan cara masuknya. Mengikuti keputusan.md bagian 3 dan 4: Admin
+// peran dan cara masuknya. Keputusan tim: Admin
 // Pabrik masuk dengan wallet, distributor dan Admin Sistem dengan nomor HP +
 // PIN, petani tidak punya akun.
 

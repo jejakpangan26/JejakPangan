@@ -3,7 +3,7 @@ import logo from '../../assets/logo.png';
 
 // Footer dari Figma "02 · Landing Page".
 // - "Dashboard Petani" di desain diganti "Dashboard Pabrik": petani tidak
-//   punya akun (keputusan.md bagian 4); dashboard yang ada milik pabrik.
+//   punya akun di sistem ini; dashboard yang ada milik pabrik.
 // - "Verifikasi QR" belum punya halaman, jadi teks biasa bertanda segera.
 // - Teknologi dan kontak ditampilkan sebagai teks. Domain resmi:
 //   jejakpangan.com (aktif sejak 2026-11-28).

@@ -36,7 +36,7 @@ const EVENT_LABEL = {
 // terpisah, sama seperti L05 yang hanya reuse StatusPill/ErrorState lintas
 // modul, bukan seluruh halaman.
 //
-// Admin Sistem hanya baca di sini (T13, keputusan.md bagian 4) -- tidak ada
+// Admin Sistem hanya baca di sini (keputusan FE) -- tidak ada
 // tombol aksi (batalkan, Giling Selesai, isi mutu, coba lagi commit, unggah
 // foto) sama sekali, walau availableActions dari API bisa saja memuatnya
 // (backend mengizinkan role admin pada endpoint yang sama). Aksi yang

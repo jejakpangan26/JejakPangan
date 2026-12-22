@@ -21,7 +21,7 @@ import {
 // Login.jsx: modul ini menarik Reown AppKit, jangan diimpor statis.
 //
 // Dua jalur untuk mendapat alamat wallet, satu alur tanda tangan
-// (keputusan.md bagian 5):
+// (connect lalu tanda tangan SIWE, tampil sebagai satu alur bertahap):
 //   - Extension di browser (MetaMask di laptop, atau browser di dalam
 //     aplikasi MetaMask): langsung ke provider wallet
 //     (services/walletBrowser.js) dengan eth_requestAccounts. Tanpa pindah

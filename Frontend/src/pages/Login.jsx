@@ -29,7 +29,7 @@ const LoginWallet = lazy(() =>
 // Tampilan: Figma "JejakPangan — UI Design", frame 03 · Login.
 //
 // Tab peran di desain (Petani / Distributor / Admin) TIDAK dipakai sebagai
-// fungsi: petani tidak punya akun (keputusan.md bagian 4) dan role ditentukan
+// fungsi: petani tidak punya akun di sistem ini dan role ditentukan
 // Backend dari akun. Gaya pill-nya dipakai untuk dua jalur login yang ada
 // (keputusan Hans, 2026-11-28):
 // - Nomor HP + PIN: untuk distributor dan Admin Sistem. Handler di bawah
@@ -198,7 +198,7 @@ export default function Login() {
 
         <div className="relative hidden lg:flex lg:flex-1 lg:flex-col lg:justify-center">
           {/* Desain menulis "petani"; petani tidak memakai portal ini
-              (keputusan.md bagian 4), jadi diganti "pabrik". */}
+              (tidak punya akun), jadi diganti "pabrik". */}
           <h2 className="font-heading font-bold text-[44px] leading-[1.15] tracking-[-0.03em] max-w-[480px]">
             Satu portal untuk pabrik, distributor, dan admin rantai pasok beras Jawa Timur.
           </h2>
