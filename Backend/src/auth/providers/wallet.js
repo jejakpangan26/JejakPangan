@@ -22,6 +22,11 @@ import { newNonce } from '../../lib/ids.js';
 // Login TIDAK memicu transaksi blockchain dan tidak memakan gas. Minting tetap
 // dilakukan wallet operasional backend (PRD F-03), bukan wallet Admin Pabrik.
 
+
+// Sama dengan jawaban untuk wallet yang tidak terdaftar; juga dipakai
+// routes/auth.js untuk akun yang masuk lewat pintu yang salah.
+export const PESAN_GAGAL = 'Wallet ini belum terdaftar. Admin Pabrik dapat mendaftar lewat halaman Daftar.';
+
 export const id = 'wallet';
 
 const STATEMENT =
@@ -175,7 +180,7 @@ export async function authenticate(credentials) {
 
   // Pesan ini aman diberikan: hanya pemilik wallet yang bisa sampai ke sini.
   if (!user) {
-    throw unauthorized('Wallet ini belum terdaftar. Admin Pabrik dapat mendaftar lewat halaman Daftar.');
+    throw unauthorized(PESAN_GAGAL);
   }
   pastikanAkunBolehMasuk(user);
 

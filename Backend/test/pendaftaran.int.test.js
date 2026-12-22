@@ -43,11 +43,14 @@ describe.skipIf(!siap)('pendaftaran Admin Pabrik dan pintu masuk', () => {
   });
 
   describe('dua pintu masuk', () => {
-    it('Admin JejakPangan ditolak di /auth/login dengan arahan ke pintu admin', async () => {
+    // Pintu salah dijawab persis seperti kredensial salah: tidak membocorkan
+    // bahwa akun itu admin, atau di mana pintu admin berada.
+    it('Admin JejakPangan di /auth/login dijawab sama dengan PIN salah', async () => {
       const res = await request(app).post('/api/v1/auth/login').send({ phone: akun.phones.admin, pin: PIN });
-      expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('WRONG_PORTAL');
-      expect(res.body.message).toMatch(/\/admin\/masuk/);
+      const salah = await request(app).post('/api/v1/auth/login').send({ phone: akun.phones.admin, pin: '000000' });
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual(salah.body);
+      expect(JSON.stringify(res.body)).not.toMatch(/admin/i);
     });
 
     it('POST /auth/admin/login menerima Admin JejakPangan', async () => {
@@ -56,10 +59,11 @@ describe.skipIf(!siap)('pendaftaran Admin Pabrik dan pintu masuk', () => {
       expect(res.body.data.user.role).toBe('admin');
     });
 
-    it('POST /auth/admin/login menolak distributor', async () => {
+    it('POST /auth/admin/login menolak distributor seperti PIN salah', async () => {
+      const salah = await request(app).post('/api/v1/auth/admin/login').send({ phone: '081299990000', pin: '000000' });
       const res = await request(app).post('/api/v1/auth/admin/login').send({ phone: akun.phones.distributor, pin: PIN });
-      expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('WRONG_PORTAL');
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual(salah.body);
     });
 
     it('POST /auth/admin/login tetap menjawab PIN salah sebagai 401, tanpa membocorkan peran', async () => {
@@ -97,6 +101,12 @@ describe.skipIf(!siap)('pendaftaran Admin Pabrik dan pintu masuk', () => {
       const res = await masuk(phone);
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('ACCOUNT_PENDING');
+    });
+
+    it('pendaftar di pintu admin dijawab seperti PIN salah, bukan status pendaftaran', async () => {
+      const res = await request(app).post('/api/v1/auth/admin/login').send({ phone, pin: PIN });
+      expect(res.status).toBe(401);
+      expect(res.body.message).toBe('Nomor HP atau PIN salah');
     });
 
     it('nomor yang sama tidak bisa mendaftar dua kali', async () => {

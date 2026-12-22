@@ -52,7 +52,8 @@ const TAB = [
 // Dua pintu masuk (keputusan Hans, 22 Desember 2026):
 // - 'umum'  (/login): Admin Pabrik dan distributor, nomor HP atau wallet.
 // - 'admin' (/admin/masuk): hanya Admin JejakPangan, nomor HP + PIN.
-// Backend menolak akun yang masuk lewat pintu yang salah (WRONG_PORTAL).
+// Akun yang masuk lewat pintu yang salah dijawab backend persis seperti
+// kredensial salah, supaya /login tidak membocorkan akun admin.
 const PINTU = {
   umum: {
     endpoint: '/auth/login',

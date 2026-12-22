@@ -3,7 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { getProvider, issueToken, enabledProviders } from '../auth/index.js';
 import { requireAuth } from '../middleware/auth.js';
 import { ok, fail } from '../lib/response.js';
-import { AppError, unauthorized } from '../lib/errors.js';
+import { unauthorized } from '../lib/errors.js';
 import { daftarDenganHp, daftarDenganWallet } from '../services/pendaftaran.js';
 import { query } from '../db/pool.js';
 import { logger } from '../lib/logger.js';
@@ -41,17 +41,13 @@ async function catatLogin(req, { userId = null, method, success, identifier = nu
 // Dua pintu masuk terpisah (keputusan Hans, 22 Desember 2026):
 // - 'umum'  (/login): Admin Pabrik dan distributor.
 // - 'admin' (/admin/masuk): hanya Admin JejakPangan.
-// Akun yang masuk lewat pintu yang salah ditolak SETELAH kredensialnya
-// terbukti benar, jadi pesan ini tidak membocorkan akun mana yang ada.
-function pesanPintuSalah(portal, role) {
-  if (portal === 'admin' && role !== 'admin') {
-    return 'Akun ini bukan akun Admin JejakPangan. Masuk lewat halaman masuk biasa.';
-  }
-  if (portal !== 'admin' && role === 'admin') {
-    return 'Akun Admin JejakPangan masuk lewat halaman khusus admin (/admin/masuk).';
-  }
-  return null;
-}
+// Akun yang masuk lewat pintu yang salah dijawab PERSIS seperti kredensial
+// salah (401, pesan sama), supaya /login tidak membocorkan bahwa sebuah akun
+// adalah admin atau di mana pintu admin berada, dan /admin/masuk tidak
+// membocorkan akun pabrik/distributor. Percobaannya tetap tercatat di audit
+// login sebagai gagal.
+const salahPintu = (portal, role) => (portal === 'admin') !== (role === 'admin');
+const STATUS_PENDAFTARAN = ['ACCOUNT_PENDING', 'ACCOUNT_REJECTED'];
 
 async function masuk(req, res, method, credentials, portal = 'umum') {
   const provider = getProvider(method);
@@ -61,13 +57,15 @@ async function masuk(req, res, method, credentials, portal = 'umum') {
     user = await provider.authenticate(credentials);
   } catch (err) {
     await catatLogin(req, { method, success: false, identifier });
+    // Status pendaftaran hanya dimiliki akun Admin Pabrik, jadi di pintu admin
+    // dijawab sebagai kredensial salah juga.
+    if (portal === 'admin' && STATUS_PENDAFTARAN.includes(err.code)) throw unauthorized(provider.PESAN_GAGAL);
     throw err;
   }
 
-  const pintuSalah = pesanPintuSalah(portal, user.role);
-  if (pintuSalah) {
+  if (salahPintu(portal, user.role)) {
     await catatLogin(req, { userId: user.userId, method, success: false, identifier: user.identifier });
-    throw new AppError(403, 'WRONG_PORTAL', pintuSalah);
+    throw unauthorized(provider.PESAN_GAGAL);
   }
 
   await catatLogin(req, { userId: user.userId, method, success: true, identifier: user.identifier });

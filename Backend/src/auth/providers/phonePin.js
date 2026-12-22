@@ -31,6 +31,10 @@ export function parseCredentials(body) {
 // sama -- hash yang formatnya salah membuat compare gagal seketika.
 const HASH_PENGGANTI = bcrypt.hashSync(randomBytes(16).toString('hex'), 10);
 
+// Juga dipakai routes/auth.js untuk akun yang masuk lewat pintu yang salah,
+// supaya jawabannya tidak bisa dibedakan dari kredensial salah.
+export const PESAN_GAGAL = 'Nomor HP atau PIN salah';
+
 export async function authenticate({ phone, pin }) {
   const { rows } = await query(
     `SELECT id, name, role, pin_hash, is_active, status FROM users WHERE phone = $1 LIMIT 1`,
@@ -44,7 +48,7 @@ export async function authenticate({ phone, pin }) {
   const pinValid = await bcrypt.compare(pin, user?.pin_hash ?? HASH_PENGGANTI);
 
   if (!user || !pinValid) {
-    throw unauthorized('Nomor HP atau PIN salah');
+    throw unauthorized(PESAN_GAGAL);
   }
 
   pastikanAkunBolehMasuk(user);
