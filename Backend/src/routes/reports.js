@@ -101,7 +101,7 @@ reportsRouter.get('/reports/monthly', requireAuth, requireRole('admin'), async (
        FROM batches b LEFT JOIN farmers f ON f.farmer_id = b.farmer_id
       WHERE to_char(b.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = $1
         AND b.status <> 'burned'
-      ORDER BY b.token_id`,
+      ORDER BY b.created_at DESC, b.token_id DESC`,
     [month]
   );
 
@@ -159,7 +159,7 @@ reportsRouter.get('/reports/rejections', requireAuth, requireRole('admin'), asyn
        LEFT JOIN users u ON u.id = e.actor_id
       WHERE b.status = 'rejected'
         AND to_char(coalesce(e.created_at, b.updated_at) AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = $1
-      ORDER BY e.created_at`,
+      ORDER BY coalesce(e.created_at, b.updated_at) DESC, b.token_id DESC`,
     [month]
   );
 

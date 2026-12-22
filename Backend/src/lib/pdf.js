@@ -1,6 +1,7 @@
 import { deflateSync } from 'node:zlib';
 
 // Penulis PDF minimal untuk laporan tabel, tanpa dependensi.
+// Mendukung teks, kotak (juga bersudut bulat), garis, lingkaran, dan gambar PNG.
 //
 // Sengaja tidak memakai pdfkit/jsPDF: yang dibutuhkan cuma teks, kotak, dan
 // garis, sedangkan pdfkit menarik fontkit dan belasan paket lain ke
@@ -159,6 +160,7 @@ export class DokumenPdf {
     this.dibuat = dibuat;
     this.halaman = [];
     this.aktif = null;
+    this.gambarDipakai = new Map(); // objek gambar dari bacaPng -> nama /ImN
   }
 
   get jumlahHalaman() {
@@ -201,6 +203,47 @@ export class DokumenPdf {
     this.aktif.push(ops.join(' '));
   }
 
+  /** Persegi panjang bersudut bulat (jari-jari r), sudut kiri atas di (x, y). */
+  kotakBulat(x, y, w, h, r, { isi, garis, tebalGaris = 0.5 } = {}) {
+    if (!isi && !garis) return;
+    const k = 0.5523 * r; // kurva Bezier yang mendekati seperempat lingkaran
+    const kiri = x;
+    const kanan = x + w;
+    const atas = this.tinggi - y;
+    const bawah = this.tinggi - y - h;
+    const t = (...v) => v.map(angka).join(' ');
+    const ops = ['q'];
+    if (isi) ops.push(`${rgb(isi)} rg`);
+    if (garis) ops.push(`${rgb(garis)} RG ${angka(tebalGaris)} w`);
+    ops.push(
+      `${t(kiri + r, bawah)} m`,
+      `${t(kanan - r, bawah)} l`,
+      `${t(kanan - r + k, bawah, kanan, bawah + r - k, kanan, bawah + r)} c`,
+      `${t(kanan, atas - r)} l`,
+      `${t(kanan, atas - r + k, kanan - r + k, atas, kanan - r, atas)} c`,
+      `${t(kiri + r, atas)} l`,
+      `${t(kiri + r - k, atas, kiri, atas - r + k, kiri, atas - r)} c`,
+      `${t(kiri, bawah + r)} l`,
+      `${t(kiri, bawah + r - k, kiri + r - k, bawah, kiri + r, bawah)} c`,
+      'h',
+      isi && garis ? 'B' : isi ? 'f' : 'S',
+      'Q'
+    );
+    this.aktif.push(ops.join(' '));
+  }
+
+  /** Lingkaran penuh berpusat di (cx, cy). */
+  lingkaran(cx, cy, r, { isi }) {
+    this.kotakBulat(cx - r, cy - r, 2 * r, 2 * r, r, { isi });
+  }
+
+  /** Gambar hasil bacaPng (lib/png.js) di kotak (x, y, w, h); dipakai ulang antarhalaman. */
+  gambar(png, x, y, w, h) {
+    if (!this.gambarDipakai.has(png)) this.gambarDipakai.set(png, `Im${this.gambarDipakai.size + 1}`);
+    const nama = this.gambarDipakai.get(png);
+    this.aktif.push(`q ${angka(w)} 0 0 ${angka(h)} ${angka(x)} ${angka(this.tinggi - y - h)} cm /${nama} Do Q`);
+  }
+
   garis(x1, y1, x2, y2, { warna = '#000000', tebal = 0.5 } = {}) {
     this.aktif.push(
       `q ${rgb(warna)} RG ${angka(tebal)} w ${angka(x1)} ${angka(this.tinggi - y1)} m ${angka(x2)} ${angka(this.tinggi - y2)} l S Q`
@@ -217,6 +260,24 @@ export class DokumenPdf {
     const f1 = tambah('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
     const f2 = tambah('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
 
+    const aliranGambar = (kamus, data) => {
+      const isi = deflateSync(data);
+      return tambah(
+        Buffer.concat([
+          Buffer.from(`<< ${kamus} /BitsPerComponent 8 /Filter /FlateDecode /Length ${isi.length} >>\nstream\n`, 'latin1'),
+          isi,
+          Buffer.from('\nendstream', 'latin1'),
+        ])
+      );
+    };
+    const xobjek = [...this.gambarDipakai].map(([png, nama]) => {
+      const ukuran = `/Type /XObject /Subtype /Image /Width ${png.lebar} /Height ${png.tinggi}`;
+      const masker = png.alfa ? aliranGambar(`${ukuran} /ColorSpace /DeviceGray`, png.alfa) : null;
+      const n = aliranGambar(`${ukuran} /ColorSpace /DeviceRGB${masker ? ` /SMask ${masker} 0 R` : ''}`, png.rgb);
+      return `/${nama} ${n} 0 R`;
+    });
+    const sumberXobjek = xobjek.length ? ` /XObject << ${xobjek.join(' ')} >>` : '';
+
     const anak = this.halaman.map((ops) => {
       const isi = deflateSync(Buffer.from(ops.join('\n'), 'latin1'));
       const aliran = tambah(
@@ -228,7 +289,7 @@ export class DokumenPdf {
       );
       return tambah(
         `<< /Type /Page /Parent ${induk} 0 R /MediaBox [0 0 ${this.lebar} ${this.tinggi}] ` +
-          `/Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${aliran} 0 R >>`
+          `/Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${sumberXobjek} >> /Contents ${aliran} 0 R >>`
       );
     });
 

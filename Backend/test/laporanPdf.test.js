@@ -9,9 +9,10 @@ const DIBUAT = new Date('2026-11-30T12:25:00Z'); // 19.25 WIB
 function isiHalaman(buf) {
   const s = buf.toString('latin1');
   const hasil = [];
-  const re = />>\nstream\n/g; // bukan "endstream"
+  const re = /<<([^\n]*)>>\nstream\n/g; // bukan "endstream"
   let m;
   while ((m = re.exec(s))) {
+    if (m[1].includes('/Subtype /Image')) continue; // aliran gambar (logo), bukan isi halaman
     const awal = m.index + m[0].length;
     const akhir = s.indexOf('\nendstream', awal);
     hasil.push(inflateSync(buf.subarray(awal, akhir)).toString('latin1'));
@@ -108,6 +109,35 @@ describe('lib/pdf', () => {
   });
 });
 
+describe('lib/png + gambar PDF', () => {
+  it('logo PNG RGBA dibaca dan disisipkan sebagai gambar dengan SMask', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { bacaPng } = await import('../src/lib/png.js');
+    const png = bacaPng(readFileSync(new URL('../src/assets/logo-jejakpangan.png', import.meta.url)));
+    expect([png.lebar, png.tinggi]).toEqual([393, 402]);
+    expect(png.rgb).toHaveLength(393 * 402 * 3);
+    expect(png.alfa).toHaveLength(393 * 402);
+    // Pusat logo berwarna amber dan tidak transparan; sudut kiri atas transparan.
+    expect(png.alfa[0]).toBe(0);
+
+    const doc = new DokumenPdf();
+    doc.tambahHalaman();
+    doc.gambar(png, 10, 10, 40, 41);
+    doc.tambahHalaman();
+    doc.gambar(png, 10, 10, 20, 20); // halaman kedua memakai objek gambar yang sama
+    const buf = doc.keBuffer();
+    expect(cekStruktur(buf)).toBe(2);
+    const s = buf.toString('latin1');
+    expect(s.match(/\/Subtype \/Image/g)).toHaveLength(2); // RGB + SMask, sekali saja
+    expect(s).toMatch(/\/ColorSpace \/DeviceRGB \/SMask \d+ 0 R/);
+  });
+
+  it('PNG rusak ditolak', async () => {
+    const { bacaPng } = await import('../src/lib/png.js');
+    expect(() => bacaPng(Buffer.from('bukan png'))).toThrow('Bukan berkas PNG');
+  });
+});
+
 describe('services/laporanPdf', () => {
   it('label bulan dalam bahasa Indonesia', () => {
     expect(labelBulan('2026-11')).toBe('November 2026');
@@ -124,7 +154,13 @@ describe('services/laporanPdf', () => {
     expect(cekStruktur(buf)).toBe(1);
     const isi = isiHalaman(buf).join('\n');
     expect(isi).toContain('(Laporan Bulanan Batch) Tj');
-    expect(isi).toContain('Periode November 2026 \\267 Dicetak 30 November 2026 pukul 19.25 WIB');
+    expect(isi).toContain('(Periode November 2026) Tj');
+    expect(isi).toContain('(Dicetak 30 November 2026 pukul 19.25 WIB \\267 Batch diurutkan dari yang paling baru didaftarkan) Tj');
+    expect(isi).toContain('(dari 2 batch yang selesai digiling) Tj');
+    expect(isi).toContain('(67% dari total batch) Tj');
+    expect(isi).toContain('(1 tidak lolos uji mutu) Tj');
+    expect(isi).toContain('(Dalam proses 0 \\(0%\\)) Tj');
+    expect(isi).toContain('/Im1 Do'); // logo JejakPangan
     expect(isi).toContain('(3.751,5 kg) Tj'); // total berat masuk
     expect(isi).toContain('(1.600 kg) Tj'); // total berat akhir, null dilewati
     expect(isi).toContain('(Ditolak: Tidak lolos uji mutu) Tj');
