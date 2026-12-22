@@ -1,13 +1,11 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
 import { ArrowLeft, Ban, RotateCcw } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
+import PemilihTitik from '../../components/pabrik/PemilihTitik';
 import ErrorState from '../../components/ErrorState';
 import api, { getFieldErrors } from '../../services/api';
 import { formatDateTime } from '../../utils/format';
-
-// Leaflet cukup besar; dimuat hanya saat form petani dibuka.
-const PemilihTitik = lazy(() => import('../../components/pabrik/PemilihTitik'));
 
 const EMPTY_FORM = {
   farmerName: '',
@@ -302,7 +300,6 @@ export default function FormPetani() {
       ? (wilayah.data?.kelDesa ?? '').trim().slice(0, MAKS_DESA)
       : '';
   const tampilkanSaran = saranDesa && saranDesa !== desa.nilai.trim();
-  const konteksWilayah = [wilayah.data?.kecamatan, wilayah.data?.kabKota].filter(Boolean).join(', ');
 
   return (
     <PabrikLayout title={isEdit ? 'Ubah Petani' : 'Tambah Petani'}>
@@ -371,23 +368,14 @@ export default function FormPetani() {
               </button>
             )}
           </div>
-          <Suspense
-            fallback={
-              <div className="h-64 sm:h-72 w-full rounded-lg border border-jp-hijau-garis bg-jp-hijau-muda flex items-center justify-center text-sm text-jp-hijau-sekunder">
-                Memuat peta...
-              </div>
-            }
-          >
-            <PemilihTitik value={titik} onChange={handleTitik} />
-          </Suspense>
+          <PemilihTitik value={titik} onChange={handleTitik} />
           <p className="text-xs text-jp-hijau-sekunder">
             {titik
-              ? `Titik ditunjuk di peta (${titik.lat}, ${titik.lng}). Bukan hasil ukur GPS di sawah. Ketuk peta atau seret penanda untuk menggesernya.`
-              : 'Ketuk peta untuk menunjuk titik sawah bersama petani. Dipakai sebagai lokasi bawaan saat mendaftarkan batch.'}
+              ? 'Ketuk peta atau seret penanda untuk menggeser titik.'
+              : 'Ketuk peta untuk menunjuk titik sawah.'}
           </p>
           <StatusWilayah
             wilayah={wilayah}
-            konteks={konteksWilayah}
             onUlang={() => titik && jalankanCari(titik)}
           />
         </section>
@@ -403,7 +391,7 @@ export default function FormPetani() {
             />
             {desa.asal === 'auto' && (
               <p className="text-xs text-jp-hijau-sekunder">
-                Terisi dari peta (perkiraan). Ubah bila tidak sesuai.
+                Terisi dari peta. Ubah bila tidak sesuai.
               </p>
             )}
             {tampilkanSaran && (
@@ -427,7 +415,6 @@ export default function FormPetani() {
               onChange={handleChange('regionCode')}
               className={inputClass(errors.regionCode)}
             />
-            <p className="text-xs text-jp-hijau-sekunder">Diisi manual. Tidak terisi otomatis dari peta.</p>
           </Field>
         </div>
 
@@ -439,14 +426,11 @@ export default function FormPetani() {
               onChange={handleChange('consentRecorded')}
               className="w-5 h-5 mt-0.5 accent-jp-hijau-tua shrink-0"
             />
+            {/* Centang ini hanya menentukan nama petani tampil ke publik
+                (Backend/src/services/verify.js: producerName). Cakupan resmi
+                teksnya masih menunggu konfirmasi Hans (T4, user-flow.md). */}
             <span className="text-sm text-jp-hijau-tua">
-              Petani menyetujui data hasil panen dan identitasnya digunakan dalam
-              sistem penelusuran JejakPangan, termasuk untuk ditampilkan kepada
-              konsumen sesuai pengaturan yang berlaku.
-              <span className="block text-xs text-jp-hijau-sekunder mt-1">
-                Teks pernyataan ini sementara (placeholder) -- cakupan resminya
-                masih menunggu konfirmasi Hans (T4, docs/fe/user-flow.md).
-              </span>
+              Petani setuju namanya ditampilkan kepada pembeli yang memindai kode QR di kemasan beras.
             </span>
           </label>
           {consentTimestamp && (
@@ -493,28 +477,25 @@ export default function FormPetani() {
 
 // Keadaan pencarian nama desa. Bukan galat: kolom nama desa tetap bisa
 // diketik dan penyimpanan tidak terhalang.
-function StatusWilayah({ wilayah, konteks, onUlang }) {
+function StatusWilayah({ wilayah, onUlang }) {
   const { status, lambat } = wilayah;
-  if (status === 'idle') return null;
+  // Bila ketemu, nama desa langsung terisi di kolomnya; tidak perlu kotak.
+  if (status === 'idle' || status === 'ada') return null;
 
   const info = 'bg-jp-hijau-muda border-jp-hijau-garis';
   const perhatian = 'bg-jp-amber-muda border-jp-amber';
-  let kelas = info;
+  // Kuning bila pengguna perlu mengetik sendiri; hijau muda selama masih mencari.
+  const kelas = status === 'memuat' && !lambat ? info : perhatian;
   let isi;
 
   if (status === 'memuat') {
-    kelas = lambat ? perhatian : info;
     isi = lambat
-      ? 'Pencarian nama desa agak lama. Anda bisa langsung mengetik nama desa di bawah.'
+      ? 'Pencarian nama desa lama. Ketik saja nama desanya.'
       : 'Mencari nama desa dari titik...';
-  } else if (status === 'ada') {
-    isi = `Nama desa dari peta (perkiraan OpenStreetMap)${konteks ? `: ${konteks}` : ''}. Periksa dan ubah bila perlu.`;
   } else if (status === 'kosong') {
-    kelas = perhatian;
-    isi = 'Nama desa untuk titik ini tidak ditemukan di peta. Ketik sendiri nama desanya.';
+    isi = 'Nama desa tidak ditemukan. Ketik sendiri nama desanya.';
   } else {
-    kelas = perhatian;
-    isi = 'Nama desa belum bisa dicari sekarang. Ketik sendiri nama desanya; lokasi tetap bisa disimpan.';
+    isi = 'Nama desa gagal dicari. Ketik sendiri nama desanya.';
   }
 
   return (
