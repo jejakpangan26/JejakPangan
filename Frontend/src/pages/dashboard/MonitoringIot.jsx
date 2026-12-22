@@ -150,7 +150,7 @@ export default function MonitoringIot() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <h1 className="font-heading font-bold text-xl sm:text-2xl text-jp-hijau-tua">Monitoring Alat IoT</h1>
+          <h1 className="font-heading text-[26px] font-bold leading-tight tracking-[-0.02em] text-jp-tinta sm:text-[32px]">Monitoring Alat IoT</h1>
           <p className="text-sm text-jp-hijau-sekunder max-w-2xl">
             Lihat kondisi alat pemeriksa mutu beras secara langsung: bagian mana yang bekerja, hasil ukur terakhirnya, dan masalah yang perlu
             ditangani.

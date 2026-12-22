@@ -127,7 +127,7 @@ export default function Overview() {
       <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <p className="text-sm text-jp-hijau-sekunder">{TANGGAL.format(now)}</p>
-          <h1 className="font-heading font-bold text-2xl sm:text-3xl text-jp-hijau-tua">
+          <h1 className="font-heading text-[26px] font-bold leading-tight tracking-[-0.02em] text-jp-tinta sm:text-[32px]">
             {sapaan(new Date(now))}, {namaDepan}
           </h1>
           <p className="text-sm text-jp-hijau-sekunder flex items-center gap-1.5 mt-1">

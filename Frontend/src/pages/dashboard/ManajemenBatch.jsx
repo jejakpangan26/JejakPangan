@@ -91,7 +91,7 @@ export default function ManajemenBatch() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="font-['Stack_Sans_Headline'] font-bold text-xl text-jp-hijau-tua">
+      <h1 className="font-heading text-[26px] font-bold leading-tight tracking-[-0.02em] text-jp-tinta sm:text-[32px]">
         Manajemen batch
       </h1>
 

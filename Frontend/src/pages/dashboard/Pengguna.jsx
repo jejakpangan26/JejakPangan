@@ -66,7 +66,7 @@ export default function Pengguna() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <h1 className="font-heading font-bold text-xl sm:text-2xl text-jp-hijau-tua">Pengguna</h1>
+          <h1 className="font-heading text-[26px] font-bold leading-tight tracking-[-0.02em] text-jp-tinta sm:text-[32px]">Pengguna</h1>
           <p className="text-sm text-jp-hijau-sekunder max-w-2xl">
             Akun yang bisa masuk ke JejakPangan. Akun hanya dibuat oleh Admin Sistem. Petani tidak punya akun; datanya didaftarkan Admin Pabrik.
           </p>
