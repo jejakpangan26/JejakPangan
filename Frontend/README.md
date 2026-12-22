@@ -27,18 +27,62 @@ VITE_API_URL=http://localhost:xxxx/api
 
 ## Design System
 
-Warna & font mengikuti Graphic Standard Manual (GSM), sudah disuntik di `src/index.css` via `@theme`:
+Acuan visual: landing page (Figma "JejakPangan — UI Design", frame "02 · Landing Page" dan "Foundations & Components"). Layar internal (Admin Pabrik, lalu Admin Sistem) memakai bahasa visual yang sama.
 
-| Token | Hex | Kegunaan |
+### Warna
+
+Semua warna didaftarkan sebagai token di `src/index.css` (`@theme`) dan dipakai lewat kelas Tailwind, misalnya `bg-jp-putih` atau `text-jp-tinta`. Jangan memakai kelas warna bawaan Tailwind (`bg-white`, `text-gray-900`, `red-600`) atau hex lepas di kode baru. Warna baru ditambahkan sebagai token dulu, lalu dicatat di tabel ini.
+
+| Token | Hex | Dipakai untuk |
 |---|---|---|
-| `--color-jp-bg` | `#FBFAF8` | Background utama |
-| `--color-jp-primary` | `#243E1F` | Teks utama, aksen hijau |
-| `--color-jp-action` | `#F8AD2D` | Tombol aksi utama |
-| `--color-jp-secondary` | `#4D4D4D` | Teks sekunder |
+| `jp-krem` | `#FBFAF8` | Latar halaman (GSM) |
+| `jp-hijau-tua` | `#243E1F` | Tombol utama, aksen, status selesai (GSM) |
+| `jp-amber` | `#F8AD2D` | Tombol aksen, sorotan (GSM). Bukan untuk teks di atas krem |
+| `jp-hijau-sekunder` | `#4F644A` | Teks pendukung bernuansa hijau |
+| `jp-hijau-nonaktif` | `#9AA596` | Elemen nonaktif saja, bukan teks |
+| `jp-hijau-garis` | `#D4D8D1` | Garis tepi kartu dan isian |
+| `jp-hijau-muda` | `#E6E7E2` | Latar chip, ikon, info |
+| `jp-amber-muda` | `#FAE7C5` | Latar peringatan, status berproses |
+| `jp-amber-teks` | `#94600A` | Teks kecil amber di atas krem |
+| `jp-merah-tanah` | `#8B3123` | Ditolak, galat, tombol bahaya |
+| `jp-merah-muda` | `#F0E6E3` | Latar galat |
+| `jp-putih` | `#FFFFFF` | Kartu dan header di atas latar krem |
+| `jp-tinta` | `#101828` | Judul dan teks utama |
+| `jp-tinta-sedang` | `#1E2939` | Teks tebal sekunder |
+| `jp-abu-teks` | `#4A5565` | Teks pendukung |
+| `jp-secondary` | `#4D4D4D` | Paragraf isi landing |
+| `jp-abu-garis` | `#F3F4F6` | Garis tipis, latar netral |
+| `jp-ungu` | `#6B3FC9` | Hash transaksi dan status on-chain |
+| `jp-alur-1` s.d. `jp-alur-5` | `#A3B898` ... `#243E1F` | Hanya tanda grafik tahap alur |
 
-Font: **Stack Sans Headline** (Google Fonts, dimuat via `<link>` di `index.html`), dipakai khusus untuk judul/heading lewat class `font-['Stack_Sans_Headline']`. Body text pakai font default.
+Warna khusus ilustrasi SVG landing (kulit, tanah, daun) ada di `src/components/landing/ilustrasi/warna.js` dan tidak dipakai untuk teks, tombol, atau latar. Hitam murni tidak dipakai.
 
-`vite.config.js`, `index.css`, dan `tailwind.config.js` (tidak ada, sengaja tidak dibuat — Tailwind v4 pakai config berbasis CSS) **tidak boleh diubah** tanpa koordinasi, banyak halaman lain bergantung ke setup ini.
+Bayangan: `shadow-jp-kartu` (kartu) dan `shadow-jp-angkat` (elemen menonjol, dropdown), bernuansa hijau tua.
+
+### Font
+
+**Stack Sans Headline** untuk judul (`font-heading`) dan **Stack Sans Text** untuk isi (`font-body`), dimuat lewat `<link>` di `index.html`.
+
+### Komponen dasar layar internal (`src/components/ui/`)
+
+| Komponen | Isi |
+|---|---|
+| `Tombol` | Tombol pil. Varian `utama`, `aksen`, `kedua`, `bahaya`, `bahaya-garis`, `polos`; ukuran `sedang` (44px) dan `kecil`. Prop `ke` untuk tautan router |
+| `Kartu`, `JudulSeksi` | Kartu putih dengan bayangan, judul bagian di dalamnya |
+| `Banner` | Pesan sebaris: `info`, `sukses`, `peringatan`, `galat` |
+| `Keadaan` | `Pemuat`, `Kosong`, `Galat` |
+| `kelas.js` | `kelasInput()` untuk isian formulir, `kelasTombol()` untuk elemen yang tampil sebagai tombol |
+
+Kerangka halaman Admin Pabrik: `src/components/pabrik/PabrikLayout.jsx` (prop `title`, `subjudul`, `aksi`, `kembali`, `lebar`).
+
+### Penanda mode simulasi
+
+Saat Backend memakai `CHAIN_MODE=simulated` dan bukan production, header Admin Pabrik menampilkan label kecil "Simulasi". Di production label ini tidak tampil, termasuk bila hosting sengaja memakai mode simulasi untuk demo. Batch lama yang tersimpan sebagai simulasi saat Backend sudah memakai Polygon tetap diberi badge per batch. Logikanya di `src/services/modeChain.js`.
+
+### Aturan lain
+
+- Mobile-first (375-414px), target sentuh minimal 44px.
+- Tidak membuat `tailwind.config.js`; Tailwind v4 dikonfigurasi lewat CSS.
 
 ## Status Halaman
 

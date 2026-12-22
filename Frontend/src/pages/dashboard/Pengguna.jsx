@@ -16,7 +16,7 @@ const AVATAR = {
 // L15. Pengguna -- `/dashboard/pengguna` (user-flow.md bagian 3.4 dan 5).
 // Field tambah akun berbeda per role (instruksi sesi poin 4): mill_operator
 // butuh walletAddress, distributor/admin butuh phone+pin -- mengikuti
-// keputusan.md bagian 3 (Admin Pabrik wallet-only), bukan opsi "salah
+// keputusan Hans (Admin Pabrik login wallet saja), bukan opsi "salah
 // satu" yang sebenarnya diizinkan backend (kontrak-api.md bagian 2.5).
 export default function Pengguna() {
   const currentUserId = useAuthStore((s) => s.user?.id);

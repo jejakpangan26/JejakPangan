@@ -42,7 +42,7 @@ export function paramDefsUntuk(defs, params = {}) {
 // dipakai gaya "pill netral" yang memang didefinisikan di tabel "Pemakaian
 // per elemen": latar Hijau muda, teks Hijau tua. Kalau nanti dibutuhkan
 // pembedaan warna per kelas (mis. BelowStandard ditonjolkan), tambahkan di
-// sini dan catat perubahannya di keputusan.md bagian 9 -- jangan menebak di
+// sini dengan token palet (Frontend/README.md) -- jangan menebak di
 // file ini.
 export function getQualityClassStyle() {
   return {

@@ -1,7 +1,7 @@
 // Role backend yang sah untuk akun, sesuai kontrak-api.md bagian 3
 // (`routes/users.js:17`) dan user-flow.md bagian 1. Role lama `farmer` tidak
 // termasuk -- akun itu tidak dipakai lagi (petani tidak punya akun sama
-// sekali, cek keputusan.md bagian 4).
+// sekali di sistem ini).
 export const ROLES = {
   MILL_OPERATOR: 'mill_operator',
   DISTRIBUTOR: 'distributor',
