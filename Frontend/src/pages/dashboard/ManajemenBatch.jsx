@@ -21,7 +21,7 @@ const EMPTY_FILTERS = {
   q: '',
 };
 
-// L13. Manajemen batch admin -- `/dashboard/batch` (user-flow.md bagian 3.4
+// L13. Manajemen batch admin -- `/admin/batch` (user-flow.md bagian 3.4
 // dan 5). Data dan filter sama dengan L07 (pabrik/DaftarBatch.jsx, Chat 4),
 // tapi Admin Sistem hanya baca di sini (T13) -- tidak ada tombol "Batch
 // baru" atau aksi lain, hanya tautan ke detail baca-saja
@@ -192,7 +192,7 @@ export default function ManajemenBatch() {
             {items.map((batch) => (
               <li key={batch.batchId} className="flex items-stretch rounded-xl border border-jp-hijau-garis bg-jp-krem overflow-hidden">
                 <Link
-                  to={`/dashboard/batch/${batch.batchId}`}
+                  to={`/admin/batch/${batch.batchId}`}
                   className="block min-w-0 flex-1 p-4 hover:bg-jp-hijau-muda transition-colors"
                 >
                   <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -243,7 +243,7 @@ export default function ManajemenBatch() {
                 {items.map((batch) => (
                   <tr key={batch.batchId} className="border-b border-jp-hijau-garis last:border-0 hover:bg-jp-hijau-muda">
                     <td className="px-3 py-2">
-                      <Link to={`/dashboard/batch/${batch.batchId}`} className="text-jp-hijau-tua underline font-medium">
+                      <Link to={`/admin/batch/${batch.batchId}`} className="text-jp-hijau-tua underline font-medium">
                         #{batch.tokenId}
                       </Link>
                       {batch.chain?.simulated && <span className="ml-1.5 inline-block align-middle"><SimulatedBadge /></span>}

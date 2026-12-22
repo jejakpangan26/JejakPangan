@@ -99,8 +99,8 @@ const PETUNJUK = {
 const PESAN = {
   belumTerhubung: 'Wallet belum terhubung. Tekan tombol masuk untuk mencoba lagi.',
   belumTerdaftar:
-    'Wallet ini belum terdaftar sebagai akun Admin Pabrik. Berikan alamat wallet di bawah ke Admin Sistem untuk didaftarkan.',
-  nonaktif: 'Akun ini sedang dinonaktifkan. Hubungi Admin Sistem.',
+    'Wallet ini belum terdaftar sebagai akun Admin Pabrik. Daftarkan wallet ini lewat halaman Daftar, lalu tunggu persetujuan Admin JejakPangan.',
+  nonaktif: 'Akun ini sedang dinonaktifkan. Hubungi Admin JejakPangan.',
   kedaluwarsa: 'Waktu untuk menandatangani sudah habis. Tekan tombol masuk, lalu segera setujui di wallet.',
   tidakCocok:
     'Tanda tangan tidak cocok dengan wallet yang terhubung. Pastikan akun di wallet tidak berganti, lalu coba lagi.',
@@ -112,7 +112,7 @@ const PESAN = {
   tanpaKoneksi: 'Tidak bisa terhubung ke server JejakPangan. Periksa internet, lalu coba lagi.',
   lambat: 'Server terlalu lama menjawab. Periksa internet, lalu coba lagi.',
   terlaluSering: 'Terlalu banyak percobaan masuk. Tunggu 15 menit, lalu coba lagi.',
-  metodeMati: 'Masuk dengan wallet sedang tidak tersedia. Hubungi Admin Sistem.',
+  metodeMati: 'Masuk dengan wallet sedang tidak tersedia. Hubungi Admin JejakPangan.',
   serverBermasalah: 'Server JejakPangan sedang bermasalah. Coba lagi beberapa saat lagi.',
   akunLama: 'Akun ini tidak dipakai lagi di JejakPangan.',
   masihTertunda:
@@ -132,7 +132,7 @@ function pesanKoneksiHpGagal(ev) {
 // (401 UNAUTHORIZED, Backend/src/lib/errors.js), jadi kasusnya dibedakan
 // dari isi `message` (Backend/src/auth/providers/wallet.js). Bila teks di
 // Backend berubah, kasus jatuh ke pesan server apa adanya.
-function pesanGalatServer(err, langkah) {
+function pesanGalatServer(err, langkah, modeDaftar = false) {
   if (!err?.response) {
     return { teks: err?.code === 'ECONNABORTED' ? PESAN.lambat : PESAN.tanpaKoneksi };
   }
@@ -141,6 +141,10 @@ function pesanGalatServer(err, langkah) {
   const pesan = err.response.data?.message ?? '';
 
   if (status === 429) return { teks: PESAN.terlaluSering };
+  if (kode === 'ACCOUNT_PENDING') return { teks: pesan, jenis: 'info' };
+  // Pendaftaran: galat data (400) dan identitas sudah dipakai (409) dijelaskan
+  // server, misalnya "Wallet ini sudah terdaftar".
+  if (modeDaftar && (status === 400 || status === 409)) return { teks: pesan || PESAN.umum };
   if (kode === 'AUTH_METHOD_DISABLED') return { teks: PESAN.metodeMati };
   if (status >= 500) return { teks: PESAN.serverBermasalah };
   if (status === 400) {
@@ -160,7 +164,15 @@ const KELAS_TOMBOL_UTAMA =
 const KELAS_TOMBOL_KEDUA =
   'w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-white border border-jp-hijau-garis text-jp-hijau-tua font-medium rounded-full hover:bg-jp-hijau-muda transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
 
-export default function LoginWallet({ next }) {
+// Props:
+// - next: tujuan setelah masuk (mode masuk).
+// - daftar: data pendaftaran Admin Pabrik { name, millName, regency }. Bila
+//   diisi, komponen mendaftarkan wallet (POST /auth/register/wallet) alih-alih
+//   masuk, lalu memanggil onTerdaftar(hasil). Tidak ada sesi yang dibuat.
+// - nonaktif: tombol wallet dimatikan (mis. formulir pendaftaran belum lengkap).
+export default function LoginWallet({ next, daftar = null, onTerdaftar, nonaktif = false }) {
+  const modeDaftar = Boolean(daftar);
+  const aksi = modeDaftar ? 'Daftar' : 'Masuk';
   const navigate = useNavigate();
   const setCredentials = useAuthStore((state) => state.setCredentials);
   const walletBrowser = useWalletBrowser();
@@ -271,6 +283,22 @@ export default function LoginWallet({ next }) {
     }
 
     ubahFase('verifying');
+    if (modeDaftar) {
+      let hasil;
+      try {
+        const res = await api.post('/auth/register/wallet', { ...daftar, nonce: tantangan.nonce, signature });
+        hasil = res.data.data;
+      } catch (err) {
+        if (aktif()) gagal(pesanGalatServer(err, 'verify', true), alamat);
+        return;
+      }
+      if (!aktif()) return;
+      ubahFase('done');
+      tandaiMulai(false);
+      onTerdaftar?.(hasil);
+      return;
+    }
+
     let data;
     try {
       const res = await api.post('/auth/wallet/verify', { nonce: tantangan.nonce, signature });
@@ -493,8 +521,9 @@ export default function LoginWallet({ next }) {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-jp-hijau-sekunder">
-        Khusus staf pabrik. Masuk dengan menandatangani pesan di wallet. Tidak ada biaya dan tidak ada
-        transaksi.
+        {modeDaftar
+          ? 'Wallet dibuktikan dengan menandatangani pesan. Tidak ada biaya dan tidak ada transaksi.'
+          : 'Khusus staf pabrik. Masuk dengan menandatangani pesan di wallet. Tidak ada biaya dan tidak ada transaksi.'}
       </p>
 
       {galat && (
@@ -586,12 +615,12 @@ export default function LoginWallet({ next }) {
               <button
                 key={wallet.id}
                 type="button"
-                disabled={jedaAktif}
+                disabled={jedaAktif || nonaktif}
                 onClick={() => masukLewatBrowser(wallet)}
                 className={i === 0 ? KELAS_TOMBOL_UTAMA : KELAS_TOMBOL_KEDUA}
               >
                 {ikon && <img src={ikon} alt="" width="20" height="20" className="size-5 rounded" />}
-                Masuk dengan {wallet.nama}
+                {aksi} dengan {wallet.nama}
               </button>
             );
           })}
@@ -602,12 +631,12 @@ export default function LoginWallet({ next }) {
           )}
           <button
             type="button"
-            disabled={jedaAktif}
+            disabled={jedaAktif || nonaktif}
             onClick={masukLewatHp}
             className={adaWalletBrowser ? KELAS_TOMBOL_KEDUA : KELAS_TOMBOL_UTAMA}
           >
             {hpTerhubung && alamatHp
-              ? 'Masuk dengan wallet HP ini'
+              ? `${aksi} dengan wallet HP ini`
               : adaWalletBrowser
                 ? 'Pakai wallet di HP (kode QR)'
                 : 'Hubungkan Wallet'}
@@ -626,9 +655,9 @@ export default function LoginWallet({ next }) {
           Belum punya wallet?
         </summary>
         <p className="mt-1">
-          Pasang MetaMask (extension di browser laptop, atau aplikasi di HP), buat wallet baru, lalu berikan
-          alamat wallet ke Admin Sistem supaya didaftarkan sebagai akun Admin Pabrik. Setelah terdaftar, kembali
-          ke halaman ini dan masuk.
+          {modeDaftar
+            ? 'Pasang MetaMask (extension di browser laptop, atau aplikasi di HP), buat wallet baru, lalu kembali ke halaman ini untuk mendaftar.'
+            : 'Pasang MetaMask (extension di browser laptop, atau aplikasi di HP), buat wallet baru, lalu daftarkan wallet itu lewat halaman Daftar. Setelah disetujui Admin JejakPangan, kembali ke halaman ini dan masuk.'}
         </p>
       </details>
     </div>

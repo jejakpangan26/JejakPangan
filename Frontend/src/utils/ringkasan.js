@@ -1,4 +1,4 @@
-// Bahasa admin untuk halaman Ringkasan (/dashboard). Data dari
+// Bahasa admin untuk halaman Ringkasan (/admin). Data dari
 // GET /reports/summary dan GET /iot/monitor; aturan di sini diuji tanpa
 // browser (ringkasan.test.js).
 
@@ -59,13 +59,24 @@ export function selisihHarian(hariIni = 0, kemarin = 0) {
 // alat: hasil ringkasSemua(); masalah: `problems` dari /iot/monitor.
 export function perluTindakan({ summary, alat, masalah = [] }) {
   const daftar = [];
+  const pendaftar = summary?.registrations?.pending ?? 0;
+  if (pendaftar) {
+    daftar.push({
+      id: 'pendaftaran-menunggu',
+      nada: 'kuning',
+      judul: `${pendaftar} pendaftaran Admin Pabrik menunggu persetujuan`,
+      arti: 'Periksa data penggilingannya, lalu setujui atau tolak agar pendaftar tahu hasilnya.',
+      ke: '/admin/pengguna',
+      aksi: 'Tinjau',
+    });
+  }
   if (alat?.bermasalah) {
     daftar.push({
       id: 'alat-bermasalah',
       nada: 'merah',
       judul: `${alat.bermasalah} alat IoT bermasalah`,
       arti: 'Ada tanda kerusakan pada alat pemeriksa mutu. Hasil ukurnya bisa tidak terpakai.',
-      ke: '/dashboard/iot',
+      ke: '/admin/iot',
       aksi: 'Lihat alat',
     });
   }
@@ -87,7 +98,7 @@ export function perluTindakan({ summary, alat, masalah = [] }) {
       nada: jenis.tingkat === 'bermasalah' ? 'merah' : 'kuning',
       judul: `${jenis.judul}${jumlah > 1 ? ` (${jumlah} batch)` : ''}`,
       arti: jenis.tindakan,
-      ke: '/dashboard/iot',
+      ke: '/admin/iot',
       aksi: 'Lihat rincian',
     });
   }
@@ -98,7 +109,7 @@ export function perluTindakan({ summary, alat, masalah = [] }) {
       nada: 'kuning',
       judul: `${alat.perluDicek} alat IoT perlu dicek`,
       arti: 'Ada kejanggalan, misalnya mutu di luar batas atau hasil terlambat.',
-      ke: '/dashboard/iot',
+      ke: '/admin/iot',
       aksi: 'Lihat alat',
     });
   }
@@ -110,7 +121,7 @@ export function perluTindakan({ summary, alat, masalah = [] }) {
       nada: 'info',
       judul: `${menungguRantai} batch menunggu dicatat ke blockchain`,
       arti: 'Biasanya tercatat otomatis dalam beberapa menit. Bila tertahan lama, Admin Pabrik bisa mencatatnya dari halaman batch.',
-      ke: '/dashboard/batch?status=iot_complete',
+      ke: '/admin/batch?status=iot_complete',
       aksi: 'Lihat batch',
     });
   }

@@ -16,14 +16,15 @@ import logo from '../../assets/logo.png';
 // - peran: label pil di samping logo, mis. 'Pabrik'.
 // - labelMenu: aria-label navigasi, mis. 'Menu pabrik'.
 // - menu: [{ to, label, icon, end }].
-export default function KerangkaAplikasi({ beranda, peran, labelMenu, menu, children }) {
+// - halamanMasuk: tujuan setelah keluar, mis. '/admin/masuk'. Bawaan '/login'.
+export default function KerangkaAplikasi({ beranda, peran, labelMenu, menu, halamanMasuk = '/login', children }) {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const infoChain = useInfoChain();
 
   const handleLogout = () => {
     keluar();
-    navigate('/login', { replace: true });
+    navigate(halamanMasuk, { replace: true });
   };
 
   return (

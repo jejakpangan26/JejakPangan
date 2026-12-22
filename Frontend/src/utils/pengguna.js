@@ -1,14 +1,15 @@
-// Bahasa admin untuk halaman Pengguna (/dashboard/pengguna): arti setiap
-// peran dan cara masuknya. Keputusan tim: Admin
-// Pabrik masuk dengan wallet, distributor dan Admin Sistem dengan nomor HP +
-// PIN, petani tidak punya akun.
+// Bahasa admin untuk halaman Pengguna (/admin/pengguna): arti setiap
+// peran dan cara masuknya. Keputusan Hans (22 Desember 2026): Admin Pabrik
+// masuk dengan wallet atau nomor HP + PIN dan bisa mendaftar sendiri;
+// distributor dengan nomor HP + PIN; Admin JejakPangan lewat /admin/masuk.
+// Petani tidak punya akun.
 
 export const PERAN = {
   mill_operator: {
     label: 'Admin Pabrik',
     tugas: 'Mendata petani, mendaftarkan batch, menjalankan penggilingan, dan mencatat batch ke blockchain.',
     masuk: 'wallet',
-    caraMasuk: 'Masuk dengan wallet MetaMask, tanpa PIN.',
+    caraMasuk: 'Masuk dengan wallet atau nomor HP + PIN. Bisa mendaftar sendiri lewat halaman Daftar.',
   },
   distributor: {
     label: 'Distributor',
@@ -17,10 +18,10 @@ export const PERAN = {
     caraMasuk: 'Masuk dengan nomor HP dan PIN 6 digit.',
   },
   admin: {
-    label: 'Admin Sistem',
-    tugas: 'Memantau seluruh sistem dan alat IoT, mengunduh laporan, dan mengelola akun.',
+    label: 'Admin JejakPangan',
+    tugas: 'Memantau seluruh sistem dan alat IoT, mengunduh laporan, mengelola akun, dan menyetujui pendaftaran Admin Pabrik.',
     masuk: 'phone_pin',
-    caraMasuk: 'Masuk dengan nomor HP dan PIN 6 digit.',
+    caraMasuk: 'Masuk lewat halaman khusus admin dengan nomor HP dan PIN 6 digit.',
   },
 };
 
@@ -57,3 +58,9 @@ export function kontakMasuk(user) {
   if (user?.phone) return { metode: 'phone_pin', teks: user.phone };
   return { metode: null, teks: 'Belum ada cara masuk' };
 }
+
+// Status pendaftaran mandiri Admin Pabrik.
+export const STATUS_AKUN = {
+  pending: { label: 'Menunggu persetujuan', kelas: 'bg-jp-amber-muda text-jp-hijau-tua' },
+  rejected: { label: 'Ditolak', kelas: 'bg-jp-merah-muda text-jp-merah-tanah' },
+};

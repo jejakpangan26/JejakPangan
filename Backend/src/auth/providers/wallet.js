@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { config } from '../../config.js';
 import { query } from '../../db/pool.js';
 import { badRequest, unauthorized } from '../../lib/errors.js';
+import { pastikanAkunBolehMasuk } from '../statusAkun.js';
 import { newNonce } from '../../lib/ids.js';
 
 // Login wallet untuk Admin Pabrik ("Connect Wallet" di diagram v1.2), memakai
@@ -126,7 +127,10 @@ export function parseCredentials(body) {
   return parse(credentialsSchema, body, 'Data login wallet tidak valid');
 }
 
-export async function authenticate({ nonce, signature }) {
+// Membuktikan pemilik wallet: tanda tangan cocok dengan tantangan yang masih
+// berlaku, lalu tantangan itu dipakai habis. Mengembalikan alamat (huruf
+// kecil). Dipakai login dan pendaftaran Admin Pabrik dengan wallet.
+export async function buktikanWallet({ nonce, signature }) {
   const { rows } = await query(
     `SELECT address, message FROM auth_challenges
       WHERE nonce = $1 AND used_at IS NULL AND expires_at > now()`,
@@ -158,19 +162,22 @@ export async function authenticate({ nonce, signature }) {
     throw unauthorized('Tantangan login ini sudah dipakai. Minta tantangan baru.');
   }
 
+  return challenge.address;
+}
+
+export async function authenticate(credentials) {
+  const alamat = await buktikanWallet(credentials);
   const { rows: users } = await query(
-    `SELECT id, name, role, is_active FROM users WHERE wallet_address = $1 LIMIT 1`,
-    [challenge.address]
+    `SELECT id, name, role, is_active, status FROM users WHERE wallet_address = $1 LIMIT 1`,
+    [alamat]
   );
   const user = users[0];
 
   // Pesan ini aman diberikan: hanya pemilik wallet yang bisa sampai ke sini.
   if (!user) {
-    throw unauthorized('Wallet ini belum terdaftar. Minta Admin Sistem mendaftarkan alamat Anda.');
+    throw unauthorized('Wallet ini belum terdaftar. Admin Pabrik dapat mendaftar lewat halaman Daftar.');
   }
-  if (!user.is_active) {
-    throw unauthorized('Akun dinonaktifkan. Hubungi admin JejakPangan.');
-  }
+  pastikanAkunBolehMasuk(user);
 
-  return { userId: user.id, role: user.role, name: user.name, identifier: challenge.address };
+  return { userId: user.id, role: user.role, name: user.name, identifier: alamat };
 }

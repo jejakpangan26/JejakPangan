@@ -111,11 +111,21 @@ describe.skipIf(!siap)('endpoint di luar alur utama', () => {
       expect(res.status).toBe(409);
     });
 
-    it('POST /users menolak Admin Pabrik tanpa wallet', async () => {
+    it('POST /users membuat Admin Pabrik dengan nomor HP + PIN, langsung disetujui', async () => {
       const res = await request(app)
         .post('/api/v1/users')
         .set(auth(akun.tokens.admin))
         .send({ name: 'TEST Operator', role: 'mill_operator', phone: hpAcak(), pin: PIN });
+      expect(res.status).toBe(201);
+      userBaru.push(res.body.data.id);
+      expect(res.body.data).toMatchObject({ role: 'mill_operator', status: 'approved' });
+    });
+
+    it('POST /users menolak akun tanpa nomor HP maupun wallet', async () => {
+      const res = await request(app)
+        .post('/api/v1/users')
+        .set(auth(akun.tokens.admin))
+        .send({ name: 'TEST Operator', role: 'mill_operator' });
       expect(res.status).toBe(400);
     });
 

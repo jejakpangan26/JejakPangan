@@ -22,7 +22,14 @@ api.interceptors.request.use(
 // 401 dari endpoint login berarti kredensial salah, bukan sesi habis. Sesi
 // yang masih aktif tidak boleh ikut dibuang (dan pesan "sesi berakhir" tidak
 // boleh muncul) karenanya.
-const ENDPOINT_LOGIN = ['/auth/login', '/auth/wallet/challenge', '/auth/wallet/verify'];
+const ENDPOINT_LOGIN = [
+  '/auth/login',
+  '/auth/admin/login',
+  '/auth/wallet/challenge',
+  '/auth/wallet/verify',
+  '/auth/register/phone',
+  '/auth/register/wallet',
+];
 const dariEndpointLogin = (config) => ENDPOINT_LOGIN.some((p) => config?.url?.endsWith(p));
 
 api.interceptors.response.use(

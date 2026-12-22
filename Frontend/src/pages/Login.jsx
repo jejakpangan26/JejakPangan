@@ -1,8 +1,9 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Lock, Phone, QrCode, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Lock, Phone, QrCode, UserPlus } from 'lucide-react';
 import useAuthStore from '../store/useAuthStore';
-import logo from '../assets/logo.png';
+import KerangkaMasuk from '../components/login/KerangkaMasuk';
+import { kelasInput } from '../components/login/kelasInput';
 import api, { getFieldErrors } from '../services/api';
 import { getLoginDestination } from '../utils/roles';
 import { sesiBerlaku } from '../utils/sesi';
@@ -41,25 +42,34 @@ const LoginWallet = lazy(() =>
 //   -> tantangan -> personal_sign -> verify): untuk Admin Pabrik, lihat
 //   components/login/LoginWallet.jsx.
 
-const KEUNGGULAN = [
-  'Data batch di-hash SHA-256 & dicatat di Polygon',
-  'Sensor IoT memantau kadar air & berat secara real-time',
-  'QR Code siap cetak untuk setiap kemasan',
-];
 
 const TAB = [
-  { id: 'phone_pin', label: 'Nomor HP', sub: 'Masuk dengan nomor HP dan PIN 6 digit yang terdaftar.' },
-  { id: 'wallet', label: 'Wallet Admin Pabrik', sub: 'Admin Pabrik masuk dengan wallet yang sudah didaftarkan Admin Sistem.' },
+  { id: 'phone_pin', label: 'Nomor HP', sub: 'Admin Pabrik dan distributor masuk dengan nomor HP dan PIN 6 digit.' },
+  { id: 'wallet', label: 'Wallet Admin Pabrik', sub: 'Admin Pabrik masuk dengan wallet yang sudah disetujui Admin JejakPangan.' },
 ];
 
-const kelasInput = (adaGalat) =>
-  `w-full h-12 pl-11 pr-4 rounded-xl border bg-white text-base text-jp-hijau-tua placeholder:text-jp-hijau-sekunder/70 transition-colors focus:outline-none focus:ring-2 ${
-    adaGalat
-      ? 'border-jp-merah-tanah focus:ring-jp-merah-tanah/30'
-      : 'border-jp-hijau-garis focus:border-jp-hijau-tua focus:ring-jp-amber/50'
-  }`;
+// Dua pintu masuk (keputusan Hans, 22 Desember 2026):
+// - 'umum'  (/login): Admin Pabrik dan distributor, nomor HP atau wallet.
+// - 'admin' (/admin/masuk): hanya Admin JejakPangan, nomor HP + PIN.
+// Backend menolak akun yang masuk lewat pintu yang salah (WRONG_PORTAL).
+const PINTU = {
+  umum: {
+    endpoint: '/auth/login',
+    judul: 'Selamat datang kembali',
+    headline: 'Satu portal untuk pabrik dan distributor rantai pasok beras Jawa Timur.',
+  },
+  admin: {
+    endpoint: '/auth/admin/login',
+    judul: 'Masuk Admin JejakPangan',
+    sub: 'Khusus Admin JejakPangan. Masuk dengan nomor HP dan PIN 6 digit.',
+    headline: 'Panel Admin JejakPangan untuk mengelola pengguna, batch, dan alat pemeriksa mutu.',
+  },
+};
 
-export default function Login() {
+
+export default function Login({ portal = 'umum' }) {
+  const pintu = PINTU[portal] ?? PINTU.umum;
+  const pintuAdmin = portal === 'admin';
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const next = searchParams.get('next') || '';
@@ -96,8 +106,8 @@ export default function Login() {
     };
   }, []);
 
-  const showPhoneTab = methods === null || methods.includes('phone_pin');
-  const showWalletTab = methods === null || methods.includes('wallet');
+  const showPhoneTab = pintuAdmin || methods === null || methods.includes('phone_pin');
+  const showWalletTab = !pintuAdmin && (methods === null || methods.includes('wallet'));
   const tabTerlihat = TAB.filter((t) => (t.id === 'phone_pin' ? showPhoneTab : showWalletTab));
   const tabAktif = TAB.find((t) => t.id === activeTab) ?? TAB[0];
 
@@ -108,6 +118,8 @@ export default function Login() {
   const [pinError, setPinError] = useState('');
   const [generalError, setGeneralError] = useState('');
   const [inactiveRoleMessage, setInactiveRoleMessage] = useState('');
+  // Pendaftaran yang menunggu persetujuan bukan galat: ditampilkan sebagai info.
+  const [infoMessage, setInfoMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   const handlePhoneChange = (e) => {
@@ -132,6 +144,7 @@ export default function Login() {
     setPhoneError('');
     setPinError('');
     setInactiveRoleMessage('');
+    setInfoMessage('');
 
     if (!phone) {
       setPhoneError('Nomor HP tidak boleh kosong');
@@ -147,7 +160,7 @@ export default function Login() {
 
     setIsLoading(true);
     try {
-      const response = await api.post('/auth/login', { phone, pin });
+      const response = await api.post(pintu.endpoint, { phone, pin });
       const data = response.data.data || response.data;
 
       // Role `farmer` tidak punya tujuan (user-flow.md bagian 1: "Tampilkan
@@ -169,6 +182,8 @@ export default function Login() {
       if (Object.keys(fieldErrors).length > 0) {
         if (fieldErrors.phone) setPhoneError(fieldErrors.phone);
         if (fieldErrors.pin) setPinError(fieldErrors.pin);
+      } else if (error.response?.data?.error?.code === 'ACCOUNT_PENDING') {
+        setInfoMessage(error.friendlyMessage);
       } else {
         setGeneralError(error.friendlyMessage || 'Data login tidak valid');
       }
@@ -184,45 +199,11 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-jp-krem font-body text-jp-hijau-tua lg:grid lg:grid-cols-[43fr_57fr]">
-      {/* Panel merek. Di layar sempit hanya logo; headline dan poin tampil di lg. */}
-      <aside className="relative overflow-hidden bg-jp-hijau-tua text-jp-krem px-6 py-5 sm:px-10 lg:flex lg:flex-col lg:px-16 lg:py-14">
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute hidden lg:block rounded-full border border-jp-amber/30 size-[700px] left-[180px] top-[380px]"
-        />
-        <Link to="/" className="relative inline-flex items-center gap-3 min-h-[44px] w-fit rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-jp-amber">
-          <img src={logo} alt="" className="size-9 lg:size-[42px]" />
-          <span className="font-heading text-xl lg:text-2xl font-bold tracking-tight">JejakPangan</span>
-        </Link>
-
-        <div className="relative hidden lg:flex lg:flex-1 lg:flex-col lg:justify-center">
-          {/* Desain menulis "petani"; petani tidak memakai portal ini
-              (tidak punya akun), jadi diganti "pabrik". */}
-          <h2 className="font-heading font-bold text-[44px] leading-[1.15] tracking-[-0.03em] max-w-[480px]">
-            Satu portal untuk pabrik, distributor, dan admin rantai pasok beras Jawa Timur.
-          </h2>
-          <ul className="mt-8 flex flex-col gap-4">
-            {KEUNGGULAN.map((teks) => (
-              <li key={teks} className="flex items-center gap-3 text-base text-jp-krem/90">
-                <ShieldCheck aria-hidden="true" className="size-5 shrink-0 text-jp-amber" strokeWidth={2} />
-                {teks}
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <p className="relative hidden lg:block text-[13px] text-jp-krem/65">
-          © 2026 JejakPangan · ITS Chapter — Indonesia Blockchain Center
-        </p>
-      </aside>
-
-      <main className="flex items-start justify-center px-6 py-10 sm:px-10 sm:py-16 lg:items-center lg:py-14">
-        <div className="w-full max-w-[420px]">
+    <KerangkaMasuk headline={pintu.headline}>
           <h1 className="font-heading font-bold text-[28px] sm:text-[32px] leading-tight tracking-[-0.03em]">
-            Selamat datang kembali
+            {pintu.judul}
           </h1>
-          <p className="mt-2 text-[15px] text-jp-hijau-sekunder">{tabAktif.sub}</p>
+          <p className="mt-2 text-[15px] text-jp-hijau-sekunder">{pintu.sub ?? tabAktif.sub}</p>
 
           {tabTerlihat.length > 1 && (
             <div role="tablist" aria-label="Cara masuk" className="mt-7 grid grid-cols-2 gap-1 rounded-full bg-jp-hijau-muda p-1">
@@ -263,7 +244,17 @@ export default function Login() {
           )}
 
           {activeTab === 'phone_pin' && showPhoneTab && (
-            <div id="panel-phone_pin" role="tabpanel" aria-labelledby="tab-phone_pin" className="mt-7">
+            <div
+              id="panel-phone_pin"
+              role={tabTerlihat.length > 1 ? 'tabpanel' : undefined}
+              aria-labelledby={tabTerlihat.length > 1 ? 'tab-phone_pin' : undefined}
+              className="mt-7"
+            >
+              {infoMessage && (
+                <div role="status" className="mb-5 p-3 bg-jp-amber-muda border border-jp-amber rounded-xl text-jp-hijau-tua text-sm">
+                  {infoMessage}
+                </div>
+              )}
               {generalError && (
                 <div role="alert" className="mb-5 p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-xl text-jp-merah-tanah text-sm">
                   {generalError}
@@ -311,7 +302,7 @@ export default function Login() {
                 </div>
                 {pinError && <p id="pin-error" className="mt-1.5 text-xs text-jp-merah-tanah">{pinError}</p>}
                 <p id="pin-bantuan" className="mt-2 text-[13px] text-jp-hijau-sekunder">
-                  Lupa PIN? Hubungi admin JejakPangan.
+                  {pintuAdmin ? 'Lupa PIN? Hubungi tim JejakPangan.' : 'Lupa PIN? Hubungi admin JejakPangan.'}
                 </p>
 
                 <button
@@ -340,24 +331,39 @@ export default function Login() {
             </div>
           )}
 
-          <div className="mt-9 flex items-center gap-3 text-[13px] text-jp-hijau-sekunder" aria-hidden="true">
-            <span className="h-px flex-1 bg-jp-hijau-garis" />
-            atau
-            <span className="h-px flex-1 bg-jp-hijau-garis" />
-          </div>
+          {!pintuAdmin && (
+            <p className="mt-8 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-jp-hijau-sekunder">
+              Admin Pabrik belum punya akun?
+              <Link
+                to="/daftar"
+                className="inline-flex min-h-[44px] items-center gap-1.5 font-medium text-jp-hijau-tua underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jp-amber"
+              >
+                <UserPlus aria-hidden="true" className="size-4" />
+                Daftar di sini
+              </Link>
+            </p>
+          )}
 
-          <Link
-            to="/"
-            className="mt-9 inline-flex h-12 items-center gap-2.5 rounded-full border border-jp-hijau-garis bg-white px-6 font-medium text-jp-hijau-tua transition-colors hover:border-jp-hijau-tua focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jp-amber"
-          >
-            Cek keaslian beras (tanpa login)
-            <QrCode aria-hidden="true" className="size-[18px]" />
-          </Link>
-          <p className="mt-8 text-[13px] text-jp-hijau-sekunder">
-            Konsumen tidak perlu akun — cukup scan QR Code pada kemasan.
-          </p>
-        </div>
-      </main>
-    </div>
+          {!pintuAdmin && (
+            <>
+            <div className="mt-9 flex items-center gap-3 text-[13px] text-jp-hijau-sekunder" aria-hidden="true">
+              <span className="h-px flex-1 bg-jp-hijau-garis" />
+              atau
+              <span className="h-px flex-1 bg-jp-hijau-garis" />
+            </div>
+
+            <Link
+              to="/"
+              className="mt-9 inline-flex h-12 items-center gap-2.5 rounded-full border border-jp-hijau-garis bg-white px-6 font-medium text-jp-hijau-tua transition-colors hover:border-jp-hijau-tua focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jp-amber"
+            >
+              Cek keaslian beras (tanpa login)
+              <QrCode aria-hidden="true" className="size-[18px]" />
+            </Link>
+            <p className="mt-8 text-[13px] text-jp-hijau-sekunder">
+              Konsumen tidak perlu akun — cukup scan QR Code pada kemasan.
+            </p>
+            </>
+          )}
+    </KerangkaMasuk>
   );
 }

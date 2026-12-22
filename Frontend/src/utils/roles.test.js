@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getLoginDestination } from './roles';
+import { getLoginDestination, halamanMasukUntuk } from './roles';
 
 describe('getLoginDestination', () => {
   it('distributor mengikuti next yang berupa path internal', () => {
@@ -15,6 +15,19 @@ describe('getLoginDestination', () => {
 
   it('Admin Pabrik dan Admin Sistem selalu ke halaman utamanya', () => {
     expect(getLoginDestination('mill_operator', '/verify/12')).toBe('/pabrik');
-    expect(getLoginDestination('admin', '//evil.com')).toBe('/dashboard');
+    expect(getLoginDestination('admin', '//evil.com')).toBe('/admin');
+  });
+});
+
+describe('halamanMasukUntuk', () => {
+  it('halaman admin mengarah ke pintu masuk admin', () => {
+    expect(halamanMasukUntuk('/admin')).toBe('/admin/masuk');
+    expect(halamanMasukUntuk('/admin/batch/12')).toBe('/admin/masuk');
+  });
+
+  it('halaman lain mengarah ke /login', () => {
+    for (const p of ['/pabrik', '/distributor', '/administrasi', '/', '', undefined]) {
+      expect(halamanMasukUntuk(p)).toBe('/login');
+    }
   });
 });

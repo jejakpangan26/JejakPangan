@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { query } from '../../db/pool.js';
+import { pastikanAkunBolehMasuk } from '../statusAkun.js';
 import { badRequest, unauthorized } from '../../lib/errors.js';
 
 // Identitas berbasis nomor HP + PIN 6 digit (PRD F-01 / F-06).
@@ -32,7 +33,7 @@ const HASH_PENGGANTI = bcrypt.hashSync(randomBytes(16).toString('hex'), 10);
 
 export async function authenticate({ phone, pin }) {
   const { rows } = await query(
-    `SELECT id, name, role, pin_hash, is_active FROM users WHERE phone = $1 LIMIT 1`,
+    `SELECT id, name, role, pin_hash, is_active, status FROM users WHERE phone = $1 LIMIT 1`,
     [phone]
   );
 
@@ -46,9 +47,7 @@ export async function authenticate({ phone, pin }) {
     throw unauthorized('Nomor HP atau PIN salah');
   }
 
-  if (!user.is_active) {
-    throw unauthorized('Akun dinonaktifkan. Hubungi admin JejakPangan.');
-  }
+  pastikanAkunBolehMasuk(user);
 
   return { userId: user.id, role: user.role, name: user.name, identifier: phone };
 }

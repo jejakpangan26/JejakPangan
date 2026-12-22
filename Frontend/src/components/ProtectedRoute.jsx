@@ -5,6 +5,7 @@ import api from '../services/api';
 import { keluar } from '../services/sesi';
 import { sesiBerlaku } from '../utils/sesi';
 import Forbidden from '../pages/shared/Forbidden';
+import { halamanMasukUntuk } from '../utils/roles';
 
 // Sebelumnya komponen ini memanggil GET /auth/me tapi membuang hasilnya --
 // role yang dipakai untuk keputusan akses tetap dari store (persisted di
@@ -72,7 +73,7 @@ export default function ProtectedRoute({ allowedRoles, children }) {
 
   if (!berlaku) {
     const next = encodeURIComponent(location.pathname + location.search);
-    return <Navigate to={`/login?next=${next}`} replace />;
+    return <Navigate to={`${halamanMasukUntuk(location.pathname)}?next=${next}`} replace />;
   }
 
   if (status === 'checking') {

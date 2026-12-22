@@ -19,7 +19,7 @@ import {
 } from '../../utils/iotMonitor';
 import { KOTAK, TEKS, TITIK } from '../../utils/nadaKelas';
 
-// L14. Monitoring alat IoT -- `/dashboard/iot`.
+// L14. Monitoring alat IoT -- `/admin/iot`.
 //
 // Ditulis untuk Admin Sistem yang bukan orang teknis: setiap alat punya satu
 // status dengan alasannya, setiap masalah punya "artinya" dan "yang perlu

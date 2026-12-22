@@ -1,4 +1,4 @@
-// Kembaran visual alat RiceGrader di /dashboard/iot (diagram JointJS,
+// Kembaran visual alat RiceGrader di /admin/iot (diagram JointJS,
 // components/iot/DiagramAlat.jsx).
 //
 // Bagian alat mengikuti dokumen "Implementasi IoT" (revisi Nov 2026). Alat

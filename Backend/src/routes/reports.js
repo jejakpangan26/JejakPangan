@@ -31,7 +31,7 @@ const BUKAN_BURNED = (alias) =>
 
 // Ringkasan untuk panel utama dashboard admin (F-09).
 reportsRouter.get('/reports/summary', requireAuth, requireRole('admin'), async (_req, res) => {
-  const [status, penolakan, scan, anomali, iot] = await Promise.all([
+  const [status, penolakan, scan, anomali, iot, pendaftaran] = await Promise.all([
     query(`SELECT status, count(*)::int AS n FROM batches GROUP BY status`),
     query(`SELECT rejection_source, count(*)::int AS n FROM batches WHERE status = 'rejected' GROUP BY rejection_source`),
     query(`
@@ -47,6 +47,7 @@ reportsRouter.get('/reports/summary', requireAuth, requireRole('admin'), async (
              FROM alerts a WHERE ${BUKAN_BURNED('a')}`),
     query(`SELECT (SELECT count(*)::int FROM iot_readings r WHERE ${BUKAN_BURNED('r')}) AS readings,
                   (SELECT count(*)::int FROM iot_results r WHERE ${BUKAN_BURNED('r')}) AS results`),
+    query(`SELECT count(*)::int AS menunggu FROM users WHERE status = 'pending'`),
   ]);
 
   const perStatus = Object.fromEntries(status.rows.map((r) => [r.status, r.n]));
@@ -75,6 +76,8 @@ reportsRouter.get('/reports/summary', requireAuth, requireRole('admin'), async (
     },
     alerts: { total: anomali.rows[0].total, unacknowledged: anomali.rows[0].belum },
     iot: { totalReadings: iot.rows[0].readings, totalResults: iot.rows[0].results },
+    // Pendaftaran mandiri Admin Pabrik yang menunggu persetujuan.
+    registrations: { pending: pendaftaran.rows[0].menunggu },
   });
 });
 

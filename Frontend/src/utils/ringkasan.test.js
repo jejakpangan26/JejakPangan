@@ -50,6 +50,12 @@ describe('persen dan selisihHarian', () => {
 });
 
 describe('perluTindakan', () => {
+  it('pendaftaran Admin Pabrik yang menunggu muncul dengan tautan ke halaman Pengguna', () => {
+    const daftar = perluTindakan({ summary: { registrations: { pending: 2 } }, alat: {}, masalah: [] });
+    expect(daftar[0]).toMatchObject({ id: 'pendaftaran-menunggu', ke: '/admin/pengguna' });
+    expect(daftar[0].judul).toMatch(/^2 pendaftaran/);
+  });
+
   it('semua aman: daftar kosong', () => {
     const daftar = perluTindakan({ summary: { batch: { byStatus: { iotComplete: 0 } } }, alat: { bermasalah: 0, perluDicek: 0 }, masalah: [] });
     expect(daftar).toEqual([]);
@@ -72,7 +78,7 @@ describe('perluTindakan', () => {
       ['kuning', '2 alat IoT perlu dicek'],
       ['info', '4 batch menunggu dicatat ke blockchain'],
     ]);
-    expect(daftar.at(-1).ke).toBe('/dashboard/batch?status=iot_complete');
+    expect(daftar.at(-1).ke).toBe('/admin/batch?status=iot_complete');
   });
 });
 

@@ -20,7 +20,7 @@ export function isValidRole(role) {
 // menyebutkan `next` untuk dua role lainnya).
 export const ROLE_HOME = {
   [ROLES.MILL_OPERATOR]: '/pabrik',
-  [ROLES.ADMIN]: '/dashboard',
+  [ROLES.ADMIN]: '/admin',
   [ROLES.DISTRIBUTOR]: '/distributor',
 };
 
@@ -35,4 +35,14 @@ export function getLoginDestination(role, nextPath) {
     return isPathInternal(nextPath) ? nextPath : ROLE_HOME[ROLES.DISTRIBUTOR];
   }
   return ROLE_HOME[role] ?? '/login';
+}
+
+// Dua pintu masuk (keputusan Hans, 22 Desember 2026): Admin JejakPangan masuk
+// di /admin/masuk, Admin Pabrik dan distributor di /login. Halaman di bawah
+// /admin mengarahkan ke pintu admin bila sesi tidak ada.
+export const HALAMAN_MASUK = '/login';
+export const HALAMAN_MASUK_ADMIN = '/admin/masuk';
+
+export function halamanMasukUntuk(pathname) {
+  return /^\/admin(\/|$)/.test(pathname ?? '') ? HALAMAN_MASUK_ADMIN : HALAMAN_MASUK;
 }

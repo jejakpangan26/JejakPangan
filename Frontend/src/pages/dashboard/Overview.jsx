@@ -51,7 +51,7 @@ const JAM = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit
 
 const judulBagian = 'font-heading font-bold text-lg text-jp-hijau-tua';
 
-// L12. Ringkasan admin -- `/dashboard` (user-flow.md bagian 3.4 dan 5).
+// L12. Ringkasan admin -- `/admin` (user-flow.md bagian 3.4 dan 5).
 // Dibaca dari atas: apa yang perlu ditindaklanjuti, angka kunci, lalu
 // perjalanan batch, penolakan, alat IoT, dan batch terbaru. Polling 30 detik.
 export default function Overview() {
@@ -281,7 +281,7 @@ function AlurBatch({ alur }) {
         {alur.tahap.map((t, i) => (
           <li key={t.status} className="relative">
             <Link
-              to={`/dashboard/batch?status=${t.status}`}
+              to={`/admin/batch?status=${t.status}`}
               className="group relative h-full overflow-hidden flex items-center sm:items-start sm:flex-col gap-3 sm:gap-1 rounded-xl border border-jp-hijau-garis bg-jp-krem py-3 pl-5 pr-3 sm:pt-4 sm:pl-3 hover:border-jp-hijau-tua transition-colors"
             >
               {/* Warna tahap sebagai penanda di tepi kartu; teksnya tetap di latar terang. */}
@@ -309,7 +309,7 @@ function AlurBatch({ alur }) {
         {alur.lain.map((t) => (
           <Link
             key={t.status}
-            to={`/dashboard/batch?status=${t.status}`}
+            to={`/admin/batch?status=${t.status}`}
             className="group flex items-center gap-3 rounded-xl border border-jp-hijau-garis p-3 hover:border-jp-hijau-tua transition-colors"
           >
             <span className={`w-3 h-3 rounded-full shrink-0 ${WARNA_TAHAP[t.status]}`} aria-hidden="true" />
@@ -356,7 +356,7 @@ function Penolakan({ rejectedBy, total }) {
           ))}
         </ul>
       )}
-      <Link to="/dashboard/batch?status=rejected" className="mt-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-medium text-jp-hijau-tua underline">
+      <Link to="/admin/batch?status=rejected" className="mt-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-medium text-jp-hijau-tua underline">
         Lihat batch yang ditolak
       </Link>
     </section>
@@ -402,7 +402,7 @@ function KartuAlat({ devices, problems, ringkas, now }) {
         </p>
       )}
       <Link
-        to="/dashboard/iot"
+        to="/admin/iot"
         className="self-start inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-lg border border-jp-hijau-tua text-jp-hijau-tua text-sm font-medium hover:bg-jp-hijau-muda"
       >
         Buka gambar alat & monitoring
@@ -449,7 +449,7 @@ function RecentBatchesTable() {
         <h2 id="judul-batch-terbaru" className={judulBagian}>
           Batch terbaru
         </h2>
-        <Link to="/dashboard/batch" className="min-h-[44px] inline-flex items-center text-sm text-jp-hijau-tua underline shrink-0">
+        <Link to="/admin/batch" className="min-h-[44px] inline-flex items-center text-sm text-jp-hijau-tua underline shrink-0">
           Lihat semua
         </Link>
       </div>
@@ -505,7 +505,7 @@ function RecentBatchesTable() {
           <ul className="sm:hidden flex flex-col gap-2">
             {items.map((b) => (
               <li key={b.batchId}>
-                <Link to={`/dashboard/batch/${b.batchId}`} className="block rounded-xl border border-jp-hijau-garis bg-white p-3 hover:border-jp-hijau-tua">
+                <Link to={`/admin/batch/${b.batchId}`} className="block rounded-xl border border-jp-hijau-garis bg-white p-3 hover:border-jp-hijau-tua">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-jp-hijau-tua">#{b.tokenId}</span>
                     <span className="text-xs text-jp-hijau-sekunder">Panen {formatDate(b.harvestDate)}</span>
@@ -535,7 +535,7 @@ function RecentBatchesTable() {
                   <tr key={b.batchId} className="border-b border-jp-hijau-garis last:border-0 hover:bg-jp-krem">
                     <td className="px-4 py-2.5">
                       <span className="inline-flex flex-wrap items-center gap-2">
-                        <Link to={`/dashboard/batch/${b.batchId}`} className="text-jp-hijau-tua underline font-medium">
+                        <Link to={`/admin/batch/${b.batchId}`} className="text-jp-hijau-tua underline font-medium">
                           #{b.tokenId}
                         </Link>
                         {b.chain?.simulated && <SimulatedBadge />}

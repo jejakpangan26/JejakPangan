@@ -21,4 +21,18 @@ describe('Halaman publik', () => {
     cy.contains('[role="tab"]', 'Nomor HP').should('be.visible');
     cy.contains('[role="tab"]', 'Wallet Admin Pabrik').should('be.visible');
   });
+
+  it('halaman login mengarahkan Admin Pabrik ke pendaftaran', () => {
+    cy.kunjungi('/login');
+    cy.contains('a', 'Daftar di sini').click();
+    cy.location('pathname').should('eq', '/daftar');
+    cy.contains('h1', 'Daftar Admin Pabrik').should('be.visible');
+    cy.get('#millName').should('be.visible');
+  });
+
+  it('halaman masuk admin hanya menampilkan nomor HP', () => {
+    cy.kunjungi('/admin/masuk');
+    cy.contains('h1', 'Masuk Admin JejakPangan').should('be.visible');
+    cy.contains('[role="tab"]', 'Wallet Admin Pabrik').should('not.exist');
+  });
 });

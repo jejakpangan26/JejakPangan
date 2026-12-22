@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
+import Daftar from './pages/Daftar';
 import Verify from './pages/Verify';
 import Dashboard from './pages/Dashboard';
 import Overview from './pages/dashboard/Overview';
@@ -47,6 +48,13 @@ const LembarIlustrasi = import.meta.env.DEV
 // berbasis role `farmer`, yang sudah tidak bisa login) dihapus Chat 4 --
 // sudah tidak terjangkau lewat UI mana pun sejak Chat 3, dan bukan bagian
 // dari inventaris L01-L17.
+// Alamat lama /dashboard/... (sebelum 22 Desember 2026) dialihkan ke /admin/...
+// supaya bookmark dan tautan lama tetap bekerja.
+function AlihkanDashboard() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={`${pathname.replace(/^\/dashboard/, '/admin')}${search}`} replace />;
+}
+
 function App() {
   // Splash sekali per sesi browser, di atas rute yang tetap dimuat di bawahnya.
   // Selama splash tampil, app di bawahnya `inert` agar fokus keyboard tidak
@@ -77,6 +85,8 @@ function App() {
 
       {/* L02 */}
       <Route path="/login" element={<Login />} />
+      {/* Pendaftaran mandiri Admin Pabrik; aktif setelah disetujui Admin JejakPangan. */}
+      <Route path="/daftar" element={<Daftar />} />
 
       {/* L03 / L04 -- route ditentukan Backend (URL QR), lihat kontrak-api.md
           bagian 4 item 7: <PUBLIC_VERIFY_BASE_URL>/verify/<tokenId> */}
@@ -167,9 +177,10 @@ function App() {
         }
       />
 
-      {/* L12-L15 -- Admin Sistem (admin) */}
+      {/* L12-L15 -- Admin JejakPangan (admin), pintu masuk sendiri. */}
+      <Route path="/admin/masuk" element={<Login portal="admin" />} />
       <Route
-        path="/dashboard"
+        path="/admin"
         element={
           <ProtectedRoute allowedRoles={['admin']}>
             <Dashboard />
@@ -182,6 +193,7 @@ function App() {
         <Route path="iot" element={<MonitoringIot />} />
         <Route path="pengguna" element={<Pengguna />} />
       </Route>
+      <Route path="/dashboard/*" element={<AlihkanDashboard />} />
 
       {LembarIlustrasi && (
         <Route

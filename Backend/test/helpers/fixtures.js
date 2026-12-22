@@ -54,8 +54,9 @@ export async function siapkanAkun(app) {
     operator: await buat('TEST Admin Pabrik', 'mill_operator', null, operatorWallet.address.toLowerCase()),
   };
 
-  const loginPin = async (phone) => {
-    const res = await request(app).post('/api/v1/auth/login').send({ phone, pin: PIN });
+  // Admin JejakPangan punya pintu masuk sendiri (/auth/admin/login).
+  const loginPin = async (phone, jalur = '/api/v1/auth/login') => {
+    const res = await request(app).post(jalur).send({ phone, pin: PIN });
     if (res.status !== 200) throw new Error(`Login PIN gagal: ${JSON.stringify(res.body)}`);
     return res.body.data.token;
   };
@@ -73,7 +74,7 @@ export async function siapkanAkun(app) {
     operatorWallet,
     walletLogin: { nonce: ch.body.data.nonce, signature },
     tokens: {
-      admin: await loginPin(phones.admin),
+      admin: await loginPin(phones.admin, '/api/v1/auth/admin/login'),
       distributor: await loginPin(phones.distributor),
       operator: vr.body.data.token,
     },

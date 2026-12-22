@@ -28,7 +28,7 @@ const EVENT_LABEL = {
   burned: 'Batch di-burn (dibatalkan permanen)',
 };
 
-// L13 (detail) -- `/dashboard/batch/:batchId`, usulan (user-flow.md bagian
+// L13 (detail) -- `/admin/batch/:batchId`, usulan (user-flow.md bagian
 // 5 menyebut "Detail memakai komponen L09 dalam mode baca", tapi tidak ada
 // route detail terdaftar untuk admin sebelum sesi ini -- ditambahkan di
 // App.jsx). File terpisah dari pabrik/DetailBatch.jsx (bukan reuse
@@ -112,7 +112,7 @@ export default function DetailBatchAdmin() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Link to="/dashboard/batch" className="inline-flex items-center gap-1.5 text-sm text-jp-hijau-tua underline">
+      <Link to="/admin/batch" className="inline-flex items-center gap-1.5 text-sm text-jp-hijau-tua underline">
         <ArrowLeft className="w-4 h-4" /> Kembali ke manajemen batch
       </Link>
 

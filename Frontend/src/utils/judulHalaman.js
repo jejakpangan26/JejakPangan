@@ -17,11 +17,13 @@ const DAFTAR = [
   [/^\/pabrik\/petani\/[^/]+/, 'Ubah Petani'],
   [/^\/pabrik\/petani/, 'Daftar Petani'],
   [/^\/pabrik/, 'Antrean Pabrik'],
-  [/^\/dashboard\/batch\/[^/]+/, 'Detail Batch'],
-  [/^\/dashboard\/batch/, 'Manajemen Batch'],
-  [/^\/dashboard\/iot/, 'Monitoring IoT'],
-  [/^\/dashboard\/pengguna/, 'Pengguna'],
-  [/^\/dashboard/, 'Ringkasan'],
+  [/^\/daftar\/?$/, 'Daftar Admin Pabrik'],
+  [/^\/admin\/masuk\/?$/, 'Masuk Admin'],
+  [/^\/admin\/batch\/[^/]+/, 'Detail Batch'],
+  [/^\/admin\/batch/, 'Manajemen Batch'],
+  [/^\/admin\/iot/, 'Monitoring IoT'],
+  [/^\/admin\/pengguna/, 'Pengguna'],
+  [/^\/admin/, 'Ringkasan'],
 ];
 
 export function judulHalaman(pathname) {

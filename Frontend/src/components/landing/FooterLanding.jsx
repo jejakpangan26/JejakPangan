@@ -33,6 +33,7 @@ export default function FooterLanding() {
                 Verifikasi QR <span className="text-jp-krem/65">(segera)</span>
               </li>
               <li><Link to="/login" className={kelasTautan}>Dashboard Pabrik</Link></li>
+              <li><Link to="/daftar" className={kelasTautan}>Daftar Admin Pabrik</Link></li>
               <li><Link to="/login" className={kelasTautan}>Dashboard Distributor</Link></li>
             </ul>
           </div>

@@ -1,4 +1,4 @@
-// Bahasa admin untuk halaman Pemantauan Alat IoT (/dashboard/iot).
+// Bahasa admin untuk halaman Pemantauan Alat IoT (/admin/iot).
 //
 // Semua aturan "ini masalah apa, artinya apa, harus berbuat apa" dikumpulkan
 // di sini supaya bisa diuji tanpa browser (iotMonitor.test.js). Data mentahnya

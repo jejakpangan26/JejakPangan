@@ -76,7 +76,7 @@ export default function PanelKembaran({ alat, problems, defs, now, generatedAt, 
           <Fakta ikon={Clock}>{alat.lastSeenAt ? `Data terakhir ${relatif(alat.lastSeenAt, now)}` : 'Belum pernah mengirim data'}</Fakta>
           <Fakta ikon={Package}>
             {alat.activeBatch ? (
-              <Link to={`/dashboard/batch/${alat.activeBatch.batchId}`} className="underline">
+              <Link to={`/admin/batch/${alat.activeBatch.batchId}`} className="underline">
                 Batch #{alat.activeBatch.tokenId} sedang digiling
               </Link>
             ) : (

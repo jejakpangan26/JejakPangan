@@ -3,7 +3,8 @@ import { rateLimit } from 'express-rate-limit';
 import { getProvider, issueToken, enabledProviders } from '../auth/index.js';
 import { requireAuth } from '../middleware/auth.js';
 import { ok, fail } from '../lib/response.js';
-import { unauthorized } from '../lib/errors.js';
+import { AppError, unauthorized } from '../lib/errors.js';
+import { daftarDenganHp, daftarDenganWallet } from '../services/pendaftaran.js';
 import { query } from '../db/pool.js';
 import { logger } from '../lib/logger.js';
 
@@ -37,14 +38,36 @@ async function catatLogin(req, { userId = null, method, success, identifier = nu
   ).catch((err) => logger.warn({ err }, 'Gagal mencatat login_events'));
 }
 
-async function masuk(req, res, method, credentials) {
+// Dua pintu masuk terpisah (keputusan Hans, 22 Desember 2026):
+// - 'umum'  (/login): Admin Pabrik dan distributor.
+// - 'admin' (/admin/masuk): hanya Admin JejakPangan.
+// Akun yang masuk lewat pintu yang salah ditolak SETELAH kredensialnya
+// terbukti benar, jadi pesan ini tidak membocorkan akun mana yang ada.
+function pesanPintuSalah(portal, role) {
+  if (portal === 'admin' && role !== 'admin') {
+    return 'Akun ini bukan akun Admin JejakPangan. Masuk lewat halaman masuk biasa.';
+  }
+  if (portal !== 'admin' && role === 'admin') {
+    return 'Akun Admin JejakPangan masuk lewat halaman khusus admin (/admin/masuk).';
+  }
+  return null;
+}
+
+async function masuk(req, res, method, credentials, portal = 'umum') {
   const provider = getProvider(method);
+  const identifier = credentials.phone ?? credentials.nonce;
   let user;
   try {
     user = await provider.authenticate(credentials);
   } catch (err) {
-    await catatLogin(req, { method, success: false, identifier: credentials.phone ?? credentials.nonce });
+    await catatLogin(req, { method, success: false, identifier });
     throw err;
+  }
+
+  const pintuSalah = pesanPintuSalah(portal, user.role);
+  if (pintuSalah) {
+    await catatLogin(req, { userId: user.userId, method, success: false, identifier: user.identifier });
+    throw new AppError(403, 'WRONG_PORTAL', pintuSalah);
   }
 
   await catatLogin(req, { userId: user.userId, method, success: true, identifier: user.identifier });
@@ -68,6 +91,37 @@ authRouter.post('/auth/login', pembatasLogin, async (req, res) => {
 });
 
 // ─── Wallet / Sign-In with Ethereum (Admin Pabrik) ─────────────────────
+// Pintu khusus Admin JejakPangan (/admin/masuk). Hanya nomor HP + PIN.
+authRouter.post('/auth/admin/login', pembatasLogin, async (req, res) => {
+  const credentials = getProvider('phone_pin').parseCredentials(req.body);
+  return masuk(req, res, 'phone_pin', credentials, 'admin');
+});
+
+// ─── Pendaftaran mandiri Admin Pabrik ──────────────────────────────────
+// Akun berstatus 'pending' sampai disetujui Admin JejakPangan; tidak ada
+// token yang diterbitkan di sini.
+const pembatasDaftar = rateLimit({
+  windowMs: 60 * 60_000,
+  limit: 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (_req, res) =>
+    fail(res, 429, 'TOO_MANY_ATTEMPTS', 'Terlalu banyak pendaftaran dari jaringan ini. Coba lagi 1 jam lagi.'),
+});
+
+const PESAN_TERDAFTAR = 'Pendaftaran terkirim. Anda bisa masuk setelah disetujui Admin JejakPangan.';
+
+// getProvider() menolak (403) bila metode ini dimatikan di AUTH_PROVIDERS.
+authRouter.post('/auth/register/phone', pembatasDaftar, async (req, res) => {
+  getProvider('phone_pin');
+  return ok(res, await daftarDenganHp(req.body), PESAN_TERDAFTAR, 201);
+});
+
+authRouter.post('/auth/register/wallet', pembatasDaftar, async (req, res) => {
+  getProvider('wallet');
+  return ok(res, await daftarDenganWallet(req.body), PESAN_TERDAFTAR, 201);
+});
+
 authRouter.post('/auth/wallet/challenge', pembatasLogin, async (req, res) => {
   const challenge = await getProvider('wallet').createChallenge(req.body, { origin: req.get('origin') });
   return ok(

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Ban, CheckCircle2, ChevronLeft, ChevronRight, KeyRound, Phone, Plus, RotateCcw, Search, UserRound, Wallet, X } from 'lucide-react';
+import { Ban, CheckCircle2, ChevronLeft, ChevronRight, Clock, KeyRound, Phone, Plus, RotateCcw, Search, UserRound, Wallet, X } from 'lucide-react';
 import api, { getFieldErrors } from '../../services/api';
 import useAuthStore from '../../store/useAuthStore';
 import { formatDateTime } from '../../utils/format';
 import { relatif } from '../../utils/iotMonitor';
-import { inisial, kontakMasuk, labelPeran, METODE_MASUK, PERAN, singkatWallet, URUTAN_PERAN } from '../../utils/pengguna';
+import { inisial, kontakMasuk, labelPeran, METODE_MASUK, PERAN, singkatWallet, STATUS_AKUN, URUTAN_PERAN } from '../../utils/pengguna';
 
 // Warna avatar per peran (latar terang, teks hijau tua: kontras tetap tinggi).
 const AVATAR = {
@@ -13,15 +13,16 @@ const AVATAR = {
   admin: 'bg-jp-hijau-tua text-jp-krem',
 };
 
-// L15. Pengguna -- `/dashboard/pengguna` (user-flow.md bagian 3.4 dan 5).
-// Field tambah akun berbeda per role (instruksi sesi poin 4): mill_operator
-// butuh walletAddress, distributor/admin butuh phone+pin -- mengikuti
-// keputusan Hans (Admin Pabrik login wallet saja), bukan opsi "salah
-// satu" yang sebenarnya diizinkan backend (kontrak-api.md bagian 2.5).
+// L15. Pengguna -- `/admin/pengguna` (user-flow.md bagian 3.4 dan 5).
+// Admin Pabrik bisa dibuat di sini (wallet atau nomor HP + PIN) atau mendaftar
+// sendiri di /daftar; pendaftaran mandiri ditinjau lewat tab "Menunggu
+// persetujuan" (keputusan Hans, 22 Desember 2026).
 export default function Pengguna() {
   const currentUserId = useAuthStore((s) => s.user?.id);
 
   const [roleFilter, setRoleFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(''); // '' | 'pending'
+  const [pendingCount, setPendingCount] = useState(0);
   const [cari, setCari] = useState('');
   const [page, setPage] = useState(1);
   const [items, setItems] = useState(null);
@@ -37,16 +38,19 @@ export default function Pengguna() {
     setLoading(true);
     setError(null);
     api
-      .get('/users', { params: { page, limit: 20, role: roleFilter || undefined, q: cari.trim() || undefined } })
+      .get('/users', {
+        params: { page, limit: 20, role: roleFilter || undefined, status: statusFilter || undefined, q: cari.trim() || undefined },
+      })
       .then((response) => {
         const data = response.data?.data ?? {};
         setItems(data.items ?? []);
         setMeta(data.meta ?? null);
         if (data.roleCounts) setRoleCounts(data.roleCounts);
+        setPendingCount(data.pendingCount ?? 0);
       })
       .catch((err) => setError(err.friendlyMessage || 'Gagal memuat daftar pengguna.'))
       .finally(() => setLoading(false));
-  }, [page, roleFilter, cari]);
+  }, [page, roleFilter, statusFilter, cari]);
 
   useEffect(() => {
     const timer = setTimeout(load, cari ? 350 : 0);
@@ -60,7 +64,18 @@ export default function Pengguna() {
   };
 
   const total = roleCounts ? URUTAN_PERAN.reduce((n, r) => n + (roleCounts[r] ?? 0), 0) : null;
-  const tabs = [['', 'Semua', total], ...URUTAN_PERAN.map((r) => [r, PERAN[r].label, roleCounts?.[r] ?? null])];
+  // '__pending' = filter status, bukan peran.
+  const tabs = [
+    ['', 'Semua', total],
+    ['__pending', 'Menunggu persetujuan', pendingCount],
+    ...URUTAN_PERAN.map((r) => [r, PERAN[r].label, roleCounts?.[r] ?? null]),
+  ];
+  const pilihTab = (value) => {
+    setStatusFilter(value === '__pending' ? 'pending' : '');
+    setRoleFilter(value === '__pending' ? '' : value);
+    setPage(1);
+  };
+  const tabAktif = statusFilter === 'pending' ? '__pending' : roleFilter;
 
   return (
     <div className="flex flex-col gap-5">
@@ -68,7 +83,7 @@ export default function Pengguna() {
         <div>
           <h1 className="font-heading text-[26px] font-bold leading-tight tracking-[-0.02em] text-jp-tinta sm:text-[32px]">Pengguna</h1>
           <p className="text-sm text-jp-hijau-sekunder max-w-2xl">
-            Akun yang bisa masuk ke JejakPangan. Akun hanya dibuat oleh Admin Sistem. Petani tidak punya akun; datanya didaftarkan Admin Pabrik.
+            Akun yang bisa masuk ke JejakPangan. Distributor dan Admin JejakPangan dibuat di sini; Admin Pabrik bisa dibuat di sini atau mendaftar sendiri lalu disetujui. Petani tidak punya akun; datanya didaftarkan Admin Pabrik.
           </p>
         </div>
         <button
@@ -90,20 +105,33 @@ export default function Pengguna() {
         </div>
       )}
 
+      {pendingCount > 0 && statusFilter !== 'pending' && (
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-jp-amber bg-jp-amber-muda text-sm text-jp-hijau-tua" role="status">
+          <span className="inline-flex items-center gap-2">
+            <Clock className="w-5 h-5 shrink-0" aria-hidden="true" />
+            {pendingCount} pendaftaran Admin Pabrik menunggu persetujuan.
+          </span>
+          <button
+            type="button"
+            onClick={() => pilihTab('__pending')}
+            className="min-h-[44px] px-4 rounded-full bg-jp-hijau-tua text-jp-krem font-medium hover:opacity-90"
+          >
+            Tinjau pendaftaran
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-col gap-3">
         <div role="tablist" aria-label="Saring menurut peran" className="flex gap-1 overflow-x-auto -mx-1 px-1 pb-1">
           {tabs.map(([value, label, jumlah]) => {
-            const aktif = roleFilter === value;
+            const aktif = tabAktif === value;
             return (
               <button
                 key={value || 'semua'}
                 type="button"
                 role="tab"
                 aria-selected={aktif}
-                onClick={() => {
-                  setRoleFilter(value);
-                  setPage(1);
-                }}
+                onClick={() => pilihTab(value)}
                 className={`shrink-0 min-h-[44px] px-4 rounded-full border text-sm font-medium transition-colors ${
                   aktif ? 'bg-jp-hijau-tua text-jp-krem border-jp-hijau-tua' : 'bg-white text-jp-hijau-tua border-jp-hijau-garis hover:border-jp-hijau-tua'
                 }`}
@@ -152,7 +180,13 @@ export default function Pengguna() {
       {!error && items && items.length === 0 && !loading && (
         <div className="rounded-xl border border-dashed border-jp-hijau-garis p-8 text-center">
           <UserRound className="w-8 h-8 mx-auto text-jp-hijau-nonaktif" aria-hidden="true" />
-          <p className="mt-2 font-medium text-jp-hijau-tua">{cari ? `Tidak ada pengguna yang cocok dengan "${cari}".` : 'Belum ada pengguna untuk peran ini.'}</p>
+          <p className="mt-2 font-medium text-jp-hijau-tua">
+            {cari
+              ? `Tidak ada pengguna yang cocok dengan "${cari}".`
+              : statusFilter === 'pending'
+                ? 'Tidak ada pendaftaran yang menunggu persetujuan.'
+                : 'Belum ada pengguna untuk peran ini.'}
+          </p>
           <p className="text-sm text-jp-hijau-sekunder">{cari ? 'Periksa ejaan, atau cari dengan nomor HP/alamat wallet.' : 'Tambahkan akun dengan tombol "Tambah akun".'}</p>
         </div>
       )}
@@ -181,12 +215,21 @@ export default function Pengguna() {
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span className={`font-bold truncate ${u.isActive ? 'text-jp-hijau-tua' : 'text-jp-hijau-sekunder'}`}>{u.name}</span>
                       {u.id === currentUserId && <span className="text-[11px] font-bold text-jp-amber-teks">Anda</span>}
+                      {STATUS_AKUN[u.status] && (
+                        <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${STATUS_AKUN[u.status].kelas}`}>{STATUS_AKUN[u.status].label}</span>
+                      )}
                       {!u.isActive && (
                         <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-jp-merah-muda text-jp-merah-tanah">Nonaktif</span>
                       )}
                     </span>
                     <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-jp-hijau-sekunder">
                       <span className="font-medium text-jp-hijau-tua">{labelPeran(u.role)}</span>
+                      {u.millName && (
+                        <span>
+                          {u.millName}
+                          {u.regency ? ` · ${u.regency}` : ''}
+                        </span>
+                      )}
                       <span className="inline-flex items-center gap-1">
                         <IkonMasuk className="w-3 h-3" aria-hidden="true" />
                         {kontak.teks}
@@ -233,6 +276,8 @@ export default function Pengguna() {
         <Laci judul={panel === 'add' ? 'Tambah akun' : panel.user.name} onClose={() => setPanel(null)}>
           {panel === 'add' ? (
             <FormTambah onSaved={handleSaved} />
+          ) : STATUS_AKUN[panel.user.status] ? (
+            <TinjauPendaftaran key={panel.user.id} user={panel.user} onSaved={handleSaved} />
           ) : (
             <DetailPengguna key={panel.user.id} user={panel.user} isSelf={panel.user.id === currentUserId} onSaved={handleSaved} />
           )}
@@ -296,7 +341,7 @@ function Laci({ judul, onClose, children }) {
   );
 }
 
-const EMPTY_ADD_FORM = { name: '', role: 'mill_operator', walletAddress: '', phone: '', pin: '' };
+const EMPTY_ADD_FORM = { name: '', role: 'mill_operator', caraPabrik: 'wallet', walletAddress: '', phone: '', pin: '' };
 
 function FormTambah({ onSaved }) {
   const [form, setForm] = useState(EMPTY_ADD_FORM);
@@ -304,6 +349,8 @@ function FormTambah({ onSaved }) {
   const [generalError, setGeneralError] = useState('');
   const [saving, setSaving] = useState(false);
   const peran = PERAN[form.role];
+  // Hanya Admin Pabrik yang boleh memakai wallet; peran lain nomor HP + PIN.
+  const pakaiWallet = form.role === 'mill_operator' && form.caraPabrik === 'wallet';
 
   const ubah = (field) => (e) => {
     const value = e.target.value;
@@ -315,7 +362,7 @@ function FormTambah({ onSaved }) {
   const validate = () => {
     const next = {};
     if (!form.name.trim()) next.name = 'Nama tidak boleh kosong';
-    if (form.role === 'mill_operator') {
+    if (pakaiWallet) {
       if (!/^0x[0-9a-fA-F]{40}$/.test(form.walletAddress.trim())) {
         next.walletAddress = 'Alamat wallet tidak valid (contoh: 0x diikuti 40 karakter heksadesimal)';
       }
@@ -333,8 +380,7 @@ function FormTambah({ onSaved }) {
     if (!validate()) return;
 
     const name = form.name.trim();
-    const body =
-      form.role === 'mill_operator'
+    const body = pakaiWallet
         ? { name, role: form.role, walletAddress: form.walletAddress.trim() }
         : { name, role: form.role, phone: form.phone.trim(), pin: form.pin };
 
@@ -342,7 +388,7 @@ function FormTambah({ onSaved }) {
     try {
       await api.post('/users', body);
       onSaved(
-        form.role === 'mill_operator'
+        pakaiWallet
           ? `Akun ${name} dibuat. ${peran.label} ini sekarang bisa masuk dengan wallet ${singkatWallet(body.walletAddress)}.`
           : `Akun ${name} dibuat. ${peran.label} ini sekarang bisa masuk dengan nomor ${body.phone} dan PIN yang Anda buat. Sampaikan PIN-nya secara pribadi.`
       );
@@ -395,7 +441,29 @@ function FormTambah({ onSaved }) {
           {(props) => <input {...props} type="text" autoComplete="off" value={form.name} onChange={ubah('name')} className={inputClass(errors.name)} />}
         </Field>
 
-        {form.role === 'mill_operator' ? (
+        {form.role === 'mill_operator' && (
+          <fieldset>
+            <legend className="text-sm font-medium text-jp-hijau-tua">Cara masuk Admin Pabrik</legend>
+            <div className="mt-2 grid grid-cols-2 gap-1 rounded-full bg-jp-hijau-muda p-1">
+              {[
+                ['wallet', 'Wallet'],
+                ['phone_pin', 'Nomor HP + PIN'],
+              ].map(([nilai, label]) => (
+                <label
+                  key={nilai}
+                  className={`flex min-h-[44px] cursor-pointer items-center justify-center rounded-full px-3 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-jp-hijau-tua ${
+                    form.caraPabrik === nilai ? 'bg-white font-medium text-jp-hijau-tua shadow-sm' : 'text-jp-hijau-sekunder'
+                  }`}
+                >
+                  <input type="radio" name="caraPabrik" value={nilai} checked={form.caraPabrik === nilai} onChange={ubah('caraPabrik')} className="sr-only" />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
+        {pakaiWallet ? (
           <Field
             label="Alamat wallet"
             bantuan="Minta Admin Pabrik menyalin alamat wallet dari MetaMask (diawali 0x, 42 karakter)."
@@ -424,6 +492,141 @@ function FormTambah({ onSaved }) {
         {saving ? 'Menyimpan...' : `Buat akun ${peran.label}`}
       </button>
     </form>
+  );
+}
+
+// Tinjau pendaftaran mandiri Admin Pabrik (PATCH /users/:id/review).
+// Menunggu: setujui atau tolak dengan alasan. Ditolak: hanya dibaca;
+// pendaftar boleh mendaftar ulang dengan data yang diperbaiki.
+function TinjauPendaftaran({ user, onSaved }) {
+  const [mode, setMode] = useState('lihat'); // lihat | tolak
+  const [alasan, setAlasan] = useState('');
+  const [galatAlasan, setGalatAlasan] = useState('');
+  const [galat, setGalat] = useState('');
+  const [mengirim, setMengirim] = useState(null); // null | 'approve' | 'reject'
+  const kontak = kontakMasuk(user);
+  const menunggu = user.status === 'pending';
+
+  const kirim = async (decision) => {
+    if (decision === 'reject' && alasan.trim().length < 3) {
+      setGalatAlasan('Tulis alasan penolakan, minimal 3 karakter.');
+      return;
+    }
+    setGalat('');
+    setMengirim(decision);
+    try {
+      await api.patch(`/users/${user.id}/review`, decision === 'approve' ? { decision } : { decision, note: alasan.trim() });
+      onSaved(
+        decision === 'approve'
+          ? `Pendaftaran ${user.name} disetujui. Akun ini sekarang bisa masuk di halaman /login.`
+          : `Pendaftaran ${user.name} ditolak.`
+      );
+    } catch (err) {
+      setGalat(err.friendlyMessage || 'Gagal menyimpan keputusan.');
+    } finally {
+      setMengirim(null);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      <p className={`self-start text-xs font-bold px-2 py-1 rounded ${STATUS_AKUN[user.status].kelas}`}>{STATUS_AKUN[user.status].label}</p>
+
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl border border-jp-hijau-garis bg-white p-4 text-sm">
+        <dt className="text-jp-hijau-sekunder">Nama</dt>
+        <dd className="font-medium text-jp-hijau-tua">{user.name}</dd>
+        <dt className="text-jp-hijau-sekunder">Penggilingan</dt>
+        <dd className="font-medium text-jp-hijau-tua">{user.millName ?? '-'}</dd>
+        <dt className="text-jp-hijau-sekunder">Kab/kota</dt>
+        <dd className="font-medium text-jp-hijau-tua">{user.regency ?? '-'}</dd>
+        <dt className="text-jp-hijau-sekunder">Cara masuk</dt>
+        <dd className="font-medium text-jp-hijau-tua break-all">{kontak.teks}</dd>
+        <dt className="text-jp-hijau-sekunder">Mendaftar</dt>
+        <dd className="text-jp-hijau-tua">{formatDateTime(user.createdAt)}</dd>
+      </dl>
+
+      {!menunggu && (
+        <div className="p-3 rounded-lg border border-jp-merah-tanah bg-jp-merah-muda text-sm text-jp-merah-tanah">
+          <p className="font-medium">Ditolak {user.reviewedAt ? formatDateTime(user.reviewedAt) : ''}</p>
+          {user.reviewNote && <p className="mt-1">Alasan: {user.reviewNote}</p>}
+          <p className="mt-1 text-jp-hijau-tua">Pendaftar bisa mendaftar ulang dengan data yang diperbaiki.</p>
+        </div>
+      )}
+
+      {menunggu && (
+        <>
+          <p className="text-sm text-jp-hijau-sekunder">
+            Pastikan pendaftar benar pengelola penggilingan ini sebelum menyetujui. Setelah disetujui, akun bisa masuk dan mendaftarkan batch.
+          </p>
+
+          {galat && (
+            <div className="p-2.5 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm" role="alert">
+              {galat}
+            </div>
+          )}
+
+          {mode === 'lihat' ? (
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                disabled={mengirim !== null}
+                onClick={() => kirim('approve')}
+                className="flex-1 min-h-[48px] rounded-lg bg-jp-hijau-tua text-jp-krem font-medium disabled:opacity-70"
+              >
+                {mengirim === 'approve' ? 'Menyimpan...' : 'Setujui pendaftaran'}
+              </button>
+              <button
+                type="button"
+                disabled={mengirim !== null}
+                onClick={() => setMode('tolak')}
+                className="flex-1 min-h-[48px] rounded-lg border border-jp-merah-tanah text-jp-merah-tanah font-medium disabled:opacity-70"
+              >
+                Tolak
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <Field label="Alasan penolakan" bantuan="Disimpan sebagai catatan peninjauan." error={galatAlasan} required>
+                {(props) => (
+                  <textarea
+                    {...props}
+                    rows={3}
+                    maxLength={500}
+                    value={alasan}
+                    onChange={(e) => {
+                      setAlasan(e.target.value);
+                      setGalatAlasan('');
+                    }}
+                    className={`${inputClass(galatAlasan)} py-2`}
+                  />
+                )}
+              </Field>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  disabled={mengirim !== null}
+                  onClick={() => kirim('reject')}
+                  className="flex-1 min-h-[48px] rounded-lg bg-jp-merah-tanah text-white font-medium disabled:opacity-70"
+                >
+                  {mengirim === 'reject' ? 'Menyimpan...' : 'Tolak pendaftaran'}
+                </button>
+                <button
+                  type="button"
+                  disabled={mengirim !== null}
+                  onClick={() => {
+                    setMode('lihat');
+                    setGalatAlasan('');
+                  }}
+                  className="flex-1 min-h-[48px] rounded-lg border border-jp-hijau-garis text-jp-hijau-tua font-medium"
+                >
+                  Batal
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
