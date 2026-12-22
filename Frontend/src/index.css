@@ -147,7 +147,7 @@ body {
   }
 }
 
-/* Kontrol bawaan Leaflet (PemilihTitik) memakai putih murni dan abu-abu;
+/* Kontrol bawaan Leaflet (PemilihTitikOsm) memakai putih murni dan abu-abu;
    diganti token palet. Tile peta sendiri berasal dari OpenStreetMap. */
 .leaflet-container {
   background: var(--color-jp-hijau-garis);

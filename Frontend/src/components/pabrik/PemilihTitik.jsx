@@ -1,101 +1,52 @@
-import { useEffect, useRef } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import { lazy, Suspense, useCallback, useState } from 'react';
+import { KUNCI_GOOGLE_MAPS } from '../../utils/peta';
 
-const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const PANDANGAN_AWAL = { pusat: [-2.5, 118], zoom: 5 };
-const ZOOM_TITIK = 16;
+// Kedua peta cukup besar, jadi diunduh hanya saat form petani dibuka. Bila
+// berkasnya sendiri gagal diunduh (internet putus), form tetap harus bisa
+// dipakai, sehingga kegagalan diganti keterangan, bukan galat halaman.
+const muatOsm = () => import('./PemilihTitikOsm').catch(() => ({ default: PetaTidakTersedia }));
+const PemilihTitikOsm = lazy(muatOsm);
+const PemilihTitikGoogle = lazy(() => import('./PemilihTitikGoogle').catch(muatOsm));
 
-const bulatkan = (n) => Math.round(n * 1e6) / 1e6;
+// Diingat sampai halaman dimuat ulang, supaya form berikutnya tidak menunggu
+// kegagalan yang sama.
+let googleGagal = false;
 
-const ikonTitik = L.divIcon({
-  className: '',
-  html: '<span class="block w-6 h-6 rounded-full bg-jp-hijau-tua border-4 border-jp-amber"></span>',
-  iconSize: [24, 24],
-  iconAnchor: [12, 12],
-});
-
-// Pemilih titik di peta (Leaflet + tile OpenStreetMap). Ketuk peta untuk
-// menaruh titik, seret penanda untuk menggeser. `onChange` dipanggil hanya
-// untuk perubahan dari tangan pengguna, bukan saat `value` berubah dari luar.
+// Google Maps bila kunci tersedia, OpenStreetMap bila tidak atau bila Google
+// gagal. Titik disimpan di form, jadi tidak hilang saat peta berganti.
 export default function PemilihTitik({ value, onChange }) {
-  const wadahRef = useRef(null);
-  const petaRef = useRef(null);
-  const penandaRef = useRef(null);
-  const onChangeRef = useRef(onChange);
-  const terakhirDikirimRef = useRef(null);
+  const [pakaiGoogle, setPakaiGoogle] = useState(() => Boolean(KUNCI_GOOGLE_MAPS) && !googleGagal);
 
-  useEffect(() => {
-    onChangeRef.current = onChange;
-  });
-
-  useEffect(() => {
-    const peta = L.map(wadahRef.current, {
-      center: PANDANGAN_AWAL.pusat,
-      zoom: PANDANGAN_AWAL.zoom,
-      worldCopyJump: true,
-    });
-    L.tileLayer(TILE_URL, {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap',
-    }).addTo(peta);
-
-    peta.on('click', (e) => {
-      const p = e.latlng.wrap();
-      const titik = { lat: bulatkan(p.lat), lng: bulatkan(p.lng) };
-      terakhirDikirimRef.current = titik;
-      onChangeRef.current(titik);
-    });
-
-    petaRef.current = peta;
-    return () => {
-      peta.remove();
-      petaRef.current = null;
-      penandaRef.current = null;
-    };
+  const beralihKeOsm = useCallback(() => {
+    googleGagal = true;
+    setPakaiGoogle(false);
   }, []);
 
-  const lat = value?.lat ?? null;
-  const lng = value?.lng ?? null;
-
-  useEffect(() => {
-    const peta = petaRef.current;
-    if (!peta) return;
-
-    if (lat === null || lng === null) {
-      penandaRef.current?.remove();
-      penandaRef.current = null;
-      terakhirDikirimRef.current = null;
-      return;
-    }
-
-    if (penandaRef.current) {
-      penandaRef.current.setLatLng([lat, lng]);
-    } else {
-      const penanda = L.marker([lat, lng], { icon: ikonTitik, draggable: true, keyboard: false });
-      penanda.on('dragend', () => {
-        const p = penanda.getLatLng().wrap();
-        const titik = { lat: bulatkan(p.lat), lng: bulatkan(p.lng) };
-        terakhirDikirimRef.current = titik;
-        onChangeRef.current(titik);
-      });
-      penanda.addTo(peta);
-      penandaRef.current = penanda;
-    }
-
-    // Pusatkan hanya bila titik datang dari luar (data tersimpan), bukan dari
-    // ketukan atau seretan pengguna di peta ini.
-    const sendiri = terakhirDikirimRef.current;
-    const dariPengguna = sendiri && sendiri.lat === lat && sendiri.lng === lng;
-    if (!dariPengguna) peta.setView([lat, lng], Math.max(peta.getZoom(), ZOOM_TITIK));
-  }, [lat, lng]);
-
   return (
-    <div
-      ref={wadahRef}
-      role="application"
-      aria-label="Peta untuk menunjuk titik sawah"
-      className="h-64 sm:h-72 w-full rounded-lg border border-jp-hijau-garis overflow-hidden"
-    />
+    <>
+      <Suspense fallback={<Kotak>Memuat peta...</Kotak>}>
+        {pakaiGoogle ? (
+          <PemilihTitikGoogle value={value} onChange={onChange} onGagal={beralihKeOsm} />
+        ) : (
+          <PemilihTitikOsm value={value} onChange={onChange} />
+        )}
+      </Suspense>
+    </>
+  );
+}
+
+function PetaTidakTersedia() {
+  return (
+    <Kotak>
+      Peta gagal dimuat. Periksa koneksi internet.
+    </Kotak>
+  );
+}
+
+function Kotak({ children }) {
+  return (
+    <div className="h-64 sm:h-72 w-full px-4 rounded-lg border border-jp-hijau-garis bg-jp-hijau-muda flex items-center justify-center text-center text-sm text-jp-hijau-sekunder">
+      {children}
+    </div>
   );
 }

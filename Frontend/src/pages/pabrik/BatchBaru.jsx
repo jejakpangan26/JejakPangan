@@ -124,7 +124,7 @@ export default function BatchBaru() {
 
     const pkg = Number(form.packageSizeKg);
     if (!form.packageSizeKg || Number.isNaN(pkg) || pkg <= 0 || pkg > 100) {
-      next.packageSizeKg = 'Isi antara 0 (tidak termasuk) dan 100 kg';
+      next.packageSizeKg = 'Isi lebih dari 0, maksimal 100 kg';
     }
 
     if (form.notes.length > 500) next.notes = 'Maksimal 500 karakter';
@@ -257,27 +257,21 @@ export default function BatchBaru() {
           ) : farmerHasLetak ? (
             <div className="flex flex-col gap-3">
               <p className="min-h-[44px] px-4 py-2.5 rounded-lg border border-jp-hijau-garis bg-jp-hijau-muda text-jp-hijau-tua text-sm">
-                {alamatSawah || 'Alamat belum diisi, hanya titik peta'}
+                {alamatSawah || 'Nama desa belum diisi'}
               </p>
-              {farmerHasLocation && (
-                <LokasiSawah
-                  lat={farmer.fieldLocation.lat}
-                  lng={farmer.fieldLocation.lng}
-                  caption="Titik sawah dari data petani. Ditunjuk di peta, bukan hasil ukur GPS"
-                />
+              {farmerHasLocation ? (
+                <LokasiSawah lat={farmer.fieldLocation.lat} lng={farmer.fieldLocation.lng} />
+              ) : (
+                <p className="text-sm text-jp-hijau-tua">
+                  Titik sawah belum ada.{' '}
+                  <TautanLengkapi farmerId={farmer.farmerId}>Lengkapi lokasi di data petani</TautanLengkapi>
+                </p>
               )}
-              <p className="text-xs text-jp-hijau-sekunder">Diambil dari data petani.</p>
             </div>
           ) : (
             <div className="p-3 bg-jp-amber-muda border border-jp-amber rounded-lg text-jp-hijau-tua text-sm">
               Letak sawah petani ini belum diisi.{' '}
-              <Link
-                to={`/pabrik/petani/${encodeURIComponent(farmer.farmerId)}`}
-                state={{ returnTo: RETURN_TO }}
-                className="underline font-medium"
-              >
-                Lengkapi data petani
-              </Link>
+              <TautanLengkapi farmerId={farmer.farmerId}>Lengkapi lokasi di data petani</TautanLengkapi>
             </div>
           )}
         </Field>
@@ -357,6 +351,18 @@ export default function BatchBaru() {
         </button>
       </form>
     </PabrikLayout>
+  );
+}
+
+function TautanLengkapi({ farmerId, children }) {
+  return (
+    <Link
+      to={`/pabrik/petani/${encodeURIComponent(farmerId)}`}
+      state={{ returnTo: RETURN_TO }}
+      className="underline font-medium"
+    >
+      {children}
+    </Link>
   );
 }
 

@@ -2,6 +2,11 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
+    <!-- Backend mengirim "Referrer-Policy: no-referrer" (bawaan helmet). Tanpa
+         Referer, OpenStreetMap menolak peta ("Access blocked") dan pembatasan
+         kunci Google Maps per website tidak bisa dicek. Yang dikirim ke situs
+         lain hanya domain, bukan alamat halaman. -->
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
