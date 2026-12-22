@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getLoginDestination, halamanMasukUntuk } from './roles';
+import { getLoginDestination, halamanMasukUntuk, LABEL_KE_DASHBOARD, ROLES } from './roles';
 
 describe('getLoginDestination', () => {
   it('distributor mengikuti next yang berupa path internal', () => {
@@ -29,5 +29,11 @@ describe('halamanMasukUntuk', () => {
     for (const p of ['/pabrik', '/distributor', '/administrasi', '/', '', undefined]) {
       expect(halamanMasukUntuk(p)).toBe('/login');
     }
+  });
+});
+
+describe('LABEL_KE_DASHBOARD', () => {
+  it('ada label untuk setiap peran yang bisa masuk', () => {
+    for (const role of Object.values(ROLES)) expect(LABEL_KE_DASHBOARD[role]).toMatch(/^Ke Dashboard /);
   });
 });

@@ -2,7 +2,7 @@ import { config } from '../config.js';
 import { query, withTransaction } from '../db/pool.js';
 import { badRequest, conflict } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
-import { ambilBatch, buatAlert, catatEvent, LABEL_STATUS } from './batches.js';
+import { ambilBatch, buatAlert, catatEvent, LABEL_STATUS, labelBatch } from './batches.js';
 import { ambilFarmer } from './farmers.js';
 import { validateMetrics } from './metrics.js';
 import { publishCommand, publishState } from './mqtt.js';
@@ -37,7 +37,7 @@ const KOLOM_PARAM = Object.fromEntries(QUALITY_PARAMS.map((p) => [p.key, p.colum
 function pastikanV2(batch) {
   if (String(batch.hash_version) !== CURRENT_HASH_VERSION) {
     throw conflict(
-      `Batch #${batch.token_id} dibuat sebelum PRD v1.2 (hash v${batch.hash_version}) dan tidak bisa diproses alur baru. Daftarkan ulang sebagai batch baru.`
+      `Batch ${labelBatch(batch)} dibuat sebelum PRD v1.2 (hash v${batch.hash_version}) dan tidak bisa diproses alur baru. Daftarkan ulang sebagai batch baru.`
     );
   }
 }
@@ -45,7 +45,7 @@ function pastikanV2(batch) {
 function pastikanStatus(batch, ...status) {
   if (!status.includes(batch.status)) {
     throw conflict(
-      `Batch #${batch.token_id} berstatus "${LABEL_STATUS[batch.status] ?? batch.status}", aksi ini hanya untuk: ` +
+      `Batch ${labelBatch(batch)} berstatus "${LABEL_STATUS[batch.status] ?? batch.status}", aksi ini hanya untuk: ` +
         status.map((s) => `"${LABEL_STATUS[s]}"`).join(', '),
       { status: batch.status, allowed: status }
     );
@@ -54,7 +54,8 @@ function pastikanStatus(batch, ...status) {
 
 // ─── Pendaftaran batch oleh Admin Pabrik ───────────────────────────────
 export async function registerBatch(data, user) {
-  const farmer = await ambilFarmer(data.farmerId);
+  // Admin Pabrik hanya bisa memakai petani yang ia data sendiri.
+  const farmer = await ambilFarmer(data.farmerId, user);
   if (!farmer.is_active) throw badRequest(`Petani ${farmer.farmer_id} sudah dinonaktifkan`);
 
   // PRD F-01: lokasi sawah wajib, dan diambil dari data petani: alamat sawah
@@ -72,11 +73,16 @@ export async function registerBatch(data, user) {
   }
 
   const batch = await withTransaction(async (c) => {
+    // Nomor batch per operator (mulai 1). Kunci per operator supaya dua
+    // pendaftaran bersamaan tidak mendapat nomor yang sama; indeks unik
+    // batches_nomor_per_operator menjadi pengaman terakhir.
+    await c.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`nomor-batch:${user.id}`]);
     const { rows } = await c.query(
       `INSERT INTO batches (farmer_id, rice_variety, harvest_date, weight_kg, package_size_kg, unit_count,
                             location_lat, location_lng, notes, mill_name, partner_batch_no,
-                            registered_by, hash_version, device_id, status, queued_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'queued',now())
+                            registered_by, hash_version, device_id, status, queued_at, nomor_operator)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'queued',now(),
+               (SELECT coalesce(max(nomor_operator), 0) + 1 FROM batches WHERE registered_by = $12))
        RETURNING *`,
       [
         farmer.farmer_id,
@@ -144,7 +150,7 @@ export async function advanceQueue() {
     await catatEvent(c, {
       batchId: b.batch_id,
       eventType: 'milling_started',
-      payload: { deviceId, instruction: `Mulai giling batch #${b.token_id}` },
+      payload: { deviceId, instruction: `Mulai giling batch ${labelBatch(b)}` },
     });
     return b;
   });
@@ -311,7 +317,7 @@ export async function tryFinalize(batchUuid) {
         await buatAlert(c, {
           batchId: b.batch_id,
           alertType: 'quality_incomplete',
-          message: `Hasil IoT batch #${b.token_id} belum lengkap (${label}). Isi manual oleh QA, atau tekan "Giling Selesai" untuk memproses tanpa parameter itu.`,
+          message: `Hasil IoT batch ${labelBatch(b)} belum lengkap (${label}). Isi manual oleh QA, atau tekan "Giling Selesai" untuk memproses tanpa parameter itu.`,
         });
       }
       return {
@@ -338,7 +344,7 @@ export async function tryFinalize(batchUuid) {
       await buatAlert(c, {
         batchId: b.batch_id,
         alertType: 'batch_rejected',
-        message: `Batch #${b.token_id} ditolak: ${alasan}`,
+        message: `Batch ${labelBatch(b)} ditolak: ${alasan}`,
       });
       return { finalized: true, outcome: 'rejected', batch: hasil[0], grading };
     }
@@ -373,7 +379,7 @@ export async function tryFinalize(batchUuid) {
       await buatAlert(c, {
         batchId: b.batch_id,
         alertType: 'iot_unavailable',
-        message: `Batch #${b.token_id} diproses tanpa hasil IoT (tidak ada data ${config.IOT_RESULT_TIMEOUT_SEC} detik setelah "Giling Selesai").`,
+        message: `Batch ${labelBatch(b)} diproses tanpa hasil IoT (tidak ada data ${config.IOT_RESULT_TIMEOUT_SEC} detik setelah "Giling Selesai").`,
       });
     }
     return { finalized: true, outcome: 'passed', batch: hasil[0], grading };
@@ -418,7 +424,7 @@ export async function finalizeTimedOut() {
 /** PRD F-08: tidak ada reading masuk > 5 menit saat batch aktif. */
 export async function alertSilentSensors() {
   const { rows } = await query(
-    `SELECT b.batch_id, b.token_id, b.device_id,
+    `SELECT b.batch_id, b.token_id, b.nomor_operator, b.device_id,
             COALESCE(max(r.received_at), b.milling_started_at) AS terakhir
        FROM batches b
        LEFT JOIN iot_readings r ON r.batch_id = b.batch_id
@@ -431,7 +437,7 @@ export async function alertSilentSensors() {
     await buatAlert(null, {
       batchId: r.batch_id,
       alertType: 'sensor_silent',
-      message: `Tidak ada data sensor untuk batch #${r.token_id} (perangkat ${r.device_id ?? '-'}) lebih dari ${Math.round(
+      message: `Tidak ada data sensor untuk batch ${labelBatch(r)} (perangkat ${r.device_id ?? '-'}) lebih dari ${Math.round(
         config.IOT_SILENCE_ALERT_SEC / 60
       )} menit. Periksa gateway IoT.`,
     });
@@ -469,7 +475,7 @@ export async function queueSnapshot() {
           lastReadingAt: aktif.rows[0].reading_terakhir,
           instruction: aktif.rows[0].finish_requested_at
             ? 'Menunggu hasil akhir IoT'
-            : `Giling batch #${aktif.rows[0].token_id}. Tekan "Giling Selesai" setelah mesin berhenti.`,
+            : `Giling batch ${labelBatch(aktif.rows[0])}. Tekan "Giling Selesai" setelah mesin berhenti.`,
         }
       : null,
     queued: antre.rows,

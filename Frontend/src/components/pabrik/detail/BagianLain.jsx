@@ -209,8 +209,11 @@ export function BagianQr({ batch }) {
       <JudulSeksi id="judul-qr">QR & label</JudulSeksi>
       <div className="flex flex-col items-center gap-4">
         <div className="rounded-2xl border border-jp-hijau-garis bg-jp-putih p-3">
-          <img src={batch.qr.pngUrl} alt={`QR batch #${batch.tokenId}`} className="size-44" />
+          <img src={batch.qr.pngUrl} alt={`QR batch ID token #${batch.tokenId}`} className="size-44" />
         </div>
+        <p className="text-center text-xs text-jp-abu-teks">
+          ID token #{batch.tokenId}: nomor global di QR dan blockchain, berbeda dengan nomor batch Anda.
+        </p>
         <div className="flex w-full flex-col gap-2 sm:flex-row lg:flex-col xl:flex-row">
           <Tombol href={`${batch.qr.pngUrl}&download=true&sizeCm=5`} varian="kedua" ukuran="kecil" className="flex-1">
             <Download aria-hidden="true" className="size-4" /> Unduh PNG

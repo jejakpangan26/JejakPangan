@@ -71,19 +71,28 @@ for (const u of USERS) {
   console.log(`[ok] ${u.role.padEnd(13)} ${u.phone ?? u.wallet}  ${u.name}`);
 }
 
+// Petani demo milik Admin Pabrik demo: setiap operator hanya melihat petani
+// yang ia data sendiri.
+const { rows: pemilik } = await client.query('SELECT id FROM users WHERE wallet_address = $1', [WALLET_DEMO]);
+const operatorDemo = pemilik[0]?.id ?? null;
+
 console.log('');
 for (const f of FARMERS) {
   const ada = await client.query('SELECT farmer_id FROM farmers WHERE contact = $1', [f.contact]);
   if (ada.rows.length > 0) {
+    await client.query('UPDATE farmers SET created_by = coalesce(created_by, $2) WHERE farmer_id = $1', [
+      ada.rows[0].farmer_id,
+      operatorDemo,
+    ]);
     console.log(`[ada] petani   ${ada.rows[0].farmer_id}  ${f.name}`);
     continue;
   }
   const id = `PTN-${randomBytes(4).toString('hex').toUpperCase()}`;
   await client.query(
     `INSERT INTO farmers (farmer_id, farmer_name, contact, consent_recorded, consent_timestamp,
-                          field_lat, field_lng, region_code, village_name)
-     VALUES ($1, $2, $3, $4, CASE WHEN $4 THEN now() END, $5, $6, $7, $8)`,
-    [id, f.name, f.contact, f.consent, f.lat, f.lng, f.region, f.village]
+                          field_lat, field_lng, region_code, village_name, created_by)
+     VALUES ($1, $2, $3, $4, CASE WHEN $4 THEN now() END, $5, $6, $7, $8, $9)`,
+    [id, f.name, f.contact, f.consent, f.lat, f.lng, f.region, f.village, operatorDemo]
   );
   console.log(`[ok] petani    ${id}  ${f.name}`);
 }

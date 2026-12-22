@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
-import useAuthStore from '../store/useAuthStore';
+import useAuthStore, { KUNCI_SESI } from '../store/useAuthStore';
 import { sesiBerlaku } from '../utils/sesi';
+import { hapusWalletSesi } from './walletSesi';
 
 // Sisa sambungan Reown/WalletConnect di localStorage. Dicek dulu supaya
 // logout akun nomor HP tidak ikut mengunduh modul AppKit yang berat.
@@ -32,8 +33,35 @@ async function putuskanWallet() {
 // tertutup), lalu putus wallet di latar.
 export function keluar(alasan = 'keluar') {
   useAuthStore.getState().logout(alasan);
+  hapusWalletSesi();
   // Sengaja tidak ditunggu; putuskanWallet menangani kegagalannya sendiri.
   void putuskanWallet();
+}
+
+// Alasan keluar disimpan sementara supaya halaman login bisa menjelaskannya
+// setelah halaman dimuat ulang (state di memori ikut hilang).
+export const KUNCI_ALASAN_KELUAR = 'jp-alasan-keluar';
+let sedangKeluar = false;
+
+// Keluar untuk Admin Pabrik (keputusan Hans, 22 Desember 2026): sesi dibuang,
+// wallet diputus, lalu kembali ke splash screen di landing. Halaman dimuat
+// ulang supaya splash tampil lagi dan tidak ada state lama yang tertinggal;
+// untuk masuk lagi operator harus menghubungkan wallet dan menandatangani
+// tantangan baru sampai berhasil. Dijaga dari panggilan ganda (beberapa
+// kejadian wallet bisa datang bersamaan).
+export async function keluarKeSplash(alasan = 'keluar') {
+  if (sedangKeluar) return;
+  sedangKeluar = true;
+  useAuthStore.getState().logout(alasan);
+  hapusWalletSesi();
+  try {
+    window.sessionStorage.removeItem('jp-splash-tampil');
+    window.sessionStorage.setItem(KUNCI_ALASAN_KELUAR, alasan);
+  } catch {
+    // Storage diblokir: splash tetap tampil karena tidak pernah ditandai.
+  }
+  await putuskanWallet();
+  window.location.replace('/');
 }
 
 // Menutup sesi tepat saat batas 1 jam habis. Timer di tab latar bisa
@@ -66,4 +94,15 @@ export function useJagaSesi() {
       window.removeEventListener('pageshow', periksa);
     };
   }, [token, kedaluwarsa]);
+
+  // Sesi dipakai bersama semua tab (localStorage): keluar atau masuk di tab
+  // lain langsung berlaku di tab ini.
+  useEffect(() => {
+    const saatBerubah = (e) => {
+      if (e.key === KUNCI_SESI) useAuthStore.persist.rehydrate();
+    };
+    window.addEventListener('storage', saatBerubah);
+    return () => window.removeEventListener('storage', saatBerubah);
+  }, []);
 }
+

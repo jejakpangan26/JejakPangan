@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { FlaskConical, LogOut } from 'lucide-react';
 import useAuthStore from '../../store/useAuthStore';
-import { keluar } from '../../services/sesi';
+import { keluar, keluarKeSplash } from '../../services/sesi';
 import { useInfoChain, tampilkanLabelSimulasi } from '../../services/modeChain';
 import logo from '../../assets/logo.png';
+import DialogKonfirmasi from './DialogKonfirmasi';
 
 // Kerangka bersama layar yang perlu login: Admin Pabrik (PabrikLayout) dan
 // Admin Sistem (DashboardLayout). Bahasa visualnya mengikuti nav landing:
@@ -15,14 +17,25 @@ import logo from '../../assets/logo.png';
 // - beranda: tujuan klik logo, mis. '/pabrik'.
 // - peran: label pil di samping logo, mis. 'Pabrik'.
 // - labelMenu: aria-label navigasi, mis. 'Menu pabrik'.
-// - menu: [{ to, label, icon, end }].
+// - menu: [{ to, label, icon, end, labelPendek }]. labelPendek dipakai di
+//   navigasi bawah HP bila label terlalu panjang untuk satu baris.
 // - halamanMasuk: tujuan setelah keluar, mis. '/admin/masuk'. Bawaan '/login'.
-export default function KerangkaAplikasi({ beranda, peran, labelMenu, menu, halamanMasuk = '/login', children }) {
+// - keSplash: keluar kembali ke splash screen di landing (Admin Pabrik).
+export default function KerangkaAplikasi({ beranda, peran, labelMenu, menu, halamanMasuk = '/login', keSplash = false, children }) {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const infoChain = useInfoChain();
 
+  // Keluar selalu dikonfirmasi dulu (keputusan Hans, 22 Desember 2026).
+  const [tanyaKeluar, setTanyaKeluar] = useState(false);
+  const [sedangKeluar, setSedangKeluar] = useState(false);
+
   const handleLogout = () => {
+    if (keSplash) {
+      setSedangKeluar(true);
+      void keluarKeSplash('keluar');
+      return;
+    }
     keluar();
     navigate(halamanMasuk, { replace: true });
   };
@@ -81,7 +94,7 @@ export default function KerangkaAplikasi({ beranda, peran, labelMenu, menu, hala
             )}
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={() => setTanyaKeluar(true)}
               className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-jp-hijau-sekunder transition-colors hover:bg-jp-hijau-muda focus-visible:outline-2 focus-visible:outline-jp-amber"
               aria-label="Keluar"
               title="Keluar"
@@ -94,17 +107,30 @@ export default function KerangkaAplikasi({ beranda, peran, labelMenu, menu, hala
 
       {children}
 
+      <DialogKonfirmasi
+        terbuka={tanyaKeluar}
+        judul="Yakin ingin keluar?"
+        sibuk={sedangKeluar}
+        onYa={handleLogout}
+        onBatal={() => setTanyaKeluar(false)}
+      >
+        {keSplash
+          ? 'Sesi Anda diakhiri dan wallet diputus. Untuk masuk lagi, Anda perlu menghubungkan wallet atau memasukkan PIN.'
+          : 'Sesi Anda diakhiri. Untuk masuk lagi, Anda perlu memasukkan nomor HP dan PIN.'}
+      </DialogKonfirmasi>
+
       <nav
         aria-label={labelMenu}
         className="jp-nav fixed inset-x-0 bottom-0 z-30 flex border-t border-jp-hijau-garis/70 bg-jp-putih/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
-        {menu.map(({ to, label, icon: Icon, end }) => (
+        {menu.map(({ to, label, labelPendek, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}
             end={end}
+            aria-label={labelPendek ? label : undefined}
             className={({ isActive }) =>
-              `flex min-h-[60px] flex-1 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors ${
+              `flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors ${
                 isActive ? 'text-jp-hijau-tua' : 'text-jp-abu-teks'
               }`
             }
@@ -118,7 +144,7 @@ export default function KerangkaAplikasi({ beranda, peran, labelMenu, menu, hala
                 >
                   <Icon aria-hidden="true" className="size-5" />
                 </span>
-                {label}
+                <span className="max-w-full truncate px-1">{labelPendek ?? label}</span>
               </>
             )}
           </NavLink>

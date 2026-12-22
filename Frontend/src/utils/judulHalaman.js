@@ -22,6 +22,7 @@ const DAFTAR = [
   [/^\/admin\/batch\/[^/]+/, 'Detail Batch'],
   [/^\/admin\/batch/, 'Manajemen Batch'],
   [/^\/admin\/iot/, 'Monitoring IoT'],
+  [/^\/admin\/petani/, 'Petani'],
   [/^\/admin\/pengguna/, 'Pengguna'],
   [/^\/admin/, 'Ringkasan'],
 ];

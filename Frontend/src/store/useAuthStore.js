@@ -5,17 +5,20 @@ import { hitungKedaluwarsa, sesiBerlaku } from '../utils/sesi';
 
 // Store ini satu-satunya sumber token; api.js membacanya dari sini.
 //
-// Aturan sesi (utils/sesi.js): paling lama 1 jam, disimpan per tab di
-// sessionStorage. Refresh tetap masuk (status wallet tidak berpengaruh:
-// sesi = token server, bukan sambungan wallet), tapi menutup tab atau lewat
-// 1 jam = harus login lagi.
+// Aturan sesi (utils/sesi.js): paling lama 1 jam sejak login, disimpan di
+// localStorage sehingga tab baru dan browser yang dibuka ulang tetap masuk
+// selama sesi berlaku (keputusan Hans, 22 Desember 2026; sebelumnya per tab).
+// Sesi Admin Pabrik yang masuk dengan wallet tetap berakhir bila wallet
+// terputus (services/jagaWallet.js). Keluar di satu tab ikut mengeluarkan tab
+// lain (services/sesi.js, useJagaSesi).
 
-const KUNCI = 'jejakpangan-auth';
+export const KUNCI_SESI = 'jejakpangan-auth';
+const KUNCI = KUNCI_SESI;
 
-// Versi lama menyimpan sesi 24 jam di localStorage. Dibuang sekali, supaya
-// token lama tidak tertinggal di perangkat bersama.
+// Versi sebelumnya menyimpan sesi per tab di sessionStorage; salinannya
+// dibuang supaya tidak ada dua sumber sesi.
 try {
-  localStorage.removeItem(KUNCI);
+  sessionStorage.removeItem(KUNCI);
 } catch {
   // Storage diblokir: tidak ada yang perlu dibersihkan.
 }
@@ -57,7 +60,7 @@ const useAuthStore = create(
     }),
     {
       name: KUNCI,
-      storage: createJSONStorage(() => sessionStorage),
+      storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         user: state.user,
         token: state.token,

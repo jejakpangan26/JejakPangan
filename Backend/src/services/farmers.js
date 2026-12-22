@@ -19,14 +19,22 @@ export function bentukFarmer(f) {
     regionCode: f.region_code,
     villageName: f.village_name,
     isActive: f.is_active,
+    // Operator yang mendata; diisi hanya pada daftar untuk Admin JejakPangan.
+    recordedBy: f.pencatat_nama !== undefined ? { name: f.pencatat_nama, millName: f.pencatat_pabrik ?? null } : undefined,
     createdAt: f.created_at,
     updatedAt: f.updated_at,
   };
 }
 
-export async function ambilFarmer(farmerId) {
+// Admin Pabrik hanya mengakses petani yang ia data sendiri (keputusan Hans,
+// 22 Desember 2026); Admin JejakPangan mengakses semua. Petani operator lain
+// dijawab "tidak ditemukan" supaya keberadaannya tidak bocor.
+export async function ambilFarmer(farmerId, user = null) {
   const { rows } = await query('SELECT * FROM farmers WHERE farmer_id = $1', [farmerId]);
   if (rows.length === 0) throw notFound(`Petani ${farmerId} tidak ditemukan`);
+  if (user?.role === 'mill_operator' && rows[0].created_by !== user.id) {
+    throw notFound(`Petani ${farmerId} tidak ditemukan`);
+  }
   return rows[0];
 }
 
@@ -61,18 +69,24 @@ export async function buatFarmer(data, user) {
   throw new Error('Gagal membuat farmerId unik setelah 3 percobaan');
 }
 
-export async function daftarFarmer({ q, includeInactive }, { limit, offset }) {
+export async function daftarFarmer({ q, includeInactive }, { limit, offset }, user) {
   const syarat = [];
   const nilai = [];
-  if (!includeInactive) syarat.push('is_active');
+  if (!includeInactive) syarat.push('f.is_active');
+  if (user.role === 'mill_operator') {
+    nilai.push(user.id);
+    syarat.push(`f.created_by = $${nilai.length}`);
+  }
   if (q) {
     nilai.push(`%${q.toLowerCase()}%`);
-    syarat.push(`(lower(farmer_name) LIKE $${nilai.length} OR farmer_id ILIKE $${nilai.length} OR lower(coalesce(village_name, '')) LIKE $${nilai.length})`);
+    syarat.push(`(lower(f.farmer_name) LIKE $${nilai.length} OR f.farmer_id ILIKE $${nilai.length} OR lower(coalesce(f.village_name, '')) LIKE $${nilai.length})`);
   }
   const where = syarat.length ? `WHERE ${syarat.join(' AND ')}` : '';
 
   const { rows } = await query(
-    `SELECT f.*, count(*) OVER() AS total_baris FROM farmers f ${where}
+    `SELECT f.*, ${user.role === 'admin' ? 'u.name AS pencatat_nama, u.mill_name AS pencatat_pabrik,' : ''}
+            count(*) OVER() AS total_baris
+       FROM farmers f LEFT JOIN users u ON u.id = f.created_by ${where}
       ORDER BY f.farmer_name LIMIT $${nilai.length + 1} OFFSET $${nilai.length + 2}`,
     [...nilai, limit, offset]
   );
@@ -80,8 +94,8 @@ export async function daftarFarmer({ q, includeInactive }, { limit, offset }) {
   return { rows, total };
 }
 
-export async function ubahFarmer(farmerId, data) {
-  await ambilFarmer(farmerId);
+export async function ubahFarmer(farmerId, data, user) {
+  await ambilFarmer(farmerId, user);
 
   // Hanya kolom yang dikirim yang diubah. Waktu consent dicatat saat pertama
   // kali diberikan (tidak ikut bergeser kalau dikirim ulang), dan dikosongkan

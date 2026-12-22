@@ -1,4 +1,4 @@
-import { LayoutDashboard, Package, Gauge, Users } from 'lucide-react';
+import { LayoutDashboard, Package, Gauge, Sprout, Users } from 'lucide-react';
 import KerangkaAplikasi from '../ui/KerangkaAplikasi';
 import { HALAMAN_MASUK_ADMIN } from '../../utils/roles';
 
@@ -9,7 +9,8 @@ import { HALAMAN_MASUK_ADMIN } from '../../utils/roles';
 const NAV_ITEMS = [
   { to: '/admin', label: 'Ringkasan', icon: LayoutDashboard, end: true },
   { to: '/admin/batch', label: 'Batch', icon: Package },
-  { to: '/admin/iot', label: 'Monitoring IoT', icon: Gauge },
+  { to: '/admin/petani', label: 'Petani', icon: Sprout },
+  { to: '/admin/iot', label: 'Monitoring IoT', labelPendek: 'IoT', icon: Gauge },
   { to: '/admin/pengguna', label: 'Pengguna', icon: Users },
 ];
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Daftar from './pages/Daftar';
@@ -10,12 +10,17 @@ import ManajemenBatch from './pages/dashboard/ManajemenBatch';
 import DetailBatchAdmin from './pages/dashboard/DetailBatchAdmin';
 import MonitoringIot from './pages/dashboard/MonitoringIot';
 import Pengguna from './pages/dashboard/Pengguna';
+import PetaniAdmin from './pages/dashboard/PetaniAdmin';
 import ProtectedRoute from './components/ProtectedRoute';
 import NotFound from './pages/shared/NotFound';
 import SplashScreen from './components/splash/SplashScreen';
 import { splashPerluTampil, storageSesi, tandaiSplashTampil } from './components/splash/splashSesi';
 import { judulHalaman } from './utils/judulHalaman';
+import useAuthStore from './store/useAuthStore';
+import { sesiBerlaku } from './utils/sesi';
+import { getLoginDestination } from './utils/roles';
 import { useJagaSesi } from './services/sesi';
+import { useJagaWallet } from './services/jagaWallet';
 
 // Distributor (L05)
 import DistributorDaftarBatch from './pages/distributor/DaftarBatch';
@@ -64,12 +69,20 @@ function App() {
   const [splashTampil, setSplashTampil] = useState(
     () => window.location.pathname === '/' && splashPerluTampil(storageSesi())
   );
+  const navigate = useNavigate();
+  // Setelah splash, sesi yang masih berlaku langsung dibawa ke dashboard
+  // perannya tanpa login ulang (keputusan Hans, 22 Desember 2026). Sesi
+  // operator wallet yang walletnya terputus sudah dibuang services/jagaWallet.js
+  // selama splash tampil, jadi tidak ikut dibawa.
   const selesaiSplash = useCallback(() => {
     tandaiSplashTampil(storageSesi());
     setSplashTampil(false);
-  }, []);
+    const { role, token, kedaluwarsa } = useAuthStore.getState();
+    if (role && sesiBerlaku(token, kedaluwarsa)) navigate(getLoginDestination(role), { replace: true });
+  }, [navigate]);
 
   useJagaSesi();
+  useJagaWallet();
   const { pathname } = useLocation();
   useEffect(() => {
     document.title = judulHalaman(pathname);
@@ -191,6 +204,7 @@ function App() {
         <Route path="batch" element={<ManajemenBatch />} />
         <Route path="batch/:batchId" element={<DetailBatchAdmin />} />
         <Route path="iot" element={<MonitoringIot />} />
+        <Route path="petani" element={<PetaniAdmin />} />
         <Route path="pengguna" element={<Pengguna />} />
       </Route>
       <Route path="/dashboard/*" element={<AlihkanDashboard />} />

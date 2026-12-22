@@ -17,17 +17,29 @@ millingRouter.get('/milling/queue', requireAuth, requireRole('mill_operator', 'a
   const base = baseUrl(req);
   const bentuk = (row, extra = {}) => ({ ...bentukBatch(row, { role: req.user.role, baseUrl: base }), ...extra });
 
+  // Mesin dipakai bersama, tapi Admin Pabrik hanya melihat batch miliknya.
+  // Batch operator lain yang sedang digiling hanya dikabarkan "mesin dipakai",
+  // tanpa isinya. Posisi antrean tetap posisi di mesin (dihitung dari semua batch).
+  const milik = (row) => req.user.role !== 'mill_operator' || row.registered_by === req.user.id;
+  let active = null;
+  if (s.active && milik(s.active.row)) {
+    active = bentuk(s.active.row, {
+      readingsCount: s.active.readingsCount,
+      lastReadingAt: s.active.lastReadingAt,
+      instruction: s.active.instruction,
+    });
+  } else if (s.active) {
+    active = { milikOperatorLain: true, status: 'milling', millingStartedAt: s.active.row.milling_started_at };
+  }
+
   return ok(res, {
     deviceId: s.deviceId,
     device: { ...s.device, mqtt: mqttStatus() },
-    active: s.active
-      ? bentuk(s.active.row, {
-          readingsCount: s.active.readingsCount,
-          lastReadingAt: s.active.lastReadingAt,
-          instruction: s.active.instruction,
-        })
-      : null,
-    queued: s.queued.map((row, i) => bentuk(row, { queuePosition: i + 1 })),
+    active,
+    queued: s.queued
+      .map((row, i) => ({ row, posisi: i + 1 }))
+      .filter(({ row }) => milik(row))
+      .map(({ row, posisi }) => bentuk(row, { queuePosition: posisi })),
   });
 });
 

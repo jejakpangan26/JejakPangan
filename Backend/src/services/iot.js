@@ -5,7 +5,7 @@ import { badRequest } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { validateMetrics } from './metrics.js';
 import { QUALITY_PARAMS, SAMPLE_PARAM } from './quality.js';
-import { buatAlert, catatEvent, kondisiRef } from './batches.js';
+import { buatAlert, catatEvent, kondisiRef, labelBatch } from './batches.js';
 import { tryFinalize } from './milling.js';
 
 // Ingestion data IoT. Dipakai dua jalur yang isinya sama persis:
@@ -228,7 +228,7 @@ export async function ingestResult(deviceIdRaw, body) {
         await buatAlert(c, {
           batchId: batch.batch_id,
           alertType: 'late_iot_result',
-          message: `Hasil IoT untuk batch #${batch.token_id} datang setelah batch berstatus "${batch.status}" dan tidak dipakai.`,
+          message: `Hasil IoT untuk batch ${labelBatch(batch)} datang setelah batch berstatus "${batch.status}" dan tidak dipakai.`,
         });
       }
       return { stored: false, reason: 'batch_sudah_final', batchId: batch.batch_id, tokenId: Number(batch.token_id) };

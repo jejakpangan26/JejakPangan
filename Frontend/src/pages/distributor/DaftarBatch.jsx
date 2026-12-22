@@ -7,6 +7,7 @@ import StatusPill from '../../components/pabrik/StatusPill';
 import ErrorState from '../../components/ErrorState';
 import SimulatedBadge from '../../components/SimulatedBadge';
 import api from '../../services/api';
+import DialogKonfirmasi from '../../components/ui/DialogKonfirmasi';
 import { formatDate, formatWeight } from '../../utils/format';
 
 // Tab per status (user-flow.md L05: "tab per status"). GET /batches sudah
@@ -64,6 +65,8 @@ export default function DaftarBatch() {
     return () => clearTimeout(timer);
   }, [load]);
 
+  // Keluar selalu dikonfirmasi dulu (keputusan Hans, 22 Desember 2026).
+  const [tanyaKeluar, setTanyaKeluar] = useState(false);
   const handleLogout = () => {
     keluar();
     navigate('/login', { replace: true });
@@ -81,7 +84,7 @@ export default function DaftarBatch() {
           </div>
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={() => setTanyaKeluar(true)}
             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-jp-hijau-sekunder hover:bg-jp-hijau-muda transition-colors"
             aria-label="Keluar"
           >
@@ -89,6 +92,15 @@ export default function DaftarBatch() {
           </button>
         </div>
       </header>
+
+      <DialogKonfirmasi
+        terbuka={tanyaKeluar}
+        judul="Yakin ingin keluar?"
+        onYa={handleLogout}
+        onBatal={() => setTanyaKeluar(false)}
+      >
+        Sesi Anda diakhiri. Untuk masuk lagi, Anda perlu memasukkan nomor HP dan PIN.
+      </DialogKonfirmasi>
 
       <main className="max-w-2xl mx-auto px-4 py-5 flex flex-col gap-4">
         <div className="flex gap-2 overflow-x-auto pb-1">

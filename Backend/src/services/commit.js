@@ -2,7 +2,7 @@ import { config } from '../config.js';
 import { query, withTransaction } from '../db/pool.js';
 import { AppError, conflict } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
-import { ambilBatch, ambilFarmerUntuk, ambilFoto, buatAlert, catatEvent, LABEL_STATUS, verifyUrl } from './batches.js';
+import { ambilBatch, ambilFarmerUntuk, ambilFoto, buatAlert, catatEvent, LABEL_STATUS, labelBatch, verifyUrl } from './batches.js';
 import { chain } from './chain/index.js';
 import { v2 } from './hash/index.js';
 import { ipfs } from './ipfs/index.js';
@@ -114,7 +114,7 @@ async function catatGagal(batch, err) {
     await buatAlert(c, {
       batchId: batch.batch_id,
       alertType: 'commit_failed',
-      message: `Batch #${batch.token_id} gagal dicatat ke blockchain: ${err.message}`,
+      message: `Batch ${labelBatch(batch)} gagal dicatat ke blockchain: ${err.message}`,
     });
   }).catch((e) => logger.error({ err: e }, 'Gagal mencatat kegagalan commit'));
 }
@@ -137,11 +137,11 @@ export async function commitBatch(ref, { actorId = null, trigger = 'manual' } = 
       }
       if (batch.status !== 'iot_complete') {
         throw conflict(
-          `Batch #${batch.token_id} berstatus "${LABEL_STATUS[batch.status] ?? batch.status}" dan belum bisa dicatat ke blockchain.`
+          `Batch ${labelBatch(batch)} berstatus "${LABEL_STATUS[batch.status] ?? batch.status}" dan belum bisa dicatat ke blockchain.`
         );
       }
       if (String(batch.hash_version) !== v2.HASH_VERSION) {
-        throw conflict(`Batch #${batch.token_id} memakai hash v${batch.hash_version} (sebelum PRD v1.2) dan tidak diproses ulang.`);
+        throw conflict(`Batch ${labelBatch(batch)} memakai hash v${batch.hash_version} (sebelum PRD v1.2) dan tidak diproses ulang.`);
       }
 
       try {

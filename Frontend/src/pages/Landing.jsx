@@ -7,6 +7,9 @@ import HeroLanding from '../components/landing/HeroLanding';
 import MataRantai from '../components/landing/MataRantai';
 import FooterLanding from '../components/landing/FooterLanding';
 import { gulirKe } from '../utils/gulirHalus';
+import useAuthStore from '../store/useAuthStore';
+import { sesiBerlaku } from '../utils/sesi';
+import { getLoginDestination, LABEL_KE_DASHBOARD } from '../utils/roles';
 import PanoramaPerjalanan from '../components/landing/PanoramaPerjalanan';
 import BabPerjalanan from '../components/landing/BabPerjalanan';
 import LatarParallax from '../components/landing/LatarParallax';
@@ -28,6 +31,10 @@ const MITRA = [
 const ULANG_PER_SET = 3;
 
 export default function Landing() {
+  const role = useAuthStore((st) => st.role);
+  const token = useAuthStore((st) => st.token);
+  const kedaluwarsa = useAuthStore((st) => st.kedaluwarsa);
+  const adaSesi = Boolean(role && LABEL_KE_DASHBOARD[role] && sesiBerlaku(token, kedaluwarsa));
   const [dijeda, setDijeda] = useState(false);
   const gerak = useMemo(() => ({ dijeda, setDijeda }), [dijeda]);
 
@@ -64,8 +71,21 @@ export default function Landing() {
             <a href="#tentang" onClick={(e) => { e.preventDefault(); gulirKe('tentang'); }} className="hidden text-[15px] font-medium text-gray-900 transition-colors hover:text-jp-hijau-sekunder md:block">Tentang</a>
             <a href="#perjalanan" onClick={(e) => { e.preventDefault(); gulirKe('perjalanan'); }} className="hidden text-[15px] font-medium text-gray-900 transition-colors hover:text-jp-hijau-sekunder md:block">Cara Kerja</a>
             <a href="#mitra" onClick={(e) => { e.preventDefault(); gulirKe('mitra'); }} className="hidden text-[15px] font-medium text-gray-900 transition-colors hover:text-jp-hijau-sekunder md:block">Mitra</a>
-            <Link to="/login" className="inline-flex h-11 items-center rounded-full bg-jp-amber px-6 text-[15px] font-semibold text-jp-hijau-tua transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jp-hijau-tua sm:h-12">
-              Masuk
+            {/* Sesi masih aktif (mis. menekan Back dari dashboard): langsung ke
+                dashboard perannya. Sesi wallet yang terputus sudah diakhiri
+                services/jagaWallet.js, jadi tombol kembali menjadi "Masuk". */}
+            <Link
+              to={adaSesi ? getLoginDestination(role) : '/login'}
+              className="inline-flex h-11 items-center rounded-full bg-jp-amber px-6 text-[15px] font-semibold text-jp-hijau-tua transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jp-hijau-tua sm:h-12"
+            >
+              {adaSesi ? (
+                <>
+                  <span className="sm:hidden">Dashboard</span>
+                  <span className="hidden sm:inline">{LABEL_KE_DASHBOARD[role]}</span>
+                </>
+              ) : (
+                'Masuk'
+              )}
             </Link>
           </div>
         </div>

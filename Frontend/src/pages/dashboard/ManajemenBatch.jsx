@@ -8,6 +8,7 @@ import DialogQr from '../../components/DialogQr';
 import api from '../../services/api';
 import { formatDate, formatWeight } from '../../utils/format';
 import { getQualityClassLabel } from '../../utils/qualityClass';
+import { keteranganOperator, penggilinganBatch } from '../../utils/nomorBatch';
 import { STATUS_LABEL } from '../../utils/batchStatus';
 
 const VARIETY_FALLBACK = ['IR64', 'Ciherang', 'Pandan Wangi', 'Rojolele', 'Mentik Wangi', 'Lainnya'];
@@ -200,6 +201,10 @@ export default function ManajemenBatch() {
                     <StatusPill status={batch.status} label={batch.statusLabel} />
                     {batch.chain?.simulated && <SimulatedBadge />}
                   </div>
+                  <p className="mb-1 text-xs text-jp-hijau-sekunder">
+                    {penggilinganBatch(batch) ?? 'Penggilingan belum diisi'}
+                    {keteranganOperator(batch) ? ` · ${keteranganOperator(batch)}` : ''}
+                  </p>
                   <p className="text-sm text-jp-hijau-sekunder">
                     {batch.riceVariety} · {formatDate(batch.harvestDate)} · {formatWeight(batch.weightKg)}
                   </p>
@@ -231,6 +236,7 @@ export default function ManajemenBatch() {
               <thead>
                 <tr className="border-b border-jp-hijau-garis text-left">
                   <th className="px-3 py-2 text-xs font-medium text-jp-hijau-sekunder">Batch</th>
+                  <th className="px-3 py-2 text-xs font-medium text-jp-hijau-sekunder">Penggilingan / Operator</th>
                   <th className="px-3 py-2 text-xs font-medium text-jp-hijau-sekunder">Varietas</th>
                   <th className="px-3 py-2 text-xs font-medium text-jp-hijau-sekunder">Status</th>
                   <th className="px-3 py-2 text-xs font-medium text-jp-hijau-sekunder">Panen</th>
@@ -247,6 +253,12 @@ export default function ManajemenBatch() {
                         #{batch.tokenId}
                       </Link>
                       {batch.chain?.simulated && <span className="ml-1.5 inline-block align-middle"><SimulatedBadge /></span>}
+                    </td>
+                    <td className="px-3 py-2">
+                      <p className={penggilinganBatch(batch) ? 'font-medium text-jp-hijau-tua' : 'text-jp-hijau-sekunder'}>
+                        {penggilinganBatch(batch) ?? 'Belum diisi'}
+                      </p>
+                      <p className="text-xs text-jp-hijau-sekunder">{keteranganOperator(batch) ?? 'Operator tidak tercatat'}</p>
                     </td>
                     <td className="px-3 py-2 text-jp-hijau-tua">{batch.riceVariety}</td>
                     <td className="px-3 py-2">

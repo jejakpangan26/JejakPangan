@@ -44,11 +44,21 @@ export function kondisiRef(ref) {
   return null;
 }
 
+// Nomor batch yang tampil ke Admin Pabrik: nomor urut per operator (mulai 1).
+// token_id tetap nomor global untuk QR, blockchain, dan hash; batch lama tanpa
+// nomor_operator memakai token_id.
+export const labelBatch = (b) => `#${b.nomor_operator ?? b.token_id}`;
+
 export async function ambilBatch(ref, client = null) {
   const k = kondisiRef(ref);
   if (!k) throw notFound(`Batch ${ref} tidak ditemukan`);
   const q = client ? client.query.bind(client) : query;
-  const { rows } = await q(`SELECT * FROM batches WHERE ${k.sql}`, [k.value]);
+  const { rows } = await q(
+    `SELECT b.*, u.name AS operator_nama, u.mill_name AS operator_pabrik
+       FROM batches b LEFT JOIN users u ON u.id = b.registered_by
+      WHERE b.${k.sql}`,
+    [k.value]
+  );
   if (rows.length === 0) throw notFound(`Batch ${ref} tidak ditemukan`);
   return rows[0];
 }
@@ -107,8 +117,15 @@ export async function posisiAntrean(batch) {
 }
 
 /** Siapa boleh melihat detail batch ini. */
+// Admin Pabrik hanya melihat batch yang ia daftarkan sendiri (keputusan Hans,
+// 22 Desember 2026). Batch operator lain dijawab "tidak ditemukan", bukan
+// "ditolak", supaya keberadaannya tidak bocor.
 export function pastikanBolehLihat(batch, user) {
-  if (user.role === 'admin' || user.role === 'mill_operator') return;
+  if (user.role === 'admin') return;
+  if (user.role === 'mill_operator') {
+    if (batch.registered_by === user.id) return;
+    throw notFound('Batch tidak ditemukan');
+  }
   if (user.role === 'distributor' && (STATUS_TERCATAT.includes(batch.status) || batch.rejection_source === 'distributor')) {
     return;
   }
@@ -146,6 +163,13 @@ export function bentukBatch(b, { role = null, farmer = null, photos = null, queu
   return {
     batchId: b.batch_id,
     tokenId,
+    // Nomor tampilan per Admin Pabrik; null untuk batch lama.
+    nomorOperator: b.nomor_operator ?? null,
+    // Siapa yang mendaftarkan; hanya untuk Admin JejakPangan.
+    operator:
+      role === 'admin' && b.registered_by
+        ? { id: b.registered_by, name: b.operator_nama ?? null, millName: b.operator_pabrik ?? null }
+        : undefined,
     farmerId: b.farmer_id,
     farmer: farmer
       ? {
@@ -268,7 +292,12 @@ export async function daftarBatch({ status, riceVariety, farmerId, dariTanggal, 
   if (farmerId) tambah('b.farmer_id = ?', farmerId);
   if (dariTanggal) tambah('b.harvest_date >= ?', dariTanggal);
   if (sampaiTanggal) tambah('b.harvest_date <= ?', sampaiTanggal);
-  if (q) tambah(`(b.token_id::text = ? OR lower(coalesce(f.farmer_name, b.farmer_name, '')) LIKE '%' || lower(?) || '%')`, q);
+  // Admin Pabrik mencari dengan nomor yang ia lihat (nomor per operator).
+  const kolomNomor = user.role === 'mill_operator' ? 'b.nomor_operator' : 'b.token_id';
+  if (q) tambah(`(${kolomNomor}::text = ? OR lower(coalesce(f.farmer_name, b.farmer_name, '')) LIKE '%' || lower(?) || '%')`, q);
+
+  // Admin Pabrik hanya melihat batch miliknya.
+  if (user.role === 'mill_operator') tambah('b.registered_by = ?', user.id);
 
   // Distributor hanya melihat batch yang sudah tercatat dan siap diterima,
   // plus yang pernah ia tolak. Pembatasan dipaksakan di server.
@@ -281,9 +310,11 @@ export async function daftarBatch({ status, riceVariety, farmerId, dariTanggal, 
   const { rows } = await query(
     `SELECT b.*, f.farmer_name AS f_farmer_name, f.village_name AS f_village_name,
             f.region_code AS f_region_code, f.consent_recorded AS f_consent,
+            u.name AS operator_nama, u.mill_name AS operator_pabrik,
             count(*) OVER() AS total_baris
        FROM batches b
        LEFT JOIN farmers f ON f.farmer_id = b.farmer_id
+       LEFT JOIN users u ON u.id = b.registered_by
        ${where}
       ORDER BY b.created_at DESC
       LIMIT $${nilai.length + 1} OFFSET $${nilai.length + 2}`,

@@ -7,6 +7,7 @@ import { kelasInput } from '../components/login/kelasInput';
 import api, { getFieldErrors } from '../services/api';
 import { getLoginDestination } from '../utils/roles';
 import { sesiBerlaku } from '../utils/sesi';
+import { KUNCI_ALASAN_KELUAR } from '../services/sesi';
 
 // Reown AppKit berat. Dimuat hanya saat tab wallet dibuka, supaya bundel
 // utama (termasuk halaman verifikasi publik /verify) tidak ikut memuatnya.
@@ -78,11 +79,23 @@ export default function Login({ portal = 'umum' }) {
   const role = useAuthStore((state) => state.role);
   const kedaluwarsa = useAuthStore((state) => state.kedaluwarsa);
   const alasanKeluar = useAuthStore((state) => state.alasanKeluar);
+  // Dibaca sekali dari sessionStorage: keluarKeSplash memuat ulang halaman,
+  // jadi alasan di memori sudah hilang.
+  const [walletTerputus] = useState(() => {
+    try {
+      const alasan = window.sessionStorage.getItem(KUNCI_ALASAN_KELUAR);
+      window.sessionStorage.removeItem(KUNCI_ALASAN_KELUAR);
+      return alasan === 'wallet-terputus';
+    } catch {
+      return false;
+    }
+  });
 
   // GET /auth/methods menentukan tab mana yang ditampilkan (L02: "hanya
   // menampilkan metode yang aktif"). null = masih memuat.
   const [methods, setMethods] = useState(null);
-  const [activeTab, setActiveTab] = useState('phone_pin');
+  // Sesi berakhir karena wallet terputus: langsung buka tab wallet.
+  const [activeTab, setActiveTab] = useState(() => (walletTerputus && !pintuAdmin ? 'wallet' : 'phone_pin'));
 
   useEffect(() => {
     let mounted = true;
@@ -228,6 +241,12 @@ export default function Login({ portal = 'umum' }) {
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {walletTerputus && (
+            <div role="status" className="mt-6 p-3 bg-jp-amber-muda border border-jp-amber rounded-xl text-jp-hijau-tua text-sm">
+              Wallet terputus, jadi sesi Admin Pabrik diakhiri. Hubungkan wallet lagi untuk masuk.
             </div>
           )}
 

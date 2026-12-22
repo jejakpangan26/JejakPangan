@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAppKitAccount, useDisconnect } from '@reown/appkit/react';
 import { appKit } from '../../services/walletKit';
 import { useWalletBrowser } from '../../services/walletBrowser';
+import { catatWalletSesi } from '../../services/walletSesi';
+import DialogKonfirmasi from '../ui/DialogKonfirmasi';
 import api from '../../services/api';
 import useAuthStore from '../../store/useAuthStore';
 import { getLoginDestination } from '../../utils/roles';
@@ -246,7 +248,8 @@ export default function LoginWallet({ next, daftar = null, onTerdaftar, nonaktif
 
   // Tantangan -> tanda tangan -> verifikasi, sama untuk kedua jalur.
   // `tandaTangani(hex)` mengirim personal_sign lewat wallet yang dipakai.
-  const tandaTanganiDanMasuk = async ({ aktif, alamat, tandaTangani }) => {
+  // `sumber`: { jalur: 'browser' | 'hp', idWallet } untuk services/jagaWallet.js.
+  const tandaTanganiDanMasuk = async ({ aktif, alamat, tandaTangani, sumber }) => {
     ubahFase('challenge');
     let tantangan;
     try {
@@ -317,6 +320,7 @@ export default function LoginWallet({ next, daftar = null, onTerdaftar, nonaktif
     ubahFase('done');
     tandaiMulai(false);
     setCredentials(data.user, data.token);
+    if (sumber) catatWalletSesi({ ...sumber, alamat });
     navigate(getLoginDestination(data.user.role, next), { replace: true });
   };
 
@@ -358,6 +362,7 @@ export default function LoginWallet({ next, daftar = null, onTerdaftar, nonaktif
       aktif,
       alamat,
       tandaTangani: (hex) => wallet.provider.request({ method: 'personal_sign', params: [hex, alamat] }),
+      sumber: { jalur: 'browser', idWallet: wallet.id },
     });
   };
 
@@ -385,6 +390,7 @@ export default function LoginWallet({ next, daftar = null, onTerdaftar, nonaktif
       // Argumen kedua = jaringan sesi WalletConnect tempat akun ini disetujui
       // (UniversalProvider.request(args, chain)); diabaikan provider lain.
       tandaTangani: (hex) => provider.request({ method: 'personal_sign', params: [hex, akun.alamat] }, akun.chain),
+      sumber: { jalur: 'hp' },
     });
   };
 
@@ -501,7 +507,10 @@ export default function LoginWallet({ next, daftar = null, onTerdaftar, nonaktif
     ubahFase('idle');
   };
 
+  // Memutus wallet dikonfirmasi dulu (keputusan Hans, 22 Desember 2026).
+  const [tanyaPutus, setTanyaPutus] = useState(false);
   const putuskanHp = async () => {
+    setTanyaPutus(false);
     setGalat(null);
     try {
       await disconnect();
@@ -599,7 +608,7 @@ export default function LoginWallet({ next, daftar = null, onTerdaftar, nonaktif
           </span>
           <button
             type="button"
-            onClick={putuskanHp}
+            onClick={() => setTanyaPutus(true)}
             className="min-h-[44px] px-2 text-jp-hijau-tua underline font-medium"
           >
             Putuskan
@@ -649,6 +658,16 @@ export default function LoginWallet({ next, daftar = null, onTerdaftar, nonaktif
           Batalkan
         </button>
       )}
+
+      <DialogKonfirmasi
+        terbuka={tanyaPutus}
+        judul="Putuskan wallet HP?"
+        labelYa="Ya, putuskan"
+        onYa={putuskanHp}
+        onBatal={() => setTanyaPutus(false)}
+      >
+        Sambungan ke wallet di HP diputus. Untuk {modeDaftar ? 'mendaftar' : 'masuk'} lagi, Anda perlu memindai kode QR dan menyetujuinya di wallet.
+      </DialogKonfirmasi>
 
       <details className="text-sm text-jp-hijau-sekunder">
         <summary className="cursor-pointer min-h-[44px] flex items-center text-jp-hijau-tua font-medium">

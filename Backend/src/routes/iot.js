@@ -9,7 +9,7 @@ import { query } from '../db/pool.js';
 import { loadDefinitions } from '../services/metrics.js';
 import { activeBatchFor, ingestReading, ingestResult, ingestStatus } from '../services/iot.js';
 import { ambilMonitor } from '../services/iotMonitor.js';
-import { ambilBatch } from '../services/batches.js';
+import { ambilBatch, pastikanBolehLihat } from '../services/batches.js';
 import { mqttStatus } from '../services/mqtt.js';
 import { config } from '../config.js';
 
@@ -66,6 +66,7 @@ iotRouter.get('/iot/devices/:deviceId/state', requireIotKey, async (req, res) =>
 // ─── Pemantauan (dashboard admin & Admin Pabrik) ───────────────────────
 iotRouter.get('/iot/readings/:batchId', requireAuth, PEMANTAU, async (req, res) => {
   const batch = await ambilBatch(req.params.batchId);
+  pastikanBolehLihat(batch, req.user);
   const page = parseOrThrow(paginationSchema, req.query);
   const { limit, offset } = toOffset(page);
 
@@ -92,6 +93,7 @@ iotRouter.get('/iot/readings/:batchId', requireAuth, PEMANTAU, async (req, res) 
 
 iotRouter.get('/iot/results/:batchId', requireAuth, PEMANTAU, async (req, res) => {
   const batch = await ambilBatch(req.params.batchId);
+  pastikanBolehLihat(batch, req.user);
   const { rows } = await query(
     `SELECT * FROM iot_results WHERE batch_id = $1 ORDER BY received_at DESC LIMIT 50`,
     [batch.batch_id]
@@ -113,12 +115,23 @@ iotRouter.get('/iot/results/:batchId', requireAuth, PEMANTAU, async (req, res) =
   );
 });
 
-iotRouter.get('/iot/status', requireAuth, PEMANTAU, async (_req, res) => {
+iotRouter.get('/iot/status', requireAuth, PEMANTAU, async (req, res) => {
+  // Admin Pabrik: batch aktif dan alert hanya miliknya (plus alert alat).
+  const operator = req.user.role === 'mill_operator' ? req.user.id : null;
   const [perangkat, aktif, orphan, alert] = await Promise.all([
     query(`SELECT * FROM iot_devices ORDER BY device_id`),
-    query(`SELECT batch_id, token_id, device_id, milling_started_at FROM batches WHERE status = 'milling'`),
+    query(
+      `SELECT batch_id, token_id, nomor_operator, device_id, milling_started_at FROM batches
+        WHERE status = 'milling' AND ($1::uuid IS NULL OR registered_by = $1)`,
+      [operator]
+    ),
     query(`SELECT count(*)::int AS n FROM orphan_readings WHERE received_at > now() - interval '24 hours'`),
-    query(`SELECT count(*)::int AS n FROM alerts WHERE acknowledged_at IS NULL`),
+    query(
+      `SELECT count(*)::int AS n FROM alerts a LEFT JOIN batches b ON b.batch_id = a.batch_id
+        WHERE a.acknowledged_at IS NULL AND b.status IS DISTINCT FROM 'burned'
+          AND ($1::uuid IS NULL OR a.batch_id IS NULL OR b.registered_by = $1)`,
+      [operator]
+    ),
   ]);
 
   // PRD F-08: tidak ada kabar lebih dari 5 menit dianggap offline, apa pun
@@ -140,7 +153,13 @@ iotRouter.get('/iot/status', requireAuth, PEMANTAU, async (_req, res) => {
     devices,
     anyOnline: devices.some((d) => d.online),
     mqtt: mqttStatus(),
-    activeBatches: aktif.rows.map((b) => ({ batchId: b.batch_id, tokenId: Number(b.token_id), deviceId: b.device_id, millingStartedAt: b.milling_started_at })),
+    activeBatches: aktif.rows.map((b) => ({
+      batchId: b.batch_id,
+      tokenId: Number(b.token_id),
+      nomorOperator: b.nomor_operator ?? null,
+      deviceId: b.device_id,
+      millingStartedAt: b.milling_started_at,
+    })),
     orphanReadings24h: orphan.rows[0].n,
     unacknowledgedAlerts: alert.rows[0].n,
   });
@@ -159,13 +178,16 @@ iotRouter.get('/alerts', requireAuth, PEMANTAU, async (req, res) => {
   const { limit, offset } = toOffset(page);
 
   // Alert milik batch yang di-burn (mis. batch uji gladi) tidak ditampilkan.
+  // Admin Pabrik hanya melihat alert batch miliknya dan alert alat (tanpa batch).
+  const operator = req.user.role === 'mill_operator';
   const { rows } = await query(
-    `SELECT a.*, b.token_id, count(*) OVER() AS total_baris
+    `SELECT a.*, b.token_id, b.nomor_operator, count(*) OVER() AS total_baris
        FROM alerts a LEFT JOIN batches b ON b.batch_id = a.batch_id
       WHERE b.status IS DISTINCT FROM 'burned'
       ${unacknowledged === 'true' ? 'AND a.acknowledged_at IS NULL' : ''}
+      ${operator ? 'AND (a.batch_id IS NULL OR b.registered_by = $3)' : ''}
       ORDER BY a.created_at DESC LIMIT $1 OFFSET $2`,
-    [limit, offset]
+    operator ? [limit, offset, req.user.id] : [limit, offset]
   );
   const total = rows.length > 0 ? Number(rows[0].total_baris) : 0;
 
@@ -174,6 +196,7 @@ iotRouter.get('/alerts', requireAuth, PEMANTAU, async (req, res) => {
       id: Number(a.id),
       batchId: a.batch_id,
       tokenId: a.token_id === null ? null : Number(a.token_id),
+      nomorOperator: a.nomor_operator ?? null,
       alertType: a.alert_type,
       metricKey: a.metric_key,
       actualValue: a.actual_value === null ? null : Number(a.actual_value),
@@ -189,9 +212,13 @@ iotRouter.get('/alerts', requireAuth, PEMANTAU, async (req, res) => {
 iotRouter.post('/alerts/:id/acknowledge', requireAuth, PEMANTAU, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) return ok(res, null, 'Alert tidak ditemukan.');
   const { rows } = await query(
-    `UPDATE alerts SET acknowledged_at = now(), acknowledged_by = $2
-      WHERE id = $1 AND acknowledged_at IS NULL RETURNING id, acknowledged_at`,
-    [req.params.id, req.user.id]
+    `UPDATE alerts a SET acknowledged_at = now(), acknowledged_by = $2
+      WHERE a.id = $1 AND a.acknowledged_at IS NULL
+        -- Admin Pabrik hanya boleh menandai alert batch miliknya atau alert alat.
+        AND ($3::boolean IS FALSE OR a.batch_id IS NULL
+             OR EXISTS (SELECT 1 FROM batches b WHERE b.batch_id = a.batch_id AND b.registered_by = $2))
+      RETURNING a.id, a.acknowledged_at`,
+    [req.params.id, req.user.id, req.user.role === 'mill_operator']
   );
   if (rows.length === 0) return ok(res, null, 'Alert tidak ditemukan atau sudah pernah ditandai.');
   return ok(res, { id: Number(rows[0].id), acknowledgedAt: rows[0].acknowledged_at }, 'Alert ditandai sudah dilihat.');

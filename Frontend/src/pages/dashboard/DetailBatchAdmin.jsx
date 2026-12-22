@@ -7,6 +7,7 @@ import SimulatedBadge from '../../components/SimulatedBadge';
 import QrBatch from '../../components/QrBatch';
 import api from '../../services/api';
 import { formatDate, formatDateTime, formatWeight, formatNumber } from '../../utils/format';
+import { keteranganOperator, penggilinganBatch } from '../../utils/nomorBatch';
 import { getQualityClassLabel, QUALITY_PARAM_FALLBACK, paramDefsUntuk } from '../../utils/qualityClass';
 
 const EVENT_LABEL = {
@@ -124,6 +125,10 @@ export default function DetailBatchAdmin() {
             </h1>
             <StatusPill status={batch.status} label={batch.statusLabel} />
             {batch.chain?.simulated && <SimulatedBadge />}
+            <p className="w-full text-sm text-jp-hijau-sekunder">
+              Penggilingan: <span className="font-medium text-jp-hijau-tua">{penggilinganBatch(batch) ?? 'belum diisi'}</span>
+              {' · '}Operator: <span className="font-medium text-jp-hijau-tua">{keteranganOperator(batch) ?? 'tidak tercatat'}</span>
+            </p>
           </div>
           <button
             type="button"

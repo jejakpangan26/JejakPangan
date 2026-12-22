@@ -46,3 +46,10 @@ export const HALAMAN_MASUK_ADMIN = '/admin/masuk';
 export function halamanMasukUntuk(pathname) {
   return /^\/admin(\/|$)/.test(pathname ?? '') ? HALAMAN_MASUK_ADMIN : HALAMAN_MASUK;
 }
+
+// Tombol di landing selama sesi masih aktif (keputusan Hans, 22 Desember 2026).
+export const LABEL_KE_DASHBOARD = {
+  [ROLES.MILL_OPERATOR]: 'Ke Dashboard Operator',
+  [ROLES.ADMIN]: 'Ke Dashboard Admin',
+  [ROLES.DISTRIBUTOR]: 'Ke Dashboard Distributor',
+};

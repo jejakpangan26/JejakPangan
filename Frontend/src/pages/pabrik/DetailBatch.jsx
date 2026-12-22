@@ -20,6 +20,7 @@ import api from '../../services/api';
 import { useModeChain, perluPenandaSimulasi } from '../../services/modeChain';
 import { formatDate, formatWeight } from '../../utils/format';
 import { QUALITY_PARAM_FALLBACK } from '../../utils/qualityClass';
+import { nomorBatch } from '../../utils/nomorBatch';
 import { adaAksi } from '../../utils/detailBatch';
 
 const POLL_MS = 10_000;
@@ -137,7 +138,7 @@ export default function DetailBatch() {
 
   return (
     <PabrikLayout
-      title={`Batch #${batch.tokenId}`}
+      title={`Batch ${nomorBatch(batch)}`}
       kembali={KEMBALI}
       judulTambahan={
         <>

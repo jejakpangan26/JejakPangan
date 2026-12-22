@@ -29,7 +29,7 @@ export default function PabrikLayout({
   const kelasLebar = lebar === 'sempit' ? 'max-w-2xl' : 'max-w-6xl';
 
   return (
-    <KerangkaAplikasi beranda="/pabrik" peran="Pabrik" labelMenu="Menu pabrik" menu={NAV_ITEMS}>
+    <KerangkaAplikasi beranda="/pabrik" peran="Pabrik" labelMenu="Menu pabrik" menu={NAV_ITEMS} keSplash>
       <main className={`mx-auto ${kelasLebar} px-4 pt-6 pb-10 sm:px-6 sm:pt-8`}>
         {kembali && (
           <Link

@@ -46,15 +46,15 @@ farmersRouter.post('/farmers', requireAuth, AKSES, async (req, res) => {
 farmersRouter.get('/farmers', requireAuth, AKSES, async (req, res) => {
   const page = parseOrThrow(paginationSchema, req.query);
   const filter = parseOrThrow(skemaCari, req.query);
-  const { rows, total } = await daftarFarmer(filter, toOffset(page));
+  const { rows, total } = await daftarFarmer(filter, toOffset(page), req.user);
   return ok(res, { items: rows.map(bentukFarmer), meta: buildMeta(page, total) });
 });
 
 farmersRouter.get('/farmers/:farmerId', requireAuth, AKSES, async (req, res) => {
-  return ok(res, bentukFarmer(await ambilFarmer(req.params.farmerId)));
+  return ok(res, bentukFarmer(await ambilFarmer(req.params.farmerId, req.user)));
 });
 
 farmersRouter.patch('/farmers/:farmerId', requireAuth, AKSES, async (req, res) => {
   const data = parseOrThrow(skemaUbah, req.body);
-  return ok(res, bentukFarmer(await ubahFarmer(req.params.farmerId, data)), 'Data petani diperbarui');
+  return ok(res, bentukFarmer(await ubahFarmer(req.params.farmerId, data, req.user)), 'Data petani diperbarui');
 });

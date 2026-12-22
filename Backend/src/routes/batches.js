@@ -143,8 +143,8 @@ batchesRouter.post('/batches', requireAuth, requireRole(...OPERATOR), async (req
     res,
     { ...(await detail(req, batch)), started },
     started
-      ? `Batch #${batch.token_id} dijalankan. Mulai giling sekarang.`
-      : `Mesin sedang menggiling batch lain. Batch #${batch.token_id} masuk antrean.`,
+      ? `Batch ${svc.labelBatch(batch)} dijalankan. Mulai giling sekarang.`
+      : `Mesin sedang menggiling batch lain. Batch ${svc.labelBatch(batch)} masuk antrean.`,
     201
   );
 });
@@ -175,6 +175,7 @@ batchesRouter.post(
   unggahFoto.array('photos', MAKS_FOTO_PER_BATCH),
   async (req, res) => {
     const batch = await svc.ambilBatch(req.params.id);
+    svc.pastikanBolehLihat(batch, req.user);
     // Foto ikut masuk metadata IPFS yang dikunci on-chain, jadi harus diunggah
     // sebelum batch dicatat.
     if (!['queued', 'milling', 'iot_complete'].includes(batch.status) || batch.metadata_cid) {
@@ -241,7 +242,13 @@ function bentukFinalisasi(f) {
   };
 }
 
+// Aksi operator hanya untuk batch milik operator itu (admin: semua).
+async function pastikanMilik(req) {
+  svc.pastikanBolehLihat(await svc.ambilBatch(req.params.id), req.user);
+}
+
 batchesRouter.post('/batches/:id/milling/finish', requireAuth, requireRole(...OPERATOR), async (req, res) => {
+  await pastikanMilik(req);
   const f = await requestFinish(req.params.id, req.user);
   const batch = await svc.ambilBatch(req.params.id);
   const pesan = f.finalized
@@ -256,6 +263,7 @@ batchesRouter.post('/batches/:id/milling/finish', requireAuth, requireRole(...OP
 // sosoh, benda asing), dan butir beras yang diuji bila IoT tidak mengirimnya.
 batchesRouter.patch('/batches/:id/quality', requireAuth, requireRole(...OPERATOR), async (req, res) => {
   const params = parseOrThrow(skemaMutu, req.body);
+  await pastikanMilik(req);
   const f = await inputQuality(req.params.id, params, req.user);
   const batch = await svc.ambilBatch(req.params.id);
   return ok(res, { ...(await detail(req, batch)), finalization: bentukFinalisasi(f) }, 'Parameter mutu disimpan.');
@@ -263,13 +271,15 @@ batchesRouter.patch('/batches/:id/quality', requireAuth, requireRole(...OPERATOR
 
 batchesRouter.post('/batches/:id/cancel', requireAuth, requireRole(...OPERATOR), async (req, res) => {
   const { reason } = parseOrThrow(skemaBatal, req.body);
+  await pastikanMilik(req);
   const batch = await cancelBatch(req.params.id, reason, req.user);
-  return ok(res, await detail(req, batch), `Batch #${batch.token_id} dibatalkan.`);
+  return ok(res, await detail(req, batch), `Batch ${svc.labelBatch(batch)} dibatalkan.`);
 });
 
 // ─── F-03: catat ke blockchain (manual / coba ulang) ───────────────────
 // Dalam alur normal ini terjadi otomatis setelah lolos uji mutu.
 batchesRouter.post('/batches/:id/commit', requireAuth, requireRole(...OPERATOR), async (req, res) => {
+  await pastikanMilik(req);
   const { batch, chain: hasil } = await commitBatch(req.params.id, { actorId: req.user.id, trigger: 'manual' });
   return ok(
     res,

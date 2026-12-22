@@ -11,6 +11,7 @@ import { kelasInput } from '../../components/ui/kelas';
 import api from '../../services/api';
 import { useModeChain, perluPenandaSimulasi } from '../../services/modeChain';
 import { formatDate, formatWeight } from '../../utils/format';
+import { nomorBatch } from '../../utils/nomorBatch';
 import { getQualityClassLabel } from '../../utils/qualityClass';
 
 const VARIETY_FALLBACK = ['IR64', 'Ciherang', 'Pandan Wangi', 'Rojolele', 'Mentik Wangi', 'Lainnya'];
@@ -286,7 +287,7 @@ function BarisBatch({ batch, tandaiSimulasi }) {
       className={`group block px-5 py-4 transition-colors hover:bg-jp-krem focus-visible:bg-jp-krem focus-visible:outline-none ${KOLOM}`}
     >
       <div className="flex items-center justify-between gap-3 md:block">
-        <p className="font-heading text-lg font-bold text-jp-tinta md:text-base">#{batch.tokenId}</p>
+        <p className="font-heading text-lg font-bold text-jp-tinta md:text-base">{nomorBatch(batch)}</p>
         <ChevronRight aria-hidden="true" className="size-5 text-jp-hijau-sekunder md:hidden" />
       </div>
 

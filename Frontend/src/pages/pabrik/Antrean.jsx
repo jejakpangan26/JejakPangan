@@ -9,6 +9,7 @@ import Banner from '../../components/ui/Banner';
 import { Pemuat, Kosong, Galat } from '../../components/ui/Keadaan';
 import api from '../../services/api';
 import { useModeChain, perluPenandaSimulasi } from '../../services/modeChain';
+import { nomorBatch } from '../../utils/nomorBatch';
 import { formatDateTime, formatWeight } from '../../utils/format';
 
 const POLL_MS = 10_000;
@@ -116,7 +117,12 @@ export default function Antrean() {
               !device?.online && device?.lastSeenAt ? `Terakhir ${formatDateTime(device.lastSeenAt)}` : null
             }
           />
-          <Ringkas ikon={Cog} label="Sedang digiling" nilai={active ? '1 batch' : 'Kosong'} />
+          <Ringkas
+            ikon={Cog}
+            label="Sedang digiling"
+            nilai={active?.milikOperatorLain ? 'Dipakai' : active ? '1 batch' : 'Kosong'}
+            keterangan={active?.milikOperatorLain ? 'Batch operator lain' : null}
+          />
           <Ringkas ikon={Inbox} label="Dalam antrean" nilai={`${jumlahAntre} batch`} />
           <Ringkas
             ikon={Bell}
@@ -130,9 +136,16 @@ export default function Antrean() {
           <h2 id="judul-giling" className="mb-3 font-heading text-lg font-bold text-jp-tinta">
             Sedang digiling
           </h2>
-          {active ? (
+          {/* Mesin dipakai bersama: batch operator lain hanya dikabarkan, tanpa isinya. */}
+          {active?.milikOperatorLain && (
+            <Kosong ikon={Cog} judul="Mesin sedang menggiling batch operator lain">
+              Batch Anda di antrean akan mulai digiling otomatis setelah mesin selesai.
+            </Kosong>
+          )}
+          {active && !active.milikOperatorLain && (
             <BatchAktif batch={active} tandaiSimulasi={perluPenandaSimulasi(active, mode)} />
-          ) : (
+          )}
+          {!active && (
             <Kosong ikon={Cog} judul="Tidak ada batch yang sedang digiling">
               Batch berikutnya di antrean akan mulai digiling secara otomatis.
             </Kosong>
@@ -159,7 +172,7 @@ export default function Antrean() {
                       {batch.queuePosition ?? '-'}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium text-jp-tinta">Batch #{batch.tokenId}</p>
+                      <p className="font-medium text-jp-tinta">Batch {nomorBatch(batch)}</p>
                       <p className="text-sm text-jp-abu-teks">
                         {batch.riceVariety} · {formatWeight(batch.weightKg)}
                       </p>
@@ -218,7 +231,7 @@ function BatchAktif({ batch, tandaiSimulasi }) {
             </span>
             Sedang digiling
           </p>
-          <p className="mt-2 font-heading text-3xl font-bold tracking-tight">Batch #{batch.tokenId}</p>
+          <p className="mt-2 font-heading text-3xl font-bold tracking-tight">Batch {nomorBatch(batch)}</p>
           <p className="mt-1 text-jp-krem/80">
             {batch.riceVariety} · {formatWeight(batch.weightKg)}
           </p>

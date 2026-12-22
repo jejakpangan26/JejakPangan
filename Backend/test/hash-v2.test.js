@@ -141,3 +141,14 @@ describe('sensitivitas', () => {
     expect(() => computeHash({ ...INPUT, unitCount: 0 })).toThrow(/unitCount/);
   });
 });
+
+describe('hash unik lintas operator', () => {
+  it('dua batch dengan isi sama milik operator berbeda tetap beda hash (tokenId global beda)', () => {
+    // Nomor tampilan per operator (keduanya "Batch #1") tidak ikut di-hash;
+    // yang di-hash adalah tokenId global.
+    const operatorA = computeHash({ ...INPUT, tokenId: 73 });
+    const operatorB = computeHash({ ...INPUT, tokenId: 74 });
+    expect(operatorA.hash).not.toBe(operatorB.hash);
+    expect(operatorA.payload).not.toHaveProperty('nomorOperator');
+  });
+});
