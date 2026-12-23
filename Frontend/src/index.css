@@ -186,3 +186,22 @@ body {
 .leaflet-control-attribution a {
   color: var(--color-jp-hijau-tua);
 }
+/* Cetak label kemasan (D12, components/pabrik/detail/BagianLain.jsx).
+   Lembar label dirender di luar #root dan disembunyikan di layar. Hanya saat
+   tombol "Cetak label" ditekan (kelas jp-cetak-label di <html>) halaman
+   aplikasi disembunyikan dan lembar label yang dicetak; Ctrl+P biasa tetap
+   mencetak halaman seperti biasa. */
+.jp-lembar-label {
+  display: none;
+}
+@media print {
+  html.jp-cetak-label #root {
+    display: none;
+  }
+  html.jp-cetak-label .jp-lembar-label {
+    display: grid;
+  }
+  html.jp-cetak-label body {
+    background: var(--color-jp-putih);
+  }
+}

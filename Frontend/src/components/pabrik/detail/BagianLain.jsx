@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { UploadCloud, Printer, Download, RefreshCw, ExternalLink } from 'lucide-react';
 import Kartu, { JudulSeksi } from '../../ui/Kartu';
 import Tombol from '../../ui/Tombol';
@@ -7,6 +8,9 @@ import Banner from '../../ui/Banner';
 import api from '../../../services/api';
 import { formatDate, formatDateTime, formatWeight } from '../../../utils/format';
 import { labelJenis } from '../../../utils/mesin';
+import { isiLabel } from '../../../utils/labelKemasan';
+import { unduhLabelPng } from '../../../services/labelPng';
+import logo from '../../../assets/logo.png';
 
 // Bagian halaman detail batch (L09) selain mutu dan aksi. Dipecah dari
 // pages/pabrik/DetailBatch.jsx; panggilan API dan kondisinya tidak berubah.
@@ -206,7 +210,80 @@ export function BagianBlockchain({ batch, actions, onCommitted }) {
   );
 }
 
+// Label kemasan (D12): QR, varietas, jenis beras, berat per kemasan, tanggal
+// panen, logo. Satu lembar A4 berisi 10 label sama (2 x 5, tiap label
+// 90 x 50 mm) dengan garis potong putus-putus. Gambar QR memakai URL yang
+// sama dengan pratinjau di layar, jadi sudah termuat saat dicetak. Isi label
+// dari utils/labelKemasan.js, sama dengan unduhan PNG (services/labelPng.js).
+const JUMLAH_LABEL = 10;
+
+function LembarLabel({ batch }) {
+  const isi = isiLabel(batch);
+  return createPortal(
+    <div aria-hidden="true" className="jp-lembar-label grid-cols-[90mm_90mm] gap-[4mm] font-body text-jp-tinta">
+      {Array.from({ length: JUMLAH_LABEL }, (_, i) => (
+        <div
+          key={i}
+          className="flex h-[50mm] w-[90mm] break-inside-avoid items-center gap-[3mm] border border-dashed border-jp-hijau-nonaktif p-[3mm]"
+        >
+          <img src={batch.qr.pngUrl} alt="" className="size-[38mm] shrink-0" />
+          <div className="flex h-full min-w-0 flex-1 flex-col justify-between py-[1mm]">
+            <div className="flex items-center gap-[1.5mm]">
+              <img src={logo} alt="" className="size-[5mm]" />
+              <span className="font-heading text-[9pt] font-bold text-jp-hijau-tua">JejakPangan</span>
+            </div>
+            <div>
+              <p className="font-heading text-[14pt] font-bold leading-tight">{isi.varietas}</p>
+              <p className="text-[8pt] text-jp-abu-teks">{isi.jenis}</p>
+            </div>
+            <dl className="text-[8pt] leading-snug">
+              <div className="flex gap-[1.5mm]">
+                <dt className="text-jp-abu-teks">Berat</dt>
+                <dd className="font-semibold">{isi.berat}</dd>
+              </div>
+              <div className="flex gap-[1.5mm]">
+                <dt className="text-jp-abu-teks">Panen</dt>
+                <dd className="font-semibold">{isi.panen}</dd>
+              </div>
+            </dl>
+            <p className="text-[6.5pt] leading-tight text-jp-abu-teks">{isi.catatan}</p>
+          </div>
+        </div>
+      ))}
+    </div>,
+    document.body
+  );
+}
+
+// Penanda di <html> hanya selama dialog cetak terbuka (index.css), supaya
+// yang tercetak lembar label, bukan halaman detail.
+function cetakLabel() {
+  const html = document.documentElement;
+  const selesai = () => {
+    html.classList.remove('jp-cetak-label');
+    window.removeEventListener('afterprint', selesai);
+  };
+  html.classList.add('jp-cetak-label');
+  window.addEventListener('afterprint', selesai);
+  window.print();
+}
+
 export function BagianQr({ batch }) {
+  const [mengunduh, setMengunduh] = useState(false);
+  const [galatUnduh, setGalatUnduh] = useState('');
+
+  const unduh = async () => {
+    setGalatUnduh('');
+    setMengunduh(true);
+    try {
+      await unduhLabelPng(batch);
+    } catch {
+      setGalatUnduh('Label tidak bisa dibuat. Periksa koneksi lalu coba lagi.');
+    } finally {
+      setMengunduh(false);
+    }
+  };
+
   return (
     <Kartu as="section" id="bagian-qr" aria-labelledby="judul-qr" className="scroll-mt-24">
       <JudulSeksi id="judul-qr">QR & label</JudulSeksi>
@@ -218,14 +295,23 @@ export function BagianQr({ batch }) {
           ID token #{batch.tokenId}: nomor global di QR dan blockchain, berbeda dengan nomor batch Anda.
         </p>
         <div className="flex w-full flex-col gap-2 sm:flex-row lg:flex-col xl:flex-row">
-          <Tombol href={`${batch.qr.pngUrl}&download=true&sizeCm=5`} varian="kedua" ukuran="kecil" className="flex-1">
-            <Download aria-hidden="true" className="size-4" /> Unduh PNG
+          <Tombol onClick={unduh} disabled={mengunduh} varian="kedua" ukuran="kecil" className="flex-1">
+            <Download aria-hidden="true" className="size-4" /> {mengunduh ? 'Menyiapkan...' : 'Unduh PNG'}
           </Tombol>
-          <Tombol onClick={() => window.print()} ukuran="kecil" className="flex-1">
+          <Tombol onClick={cetakLabel} ukuran="kecil" className="flex-1">
             <Printer aria-hidden="true" className="size-4" /> Cetak label
           </Tombol>
         </div>
+        <p className="text-center text-xs text-jp-abu-teks">
+          PNG berisi 1 label 9 x 5 cm (300 dpi). Cetak: 1 lembar A4 berisi {JUMLAH_LABEL} label.
+        </p>
+        {galatUnduh && (
+          <p role="alert" className="text-center text-xs font-medium text-jp-merah-tanah">
+            {galatUnduh}
+          </p>
+        )}
       </div>
+      <LembarLabel batch={batch} />
     </Kartu>
   );
 }
