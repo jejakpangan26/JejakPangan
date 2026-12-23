@@ -291,3 +291,30 @@ export function hitungPerTingkat(daftar = []) {
   }
   return hasil;
 }
+
+// Jenis alert yang berasal dari alat; sama dengan ALERT_ALAT di
+// Backend/src/services/iotMonitor.js.
+const ALERT_ALAT = ['metric_anomaly', 'sensor_silent', 'weight_mismatch', 'late_iot_result', 'iot_unavailable'];
+
+// Satu item GET /alerts -> bentuk `problems` GET /iot/monitor, supaya layar
+// alert Admin Pabrik bisa memakai pengelompokan yang sama. GET /alerts dipakai
+// karena hanya endpoint ini yang menyaring alert per Admin Pabrik.
+export function alertKeMasalah(a) {
+  return {
+    id: `alert-${a.id}`,
+    source: 'alert',
+    type: a.alertType,
+    fromDevice: ALERT_ALAT.includes(a.alertType),
+    deviceId: null,
+    batchId: a.batchId ?? null,
+    tokenId: a.tokenId ?? null,
+    nomorOperator: a.nomorOperator ?? null,
+    metricKey: a.metricKey ?? null,
+    actualValue: a.actualValue ?? null,
+    thresholdValue: a.thresholdValue ?? null,
+    message: a.message ?? null,
+    at: a.createdAt,
+    acknowledgedAt: a.acknowledgedAt ?? null,
+    alertId: a.id,
+  };
+}

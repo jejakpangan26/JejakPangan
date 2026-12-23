@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alertKeMasalah,
   bacaMetrik,
   hitungPerTingkat,
   kelompokkanMasalah,
@@ -164,5 +165,48 @@ describe('kelompokkanMasalah (QA-02)', () => {
     const n = hitungPerTingkat([m(1, 'commit_failed', 'x'), m(2, 'commit_failed', 'x'), m(3, 'tidak_ada_batch_aktif', 'x')]);
     expect(n.bermasalah).toBe(2);
     expect(n.perhatian).toBe(1);
+  });
+});
+
+describe('alertKeMasalah', () => {
+  const dasar = {
+    id: 7,
+    batchId: 'b1',
+    tokenId: 41,
+    nomorOperator: 3,
+    alertType: 'metric_anomaly',
+    metricKey: 'moistureContentPct',
+    actualValue: 15.8,
+    thresholdValue: 14,
+    message: 'Kadar air di atas batas',
+    acknowledgedAt: null,
+    createdAt: '2026-12-23T02:00:00Z',
+  };
+
+  it('memetakan item GET /alerts ke bentuk masalah', () => {
+    const m = alertKeMasalah(dasar);
+    expect(m).toMatchObject({
+      id: 'alert-7',
+      source: 'alert',
+      type: 'metric_anomaly',
+      fromDevice: true,
+      alertId: 7,
+      nomorOperator: 3,
+      at: '2026-12-23T02:00:00Z',
+    });
+    expect(masalahAktif(m)).toBe(true);
+    expect(jenisMasalah(m).judul).toBe('Mutu beras di luar batas normal');
+  });
+
+  it('alert yang sudah ditandai tidak aktif, alert data bukan dari alat', () => {
+    const m = alertKeMasalah({ ...dasar, alertType: 'commit_failed', acknowledgedAt: '2026-12-23T03:00:00Z' });
+    expect(m.fromDevice).toBe(false);
+    expect(masalahAktif(m)).toBe(false);
+  });
+
+  it('alert sejenis tergabung dalam satu kelompok', () => {
+    const grup = kelompokkanMasalah([alertKeMasalah(dasar), alertKeMasalah({ ...dasar, id: 8 })]);
+    expect(grup).toHaveLength(1);
+    expect(grup[0].item).toHaveLength(2);
   });
 });

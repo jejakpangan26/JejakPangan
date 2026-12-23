@@ -18,9 +18,9 @@ const POLL_MS = 10_000;
 // L06. Antrean giling -- `/pabrik` (user-flow.md bagian 3.1.E dan bagian 5,
 // `[#1]`: mekanisme realtime belum dijawab, dipakai polling sampai
 // Pertanyaan #1 dijawab). `GET /iot/status` dipanggil di interval yang sama
-// hanya untuk hitungan alert belum ditandai (`unacknowledgedAlerts`) --
-// GET /alerts tidak dipanggil terpisah karena tidak ada UI acknowledge di
-// layar ini (itu L14). Gateway online/lastSeenAt dibaca dari `device` pada
+// hanya untuk hitungan alert belum ditandai (`unacknowledgedAlerts`). Kartu
+// hitungannya membuka layar alert (`/pabrik/alert`, pages/pabrik/Alert.jsx)
+// untuk membaca dan menandai alert. Gateway online/lastSeenAt dibaca dari `device` pada
 // respons GET /milling/queue sendiri, jadi tidak perlu panggilan tambahan
 // untuk itu.
 //
@@ -128,6 +128,8 @@ export default function Antrean() {
             label="Alert belum dibaca"
             nilai={unacknowledgedAlerts === null ? '-' : String(unacknowledgedAlerts)}
             nada={unacknowledgedAlerts > 0 ? 'buruk' : undefined}
+            ke="/pabrik/alert"
+            labelTautan="Lihat alert"
           />
         </dl>
 
@@ -286,7 +288,9 @@ function PanelMesin({ mesin, mode }) {
   );
 }
 
-function Ringkas({ ikon: Ikon, label, nilai, nada, keterangan }) {
+// ke: kartu jadi tautan (seluruh kartu bisa diklik). Tautannya diletakkan di
+// dalam kartu, bukan membungkusnya, karena isi kartu adalah dt/dd milik <dl>.
+function Ringkas({ ikon: Ikon, label, nilai, nada, keterangan, ke, labelTautan }) {
   const warnaNilai = nada === 'buruk' ? 'text-jp-merah-tanah' : 'text-jp-tinta';
   const warnaIkon =
     nada === 'buruk'
@@ -295,7 +299,10 @@ function Ringkas({ ikon: Ikon, label, nilai, nada, keterangan }) {
         ? 'bg-jp-hijau-tua text-jp-krem'
         : 'bg-jp-hijau-muda text-jp-hijau-tua';
   return (
-    <Kartu padding="p-4" className="flex items-start gap-3">
+    <Kartu
+      padding="p-4"
+      className={`relative flex items-start gap-3 ${ke ? 'transition-colors hover:border-jp-hijau-tua focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-jp-amber' : ''}`}
+    >
       <span className={`flex size-9 shrink-0 items-center justify-center rounded-full ${warnaIkon}`}>
         <Ikon aria-hidden="true" className="size-[18px]" />
       </span>
@@ -306,6 +313,12 @@ function Ringkas({ ikon: Ikon, label, nilai, nada, keterangan }) {
           {keterangan && <span className="block font-body text-xs font-normal text-jp-abu-teks">{keterangan}</span>}
         </dd>
       </div>
+      {ke && (
+        <Link to={ke} className="absolute inset-0 rounded-2xl focus-visible:outline-none">
+          <span className="sr-only">{labelTautan ?? label}</span>
+        </Link>
+      )}
+      {ke && <ChevronRight aria-hidden="true" className="absolute right-3 top-4 size-5 text-jp-hijau-sekunder" />}
     </Kartu>
   );
 }

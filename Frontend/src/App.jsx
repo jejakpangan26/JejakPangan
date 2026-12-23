@@ -32,6 +32,7 @@ import PabrikBatchBaru from './pages/pabrik/BatchBaru';
 import PabrikDetailBatch from './pages/pabrik/DetailBatch';
 import PabrikDaftarPetani from './pages/pabrik/DaftarPetani';
 import PabrikFormPetani from './pages/pabrik/FormPetani';
+import PabrikAlert from './pages/pabrik/Alert';
 
 // Pemindai QR publik. Dimuat terpisah: hanya dibutuhkan pengunjung yang
 // menekan "Scan QR Beras", dan dekoder QR-nya (jsQR) cukup besar.
@@ -138,6 +139,14 @@ function App() {
         element={
           <ProtectedRoute allowedRoles={['mill_operator']}>
             <PabrikAntrean />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/pabrik/alert"
+        element={
+          <ProtectedRoute allowedRoles={['mill_operator']}>
+            <PabrikAlert />
           </ProtectedRoute>
         }
       />

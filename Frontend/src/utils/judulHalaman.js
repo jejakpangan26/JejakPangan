@@ -16,6 +16,7 @@ const DAFTAR = [
   [/^\/pabrik\/petani\/baru/, 'Tambah Petani'],
   [/^\/pabrik\/petani\/[^/]+/, 'Ubah Petani'],
   [/^\/pabrik\/petani/, 'Daftar Petani'],
+  [/^\/pabrik\/alert/, 'Alert Pabrik'],
   [/^\/pabrik/, 'Antrean Pabrik'],
   [/^\/daftar\/?$/, 'Daftar Admin Pabrik'],
   [/^\/admin\/masuk\/?$/, 'Masuk Admin'],
