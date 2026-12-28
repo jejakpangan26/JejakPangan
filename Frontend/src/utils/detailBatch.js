@@ -10,6 +10,9 @@ export const LANGKAH = [
   { label: 'Distributor', event: ['handoff'] },
 ];
 
+// Batch uji berhenti di uji mutu: tidak dicatat dan tidak dikirim.
+export const langkahUntuk = (batch) => (batch.isTest ? LANGKAH.slice(0, 4) : LANGKAH);
+
 // selesaiSampai: indeks tahap terakhir yang sudah selesai.
 // sedang: indeks tahap yang sedang berjalan (-1 bila tidak ada).
 const MENURUT_STATUS = {
@@ -26,6 +29,9 @@ export function hitungLangkah(batch) {
     const i = LANGKAH.findIndex((l) => l.event.includes(h.eventType));
     return Math.max(maks, i);
   }, 0);
+
+  // Batch uji selesai di uji mutu: tidak ada pencatatan yang sedang berjalan.
+  if (batch.isTest && batch.status === 'iot_complete') return { selesaiSampai: 3, sedang: -1, gagal: -1 };
 
   const dasar = MENURUT_STATUS[batch.status];
   if (dasar) {

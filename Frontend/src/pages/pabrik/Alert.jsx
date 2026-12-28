@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
-import { GrupMasalah, RingkasTingkat } from '../../components/iot/KelompokMasalah';
+import { DaftarGrupMasalah, GrupMasalah, RingkasTingkat } from '../../components/iot/KelompokMasalah';
 import Banner from '../../components/ui/Banner';
 import { Pemuat, Galat } from '../../components/ui/Keadaan';
 import api from '../../services/api';
 import { alertKeMasalah, kelompokkanMasalah, masalahAktif } from '../../utils/iotMonitor';
 import { nomorBatch } from '../../utils/nomorBatch';
-import { KOTAK } from '../../utils/nadaKelas';
 
 const POLL_MS = 30_000;
 // Batas GET /alerts per halaman (Backend/src/lib/pagination.js).
@@ -131,20 +129,15 @@ export default function AlertPabrik() {
             onChange={(e) => setSemua(e.target.checked)}
             className="size-4 accent-jp-hijau-tua"
           />
-          Tampilkan juga yang sudah ditangani
+          Tampilkan yang sudah ditangani
         </label>
 
         {daftar.length === 0 ? (
-          <div className={`flex items-center gap-2 rounded-xl border p-4 ${KOTAK.hijau}`}>
-            <CheckCircle2 aria-hidden="true" className="size-5 shrink-0 text-jp-hijau-tua" />
-            <p className="text-sm text-jp-hijau-tua">
-              {semua ? 'Belum ada alert.' : 'Semua alert sudah ditangani.'}
-            </p>
-          </div>
+          <p className="text-sm text-jp-abu-teks">{semua ? 'Belum ada alert.' : 'Semua alert sudah ditangani.'}</p>
         ) : (
           <div>
             <RingkasTingkat daftar={daftar} />
-            <ul className="flex flex-col gap-3">
+            <DaftarGrupMasalah>
               {grup.map((g) => (
                 <GrupMasalah
                   key={g.kunci}
@@ -157,7 +150,7 @@ export default function AlertPabrik() {
                   labelBatch={labelBatch}
                 />
               ))}
-            </ul>
+            </DaftarGrupMasalah>
           </div>
         )}
       </div>

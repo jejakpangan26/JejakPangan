@@ -1,36 +1,22 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, ChevronLeft, ChevronRight, ChevronDown, Plus, SlidersHorizontal, PackageSearch } from 'lucide-react';
+import { ChevronDown, Plus } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
-import StatusPill from '../../components/pabrik/StatusPill';
-import SimulatedBadge from '../../components/SimulatedBadge';
-import Kartu from '../../components/ui/Kartu';
+import StatusBatch from '../../components/pabrik/StatusBatch';
+import KotakCari from '../../components/ui/KotakCari';
+import NavigasiHalaman from '../../components/ui/NavigasiHalaman';
+import TabSaring from '../../components/ui/TabSaring';
 import Tombol from '../../components/ui/Tombol';
 import { Pemuat, Kosong, Galat } from '../../components/ui/Keadaan';
-import { kelasInput } from '../../components/ui/kelas';
+import { kelasInput, kelasTombol } from '../../components/ui/kelas';
 import api from '../../services/api';
-import { useModeChain, perluPenandaSimulasi } from '../../services/modeChain';
 import { formatDate, formatWeight } from '../../utils/format';
+import { paramSaring, SARING_STATUS } from '../../utils/batchStatus';
 import { nomorBatch } from '../../utils/nomorBatch';
 import { getQualityClassLabel } from '../../utils/qualityClass';
 import { kelasDaftar, jenisBatch, LABEL_PENDEK } from '../../utils/mesin';
 
 const VARIETY_FALLBACK = ['IR64', 'Ciherang', 'Pandan Wangi', 'Rojolele', 'Mentik Wangi', 'Lainnya'];
-
-// Chip filter status. Label pendek supaya muat sebaris di HP; nilai sama
-// dengan enum status Backend (utils/batchStatus.js). Label lengkap tetap
-// tampil di pill status tiap batch.
-const CHIP_STATUS = [
-  { value: '', label: 'Semua' },
-  { value: 'queued', label: 'Antre' },
-  { value: 'milling', label: 'Digiling' },
-  { value: 'iot_complete', label: 'Menunggu dicatat' },
-  { value: 'on_chain_minted', label: 'Tercatat' },
-  { value: 'distributed', label: 'Di distributor' },
-  { value: 'rejected', label: 'Ditolak' },
-  { value: 'burned', label: 'Di-burn' },
-  { value: 'draft', label: 'Draf' },
-];
 
 const EMPTY_FILTERS = {
   status: '',
@@ -42,7 +28,7 @@ const EMPTY_FILTERS = {
 };
 
 // Kolom tabel desktop. Dipakai bersama oleh baris judul dan baris data.
-const KOLOM = 'md:grid md:grid-cols-[88px_minmax(0,1.6fr)_minmax(0,1fr)_110px_90px_minmax(0,1.2fr)_20px] md:items-center md:gap-4';
+const KOLOM = 'md:grid md:grid-cols-[4rem_minmax(0,1.7fr)_minmax(0,1.3fr)_7rem_6rem_minmax(0,1.2fr)] md:items-baseline md:gap-4';
 
 // L07. Daftar batch pabrik -- `/pabrik/batch` (user-flow.md bagian 5).
 // Nama petani tidak tersedia di daftar -- `GET /batches` selalu mengembalikan
@@ -58,7 +44,6 @@ export default function DaftarBatch() {
   const [meta, setMeta] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
-  const mode = useModeChain();
 
   useEffect(() => {
     api
@@ -78,7 +63,7 @@ export default function DaftarBatch() {
         params: {
           page,
           limit: 20,
-          status: filters.status || undefined,
+          ...paramSaring(filters.status),
           riceVariety: filters.riceVariety || undefined,
           farmerId: filters.farmerId || undefined,
           dariTanggal: filters.dariTanggal || undefined,
@@ -115,7 +100,7 @@ export default function DaftarBatch() {
   return (
     <PabrikLayout
       title="Daftar batch"
-      subjudul={meta?.total != null ? `${meta.total} batch${adaFilter ? ' cocok dengan filter' : ''}` : undefined}
+      subjudul={meta?.total != null ? `${meta.total} batch${adaFilter ? ' cocok dengan saringan' : ''}` : undefined}
       aksi={
         <Tombol ke="/pabrik/batch/baru">
           <Plus aria-hidden="true" className="size-4" /> Batch baru
@@ -123,64 +108,22 @@ export default function DaftarBatch() {
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <div className="relative flex-1">
-            <Search aria-hidden="true" className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-jp-abu-teks" />
-            <label htmlFor="pabrik-cari-batch" className="sr-only">
-              Cari batch
-            </label>
-            <input
-              id="pabrik-cari-batch"
-              type="search"
-              value={filters.q}
-              onChange={updateFilter('q')}
-              placeholder="Cari nomor batch mitra atau catatan"
-              className={`${kelasInput()} pl-10`}
-            />
-          </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <KotakCari label="Cari batch" value={filters.q} onChange={updateFilter('q')} placeholder="Cari nomor batch mitra atau catatan" className="flex-1" />
           <button
             type="button"
             onClick={() => setShowFilters((v) => !v)}
             aria-expanded={showFilters}
             aria-controls="pabrik-filter-lanjutan"
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-jp-hijau-garis bg-jp-putih px-4 text-sm font-medium text-jp-hijau-tua transition-colors hover:border-jp-hijau-tua"
+            className={kelasTombol({ varian: 'kedua', ukuran: 'kecil' })}
           >
-            <SlidersHorizontal aria-hidden="true" className="size-4" />
-            Filter lain
-            {jumlahFilterLanjutan > 0 && (
-              <span className="rounded-full bg-jp-hijau-tua px-2 py-0.5 text-xs text-jp-krem">{jumlahFilterLanjutan}</span>
-            )}
+            Filter lain{jumlahFilterLanjutan > 0 && ` (${jumlahFilterLanjutan})`}
             <ChevronDown aria-hidden="true" className={`size-4 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
           </button>
         </div>
 
-        <div
-          role="group"
-          aria-label="Saring menurut status"
-          className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
-        >
-          {CHIP_STATUS.map((chip) => {
-            const aktif = filters.status === chip.value;
-            return (
-              <button
-                key={chip.value || 'semua'}
-                type="button"
-                aria-pressed={aktif}
-                onClick={() => setFilter('status', chip.value)}
-                className={`min-h-[36px] shrink-0 rounded-full border px-4 text-sm font-medium transition-colors ${
-                  aktif
-                    ? 'border-jp-hijau-tua bg-jp-hijau-tua text-jp-krem'
-                    : 'border-jp-hijau-garis bg-jp-putih text-jp-tinta hover:border-jp-hijau-tua'
-                }`}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
-        </div>
-
         {showFilters && (
-          <Kartu id="pabrik-filter-lanjutan" padding="p-4" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div id="pabrik-filter-lanjutan" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex flex-col gap-1">
               <label htmlFor="pabrik-filter-varietas" className="text-xs font-medium text-jp-abu-teks">Varietas</label>
               <select id="pabrik-filter-varietas" value={filters.riceVariety} onChange={updateFilter('riceVariety')} className={kelasInput()}>
@@ -211,8 +154,10 @@ export default function DaftarBatch() {
               <label htmlFor="pabrik-filter-sampai" className="text-xs font-medium text-jp-abu-teks">Panen sampai</label>
               <input id="pabrik-filter-sampai" type="date" value={filters.sampaiTanggal} onChange={updateFilter('sampaiTanggal')} className={kelasInput()} />
             </div>
-          </Kartu>
+          </div>
         )}
+
+        <TabSaring label="Saring menurut status" pilihan={SARING_STATUS} nilai={filters.status} onPilih={(v) => setFilter('status', v)} />
 
         {adaFilter && (
           <button
@@ -221,106 +166,86 @@ export default function DaftarBatch() {
               setFilters(EMPTY_FILTERS);
               setPage(1);
             }}
-            className="self-start text-sm font-medium text-jp-hijau-sekunder underline underline-offset-4 hover:text-jp-hijau-tua"
+            className="self-start text-sm text-jp-hijau-tua underline underline-offset-4"
           >
-            Hapus semua filter
+            Hapus semua saringan
           </button>
         )}
 
-        {loading && <Pemuat teks="Memuat batch..." />}
+        {loading && !items && <Pemuat teks="Memuat batch..." />}
 
         {!loading && error && <Galat pesan={error} onUlang={load} />}
 
         {!loading && !error && items && items.length === 0 && (
-          <Kosong ikon={PackageSearch} judul={adaFilter ? 'Tidak ada batch yang cocok' : 'Belum ada batch'}>
-            {adaFilter ? 'Coba ubah atau hapus filter.' : 'Batch yang didaftarkan akan muncul di sini.'}
+          <Kosong judul={adaFilter ? 'Tidak ada batch yang cocok' : 'Belum ada batch'}>
+            {adaFilter ? 'Ubah atau hapus saringan.' : 'Batch yang didaftarkan akan muncul di sini.'}
           </Kosong>
         )}
 
-        {!loading && !error && items && items.length > 0 && (
-          <Kartu padding="p-0" className="overflow-hidden">
-            <div
-              aria-hidden="true"
-              className={`hidden border-b border-jp-hijau-garis/70 bg-jp-krem/60 px-5 py-3 text-xs font-medium uppercase tracking-wide text-jp-abu-teks ${KOLOM}`}
-            >
+        {!error && items && items.length > 0 && (
+          // Saat memuat ulang, daftar lama tetap tampil samar (tanpa lompatan tata letak).
+          <div className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
+            <div aria-hidden="true" className={`hidden border-b border-jp-hijau-garis pb-2.5 text-xs font-medium text-jp-abu-teks ${KOLOM}`}>
               <span>Batch</span>
               <span>Status</span>
-              <span>Varietas</span>
+              <span>Beras</span>
               <span>Panen</span>
               <span className="text-right">Berat</span>
-              <span>Mutu / keterangan</span>
-              <span />
+              <span>Mutu</span>
             </div>
-            <ul className="divide-y divide-jp-hijau-garis/70">
+            <ul className="divide-y divide-jp-hijau-garis border-b border-jp-hijau-garis">
               {items.map((batch) => (
                 <li key={batch.batchId}>
-                  <BarisBatch batch={batch} tandaiSimulasi={perluPenandaSimulasi(batch, mode)} />
+                  <BarisBatch batch={batch} />
                 </li>
               ))}
             </ul>
-          </Kartu>
-        )}
-
-        {!loading && !error && meta && (meta.hasNext || meta.hasPrev) && (
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <Tombol varian="kedua" ukuran="kecil" disabled={!meta.hasPrev} onClick={() => setPage((p) => p - 1)}>
-              <ChevronLeft aria-hidden="true" className="size-4" /> Sebelumnya
-            </Tombol>
-            <span className="text-sm text-jp-abu-teks">
-              Halaman {meta.page} dari {meta.totalPages}
-            </span>
-            <Tombol varian="kedua" ukuran="kecil" disabled={!meta.hasNext} onClick={() => setPage((p) => p + 1)}>
-              Berikutnya <ChevronRight aria-hidden="true" className="size-4" />
-            </Tombol>
           </div>
         )}
+
+        {!loading && !error && <NavigasiHalaman meta={meta} onPindah={setPage} />}
       </div>
     </PabrikLayout>
   );
 }
 
-// Satu baris: kartu bertumpuk di HP, baris tabel di desktop (md ke atas).
-function BarisBatch({ batch, tandaiSimulasi }) {
+// Satu baris: bertumpuk di HP, baris tabel di desktop (md ke atas).
+function BarisBatch({ batch }) {
   const mutu = kelasDaftar(batch, getQualityClassLabel);
   return (
     <Link
       to={`/pabrik/batch/${batch.batchId}`}
-      className={`group block px-5 py-4 transition-colors hover:bg-jp-krem focus-visible:bg-jp-krem focus-visible:outline-none ${KOLOM}`}
+      className={`block py-3 text-sm text-jp-tinta transition-colors hover:bg-jp-putih focus-visible:outline-2 focus-visible:outline-jp-amber ${KOLOM}`}
     >
-      <div className="flex items-center justify-between gap-3 md:block">
-        <p className="font-heading text-lg font-bold text-jp-tinta md:text-base">{nomorBatch(batch)}</p>
-        <ChevronRight aria-hidden="true" className="size-5 text-jp-hijau-sekunder md:hidden" />
-      </div>
-
-      <div className="mt-1.5 flex flex-wrap items-center gap-2 md:mt-0">
-        <StatusPill status={batch.status} label={batch.statusLabel} />
-        {tandaiSimulasi && <SimulatedBadge />}
-      </div>
-
-      <p className="mt-2 text-sm text-jp-abu-teks md:mt-0 md:truncate md:text-jp-tinta">
-        {batch.riceVariety} · {LABEL_PENDEK[jenisBatch(batch)]}
-        <span className="md:hidden">
-          {' · '}
-          {formatDate(batch.harvestDate)} · {formatWeight(batch.weightKg)}
-        </span>
+      <p className="font-bold text-jp-hijau-tua underline-offset-4 md:underline">
+        <span className="md:hidden">Batch </span>
+        {nomorBatch(batch)}
       </p>
-      <p className="hidden text-sm text-jp-tinta md:block">{formatDate(batch.harvestDate)}</p>
-      <p className="hidden text-right text-sm tabular-nums text-jp-tinta md:block">{formatWeight(batch.weightKg)}</p>
 
-      <div className="mt-1 text-sm md:mt-0 md:min-w-0">
-        {mutu && <p className="text-jp-abu-teks md:truncate">Mutu: {mutu}</p>}
-        {batch.rejection && (
-          <p className="text-jp-merah-tanah md:truncate" title={batch.rejection.sourceLabel}>
-            {batch.rejection.sourceLabel}
+      <div className="mt-0.5 md:mt-0">
+        <StatusBatch batch={batch} />
+      </div>
+
+      <p className="mt-1 text-jp-abu-teks md:mt-0 md:text-jp-tinta">
+        {batch.riceVariety}
+        <span className="md:hidden">
+          , {LABEL_PENDEK[jenisBatch(batch)]}, {formatWeight(batch.weightKg)}, panen {formatDate(batch.harvestDate)}
+        </span>
+        <span className="hidden text-xs text-jp-abu-teks md:block">{LABEL_PENDEK[jenisBatch(batch)]}</span>
+      </p>
+      <p className="hidden tabular-nums md:block">{formatDate(batch.harvestDate)}</p>
+      <p className="hidden text-right tabular-nums md:block">{formatWeight(batch.weightKg)}</p>
+
+      <div className="text-jp-abu-teks md:min-w-0 md:text-jp-tinta">
+        {mutu && (
+          <p>
+            <span className="md:hidden">Mutu: </span>
+            {mutu}
           </p>
         )}
+        {batch.rejection && <p className="text-jp-merah-tanah">{batch.rejection.sourceLabel}</p>}
         {!mutu && !batch.rejection && <p className="hidden text-jp-abu-teks md:block">-</p>}
       </div>
-
-      <ChevronRight
-        aria-hidden="true"
-        className="hidden size-5 text-jp-hijau-sekunder transition-transform group-hover:translate-x-0.5 md:block"
-      />
     </Link>
   );
 }

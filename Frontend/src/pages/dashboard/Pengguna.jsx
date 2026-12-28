@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Ban, CheckCircle2, ChevronLeft, ChevronRight, Clock, KeyRound, Phone, Plus, RotateCcw, Search, UserRound, Wallet, X } from 'lucide-react';
+import { Ban, Plus, RotateCcw, X } from 'lucide-react';
+import Banner from '../../components/ui/Banner';
+import KepalaHalaman from '../../components/ui/KepalaHalaman';
+import KotakCari from '../../components/ui/KotakCari';
+import NavigasiHalaman from '../../components/ui/NavigasiHalaman';
+import TabSaring from '../../components/ui/TabSaring';
+import Tombol from '../../components/ui/Tombol';
+import { Galat, Kosong, Pemuat } from '../../components/ui/Keadaan';
+import { kelasInput } from '../../components/ui/kelas';
 import api, { getFieldErrors } from '../../services/api';
 import useAuthStore from '../../store/useAuthStore';
 import { formatDateTime } from '../../utils/format';
 import { relatif } from '../../utils/iotMonitor';
-import { inisial, kontakMasuk, labelPeran, METODE_MASUK, PERAN, singkatWallet, STATUS_AKUN, URUTAN_PERAN } from '../../utils/pengguna';
+import { kontakMasuk, labelPeran, METODE_MASUK, PERAN, singkatWallet, STATUS_AKUN, URUTAN_PERAN } from '../../utils/pengguna';
 
-// Warna avatar per peran (latar terang, teks hijau tua: kontras tetap tinggi).
-const AVATAR = {
-  mill_operator: 'bg-jp-amber-muda text-jp-hijau-tua',
-  distributor: 'bg-jp-hijau-muda text-jp-hijau-tua',
-  admin: 'bg-jp-hijau-tua text-jp-krem',
-};
+// Kolom daftar di layar lebar, dipakai baris judul dan baris akun.
+const KOLOM = 'md:grid md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1.1fr)_8rem] md:items-baseline md:gap-4';
 
 // L15. Pengguna -- `/admin/pengguna` (user-flow.md bagian 3.4 dan 5).
 // Admin Pabrik bisa dibuat di sini (wallet atau nomor HP + PIN) atau mendaftar
@@ -66,9 +70,9 @@ export default function Pengguna() {
   const total = roleCounts ? URUTAN_PERAN.reduce((n, r) => n + (roleCounts[r] ?? 0), 0) : null;
   // '__pending' = filter status, bukan peran.
   const tabs = [
-    ['', 'Semua', total],
-    ['__pending', 'Menunggu persetujuan', pendingCount],
-    ...URUTAN_PERAN.map((r) => [r, PERAN[r].label, roleCounts?.[r] ?? null]),
+    { value: '', label: 'Semua', jumlah: total },
+    { value: '__pending', label: 'Menunggu persetujuan', jumlah: pendingCount },
+    ...URUTAN_PERAN.map((r) => ({ value: r, label: PERAN[r].label, jumlah: roleCounts?.[r] ?? null })),
   ];
   const pilihTab = (value) => {
     setStatusFilter(value === '__pending' ? 'pending' : '');
@@ -78,199 +82,93 @@ export default function Pengguna() {
   const tabAktif = statusFilter === 'pending' ? '__pending' : roleFilter;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-[26px] font-bold leading-tight tracking-[-0.02em] text-jp-tinta sm:text-[32px]">Pengguna</h1>
-          <p className="text-sm text-jp-hijau-sekunder max-w-2xl">
-            Akun yang bisa masuk ke JejakPangan. Distributor dan Admin JejakPangan dibuat di sini; Admin Pabrik bisa dibuat di sini atau mendaftar sendiri lalu disetujui. Petani tidak punya akun; datanya didaftarkan Admin Pabrik.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setPanel('add')}
-          className="self-start sm:self-auto min-h-[44px] px-4 flex items-center gap-1.5 rounded-lg bg-jp-hijau-tua text-jp-krem font-medium text-sm hover:opacity-90 active:scale-[0.98] transition-all shrink-0"
-        >
-          <Plus className="w-4 h-4" aria-hidden="true" /> Tambah akun
-        </button>
-      </div>
+    <>
+      <KepalaHalaman
+        judul="Pengguna"
+        aksi={
+          <Tombol onClick={() => setPanel('add')}>
+            <Plus aria-hidden="true" className="size-4" /> Tambah akun
+          </Tombol>
+        }
+      />
 
-      {pesan && (
-        <div className="flex items-start gap-2 p-3 rounded-lg border border-jp-hijau-tua bg-jp-hijau-muda text-sm text-jp-hijau-tua" role="status">
-          <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
-          <p className="flex-1">{pesan}</p>
-          <button type="button" onClick={() => setPesan('')} aria-label="Tutup pesan" className="shrink-0 -m-1 p-1">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {pendingCount > 0 && statusFilter !== 'pending' && (
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-jp-amber bg-jp-amber-muda text-sm text-jp-hijau-tua" role="status">
-          <span className="inline-flex items-center gap-2">
-            <Clock className="w-5 h-5 shrink-0" aria-hidden="true" />
-            {pendingCount} pendaftaran Admin Pabrik menunggu persetujuan.
-          </span>
-          <button
-            type="button"
-            onClick={() => pilihTab('__pending')}
-            className="min-h-[44px] px-4 rounded-full bg-jp-hijau-tua text-jp-krem font-medium hover:opacity-90"
-          >
-            Tinjau pendaftaran
-          </button>
-        </div>
-      )}
-
-      <div className="flex flex-col gap-3">
-        <div role="tablist" aria-label="Saring menurut peran" className="flex gap-1 overflow-x-auto -mx-1 px-1 pb-1">
-          {tabs.map(([value, label, jumlah]) => {
-            const aktif = tabAktif === value;
-            return (
-              <button
-                key={value || 'semua'}
-                type="button"
-                role="tab"
-                aria-selected={aktif}
-                onClick={() => pilihTab(value)}
-                className={`shrink-0 min-h-[44px] px-4 rounded-full border text-sm font-medium transition-colors ${
-                  aktif ? 'bg-jp-hijau-tua text-jp-krem border-jp-hijau-tua' : 'bg-white text-jp-hijau-tua border-jp-hijau-garis hover:border-jp-hijau-tua'
-                }`}
-              >
-                {label}
-                {jumlah !== null && <span className={`ml-1.5 ${aktif ? 'text-jp-krem/80' : 'text-jp-hijau-sekunder'}`}>{jumlah}</span>}
+      <div className="flex flex-col gap-4">
+        {pesan && (
+          <Banner
+            nada="sukses"
+            aksi={
+              <button type="button" onClick={() => setPesan('')} aria-label="Tutup pesan" className="-m-3 flex size-11 items-center justify-center">
+                <X aria-hidden="true" className="size-4" />
               </button>
-            );
-          })}
-        </div>
-
-        {roleFilter && (
-          <p className="text-sm text-jp-hijau-tua rounded-lg bg-jp-hijau-muda/60 px-3 py-2">
-            <span className="font-bold">{PERAN[roleFilter].label}:</span> {PERAN[roleFilter].tugas} {PERAN[roleFilter].caraMasuk}
-          </p>
+            }
+          >
+            {pesan}
+          </Banner>
         )}
 
-        <div className="relative">
-          <Search className="w-4 h-4 text-jp-hijau-sekunder absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-          <input
-            type="search"
-            value={cari}
-            onChange={(e) => {
-              setCari(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Cari nama, nomor HP, atau alamat wallet"
-            aria-label="Cari pengguna"
-            className="w-full min-h-[44px] pl-9 pr-4 rounded-lg border border-jp-hijau-garis bg-white text-jp-hijau-tua text-sm focus:outline-none focus:border-jp-amber focus:ring-1 focus:ring-jp-amber"
-          />
-        </div>
+        {pendingCount > 0 && statusFilter !== 'pending' && (
+          <Banner
+            nada="peringatan"
+            aksi={
+              <button type="button" onClick={() => pilihTab('__pending')} className="-my-3 min-h-[44px] font-bold underline underline-offset-4">
+                Tinjau
+              </button>
+            }
+          >
+            {pendingCount} pendaftaran Admin Pabrik menunggu persetujuan.
+          </Banner>
+        )}
+
+        <KotakCari
+          label="Cari pengguna"
+          value={cari}
+          onChange={(e) => {
+            setCari(e.target.value);
+            setPage(1);
+          }}
+          placeholder="Cari nama, nomor HP, atau alamat wallet"
+        />
+
+        <TabSaring label="Saring menurut peran" pilihan={tabs} nilai={tabAktif} onPilih={pilihTab} />
+
+        {loading && !items && <Pemuat teks="Memuat pengguna..." />}
+        {!loading && error && <Galat pesan={error} onUlang={load} />}
+
+        {!error && items && items.length === 0 && !loading && (
+          <Kosong
+            judul={
+              cari
+                ? `Tidak ada pengguna yang cocok dengan "${cari}".`
+                : statusFilter === 'pending'
+                  ? 'Tidak ada pendaftaran yang menunggu persetujuan.'
+                  : 'Belum ada pengguna untuk peran ini.'
+            }
+          >
+            {cari ? 'Periksa ejaan, atau cari dengan nomor HP/alamat wallet.' : null}
+          </Kosong>
+        )}
+
+        {!error && items && items.length > 0 && (
+          <div className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
+            <div aria-hidden="true" className={`hidden border-b border-jp-hijau-garis pb-2.5 text-xs font-medium text-jp-abu-teks ${KOLOM}`}>
+              <span>Nama</span>
+              <span>Peran</span>
+              <span>Penggilingan</span>
+              <span>Cara masuk</span>
+              <span>Terakhir masuk</span>
+            </div>
+            <ul className="divide-y divide-jp-hijau-garis border-b border-jp-hijau-garis">
+              {items.map((u) => (
+                <li key={u.id}>
+                  <BarisPengguna user={u} sendiri={u.id === currentUserId} onBuka={() => setPanel({ user: u })} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {!error && <NavigasiHalaman meta={meta} onPindah={setPage} />}
       </div>
-
-      {loading && !items && (
-        <div className="flex justify-center py-10">
-          <div className="w-8 h-8 border-4 border-jp-amber border-t-transparent rounded-full animate-spin" />
-        </div>
-      )}
-
-      {!loading && error && (
-        <div className="p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm" role="alert">
-          {error}
-        </div>
-      )}
-
-      {!error && items && items.length === 0 && !loading && (
-        <div className="rounded-xl border border-dashed border-jp-hijau-garis p-8 text-center">
-          <UserRound className="w-8 h-8 mx-auto text-jp-hijau-nonaktif" aria-hidden="true" />
-          <p className="mt-2 font-medium text-jp-hijau-tua">
-            {cari
-              ? `Tidak ada pengguna yang cocok dengan "${cari}".`
-              : statusFilter === 'pending'
-                ? 'Tidak ada pendaftaran yang menunggu persetujuan.'
-                : 'Belum ada pengguna untuk peran ini.'}
-          </p>
-          <p className="text-sm text-jp-hijau-sekunder">{cari ? 'Periksa ejaan, atau cari dengan nomor HP/alamat wallet.' : 'Tambahkan akun dengan tombol "Tambah akun".'}</p>
-        </div>
-      )}
-
-      {!error && items && items.length > 0 && (
-        <ul className={`flex flex-col gap-2 transition-opacity ${loading ? 'opacity-60' : ''}`}>
-          {items.map((u) => {
-            const kontak = kontakMasuk(u);
-            const IkonMasuk = kontak.metode === 'wallet' ? Wallet : Phone;
-            return (
-              <li key={u.id}>
-                <button
-                  type="button"
-                  onClick={() => setPanel({ user: u })}
-                  className="w-full text-left rounded-xl border border-jp-hijau-garis bg-white p-3 sm:p-4 hover:border-jp-hijau-tua transition-colors flex items-center gap-3"
-                >
-                  <span
-                    className={`w-11 h-11 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ${AVATAR[u.role] ?? 'bg-jp-hijau-muda text-jp-hijau-tua'} ${
-                      u.isActive ? '' : 'opacity-50'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    {inisial(u.name)}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <span className={`font-bold truncate ${u.isActive ? 'text-jp-hijau-tua' : 'text-jp-hijau-sekunder'}`}>{u.name}</span>
-                      {u.id === currentUserId && <span className="text-[11px] font-bold text-jp-amber-teks">Anda</span>}
-                      {STATUS_AKUN[u.status] && (
-                        <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${STATUS_AKUN[u.status].kelas}`}>{STATUS_AKUN[u.status].label}</span>
-                      )}
-                      {!u.isActive && (
-                        <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-jp-merah-muda text-jp-merah-tanah">Nonaktif</span>
-                      )}
-                    </span>
-                    <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-jp-hijau-sekunder">
-                      <span className="font-medium text-jp-hijau-tua">{labelPeran(u.role)}</span>
-                      {u.millName && (
-                        <span>
-                          {u.millName}
-                          {u.regency ? ` · ${u.regency}` : ''}
-                        </span>
-                      )}
-                      <span className="inline-flex items-center gap-1">
-                        <IkonMasuk className="w-3 h-3" aria-hidden="true" />
-                        {kontak.teks}
-                      </span>
-                      <span className="sm:hidden">{u.lastLoginAt ? `Masuk ${relatif(u.lastLoginAt)}` : 'Belum pernah masuk'}</span>
-                    </span>
-                  </span>
-                  <span className="hidden sm:block text-right text-xs text-jp-hijau-sekunder shrink-0" title={u.lastLoginAt ? formatDateTime(u.lastLoginAt) : undefined}>
-                    {u.lastLoginAt ? `Terakhir masuk ${relatif(u.lastLoginAt)}` : 'Belum pernah masuk'}
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-jp-hijau-nonaktif shrink-0" aria-hidden="true" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {!error && meta && (meta.hasNext || meta.hasPrev) && (
-        <div className="flex items-center justify-between pt-2">
-          <button
-            type="button"
-            disabled={!meta.hasPrev}
-            onClick={() => setPage((p) => p - 1)}
-            className="min-h-[44px] px-3 sm:px-4 flex items-center gap-1 rounded-lg border border-jp-hijau-garis bg-white text-jp-hijau-tua text-sm disabled:opacity-40"
-          >
-            <ChevronLeft className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Sebelumnya</span>
-          </button>
-          <span className="text-sm text-jp-hijau-sekunder">
-            Halaman {meta.page} dari {meta.totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={!meta.hasNext}
-            onClick={() => setPage((p) => p + 1)}
-            className="min-h-[44px] px-3 sm:px-4 flex items-center gap-1 rounded-lg border border-jp-hijau-garis bg-white text-jp-hijau-tua text-sm disabled:opacity-40"
-          >
-            <span className="hidden sm:inline">Berikutnya</span> <ChevronRight className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
 
       {panel && (
         <Laci judul={panel === 'add' ? 'Tambah akun' : panel.user.name} onClose={() => setPanel(null)}>
@@ -283,7 +181,34 @@ export default function Pengguna() {
           )}
         </Laci>
       )}
-    </div>
+    </>
+  );
+}
+
+// Satu akun: bertumpuk di HP, satu baris berkolom di layar lebar.
+function BarisPengguna({ user: u, sendiri, onBuka }) {
+  return (
+    <button
+      type="button"
+      onClick={onBuka}
+      className={`block w-full py-3 text-left text-sm text-jp-tinta transition-colors hover:bg-jp-putih focus-visible:outline-2 focus-visible:outline-jp-amber ${KOLOM}`}
+    >
+      <span className="block min-w-0">
+        <span className={`font-bold underline-offset-4 md:underline ${u.isActive ? 'text-jp-hijau-tua' : 'text-jp-abu-teks'}`}>{u.name}</span>
+        {sendiri && <span className="text-jp-abu-teks"> (Anda)</span>}
+        {STATUS_AKUN[u.status] && (
+          <span className={`block text-xs font-medium ${u.status === 'rejected' ? 'text-jp-merah-tanah' : 'text-jp-amber-teks'}`}>{STATUS_AKUN[u.status].label}</span>
+        )}
+        {!u.isActive && <span className="block text-xs font-medium text-jp-merah-tanah">Nonaktif</span>}
+      </span>
+      <span className="block min-w-0">{labelPeran(u.role)}</span>
+      <span className={`min-w-0 ${u.millName ? 'block' : 'hidden md:block md:text-jp-abu-teks'}`}>{u.millName ? [u.millName, u.regency].filter(Boolean).join(', ') : '-'}</span>
+      <span className="block min-w-0 text-jp-abu-teks">{kontakMasuk(u).teks}</span>
+      <span className="block text-jp-abu-teks" title={u.lastLoginAt ? formatDateTime(u.lastLoginAt) : undefined}>
+        <span className="md:hidden">{u.lastLoginAt ? 'Terakhir masuk ' : ''}</span>
+        {u.lastLoginAt ? relatif(u.lastLoginAt) : 'Belum pernah masuk'}
+      </span>
+    </button>
   );
 }
 
@@ -325,7 +250,7 @@ function Laci({ judul, onClose, children }) {
         aria-modal="true"
         aria-labelledby={idJudul}
         tabIndex={-1}
-        className="w-full md:max-w-md max-h-[92vh] md:max-h-none md:h-full overflow-y-auto rounded-t-2xl md:rounded-none bg-jp-krem shadow-xl focus:outline-none"
+        className="w-full md:max-w-md max-h-[92vh] md:max-h-none md:h-full overflow-y-auto bg-jp-krem focus:outline-none"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-jp-hijau-garis bg-jp-krem px-5 py-3">
           <h2 id={idJudul} className="font-heading font-bold text-lg text-jp-hijau-tua truncate">
@@ -404,9 +329,7 @@ function FormTambah({ onSaved }) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
       {generalError && (
-        <div className="p-2.5 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm" role="alert">
-          {generalError}
-        </div>
+        <Banner nada="galat">{generalError}</Banner>
       )}
 
       <fieldset className="flex flex-col gap-2">
@@ -419,17 +342,14 @@ function FormTambah({ onSaved }) {
           return (
             <label
               key={r}
-              className={`grid grid-cols-[auto_1fr] items-start gap-x-3 rounded-xl border p-3 cursor-pointer transition-colors ${
-                dipilih ? 'border-jp-hijau-tua bg-white ring-1 ring-jp-hijau-tua' : 'border-jp-hijau-garis hover:border-jp-hijau-tua'
+              className={`grid grid-cols-[auto_1fr] items-start gap-x-3 rounded-md border p-3 cursor-pointer transition-colors ${
+                dipilih ? 'border-jp-hijau-tua bg-jp-putih ring-1 ring-jp-hijau-tua' : 'border-jp-hijau-garis hover:border-jp-hijau-tua'
               }`}
             >
               <input type="radio" name="peran" value={r} checked={dipilih} onChange={ubah('role')} className="row-span-3 mt-1 accent-jp-hijau-tua" />
               <span className="col-start-2 text-sm font-bold text-jp-hijau-tua">{p.label}</span>
               <span className="col-start-2 text-xs text-jp-hijau-sekunder">{p.tugas}</span>
-              <span className="col-start-2 mt-1 inline-flex items-center gap-1 justify-self-start text-xs font-medium text-jp-hijau-tua">
-                {p.masuk === 'wallet' ? <Wallet className="w-3 h-3" aria-hidden="true" /> : <KeyRound className="w-3 h-3" aria-hidden="true" />}
-                {p.caraMasuk}
-              </span>
+              <span className="col-start-2 mt-1 text-xs text-jp-hijau-tua">{p.caraMasuk}</span>
             </label>
           );
         })}
@@ -444,15 +364,15 @@ function FormTambah({ onSaved }) {
         {form.role === 'mill_operator' && (
           <fieldset>
             <legend className="text-sm font-medium text-jp-hijau-tua">Cara masuk Admin Pabrik</legend>
-            <div className="mt-2 grid grid-cols-2 gap-1 rounded-full bg-jp-hijau-muda p-1">
+            <div className="mt-2 grid grid-cols-2 gap-1 rounded-md bg-jp-hijau-muda p-1">
               {[
                 ['wallet', 'Wallet'],
                 ['phone_pin', 'Nomor HP + PIN'],
               ].map(([nilai, label]) => (
                 <label
                   key={nilai}
-                  className={`flex min-h-[44px] cursor-pointer items-center justify-center rounded-full px-3 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-jp-hijau-tua ${
-                    form.caraPabrik === nilai ? 'bg-white font-medium text-jp-hijau-tua shadow-sm' : 'text-jp-hijau-sekunder'
+                  className={`flex min-h-[44px] cursor-pointer items-center justify-center rounded px-3 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-jp-hijau-tua ${
+                    form.caraPabrik === nilai ? 'bg-jp-putih font-bold text-jp-hijau-tua' : 'text-jp-hijau-sekunder'
                   }`}
                 >
                   <input type="radio" name="caraPabrik" value={nilai} checked={form.caraPabrik === nilai} onChange={ubah('caraPabrik')} className="sr-only" />
@@ -488,9 +408,9 @@ function FormTambah({ onSaved }) {
         )}
       </div>
 
-      <button type="submit" disabled={saving} className="w-full min-h-[48px] rounded-lg bg-jp-hijau-tua text-jp-krem font-medium disabled:opacity-70">
+      <Tombol type="submit" penuh disabled={saving}>
         {saving ? 'Menyimpan...' : `Buat akun ${peran.label}`}
-      </button>
+      </Tombol>
     </form>
   );
 }
@@ -530,9 +450,9 @@ function TinjauPendaftaran({ user, onSaved }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <p className={`self-start text-xs font-bold px-2 py-1 rounded ${STATUS_AKUN[user.status].kelas}`}>{STATUS_AKUN[user.status].label}</p>
+      <p className={`self-start text-sm font-bold px-2 py-1 rounded ${STATUS_AKUN[user.status].kelas}`}>{STATUS_AKUN[user.status].label}</p>
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl border border-jp-hijau-garis bg-white p-4 text-sm">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-y border-jp-hijau-garis py-4 text-sm">
         <dt className="text-jp-hijau-sekunder">Nama</dt>
         <dd className="font-medium text-jp-hijau-tua">{user.name}</dd>
         <dt className="text-jp-hijau-sekunder">Penggilingan</dt>
@@ -546,7 +466,7 @@ function TinjauPendaftaran({ user, onSaved }) {
       </dl>
 
       {!menunggu && (
-        <div className="p-3 rounded-lg border border-jp-merah-tanah bg-jp-merah-muda text-sm text-jp-merah-tanah">
+        <div className="p-3 rounded-md bg-jp-merah-muda text-sm text-jp-merah-tanah">
           <p className="font-medium">Ditolak {user.reviewedAt ? formatDateTime(user.reviewedAt) : ''}</p>
           {user.reviewNote && <p className="mt-1">Alasan: {user.reviewNote}</p>}
           <p className="mt-1 text-jp-hijau-tua">Pendaftar bisa mendaftar ulang dengan data yang diperbaiki.</p>
@@ -560,29 +480,25 @@ function TinjauPendaftaran({ user, onSaved }) {
           </p>
 
           {galat && (
-            <div className="p-2.5 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm" role="alert">
-              {galat}
-            </div>
+            <Banner nada="galat">{galat}</Banner>
           )}
 
           {mode === 'lihat' ? (
             <div className="flex flex-col gap-2 sm:flex-row">
-              <button
-                type="button"
+              <Tombol
                 disabled={mengirim !== null}
                 onClick={() => kirim('approve')}
-                className="flex-1 min-h-[48px] rounded-lg bg-jp-hijau-tua text-jp-krem font-medium disabled:opacity-70"
+                varian="utama" className="flex-1"
               >
                 {mengirim === 'approve' ? 'Menyimpan...' : 'Setujui pendaftaran'}
-              </button>
-              <button
-                type="button"
+              </Tombol>
+              <Tombol
                 disabled={mengirim !== null}
                 onClick={() => setMode('tolak')}
-                className="flex-1 min-h-[48px] rounded-lg border border-jp-merah-tanah text-jp-merah-tanah font-medium disabled:opacity-70"
+                varian="bahaya-garis" className="flex-1"
               >
                 Tolak
-              </button>
+              </Tombol>
             </div>
           ) : (
             <div className="flex flex-col gap-3">
@@ -602,25 +518,23 @@ function TinjauPendaftaran({ user, onSaved }) {
                 )}
               </Field>
               <div className="flex flex-col gap-2 sm:flex-row">
-                <button
-                  type="button"
+                <Tombol
                   disabled={mengirim !== null}
                   onClick={() => kirim('reject')}
-                  className="flex-1 min-h-[48px] rounded-lg bg-jp-merah-tanah text-white font-medium disabled:opacity-70"
+                  varian="bahaya" className="flex-1"
                 >
                   {mengirim === 'reject' ? 'Menyimpan...' : 'Tolak pendaftaran'}
-                </button>
-                <button
-                  type="button"
+                </Tombol>
+                <Tombol
                   disabled={mengirim !== null}
                   onClick={() => {
                     setMode('lihat');
                     setGalatAlasan('');
                   }}
-                  className="flex-1 min-h-[48px] rounded-lg border border-jp-hijau-garis text-jp-hijau-tua font-medium"
+                  varian="kedua" className="flex-1"
                 >
                   Batal
-                </button>
+                </Tombol>
               </div>
             </div>
           )}
@@ -709,31 +623,21 @@ function DetailPengguna({ user, isSelf, onSaved }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-3">
-        <span className={`w-14 h-14 rounded-full flex items-center justify-center font-bold text-lg shrink-0 ${AVATAR[user.role] ?? 'bg-jp-hijau-muda text-jp-hijau-tua'}`} aria-hidden="true">
-          {inisial(user.name)}
-        </span>
-        <div className="min-w-0">
-          <p className="font-bold text-jp-hijau-tua">{labelPeran(user.role)}</p>
-          <p className={`text-sm font-medium ${isActive ? 'text-jp-hijau-sekunder' : 'text-jp-merah-tanah'}`}>{isActive ? 'Akun aktif' : 'Akun nonaktif'}</p>
-          <p className="text-xs text-jp-hijau-sekunder">Dibuat {formatDateTime(user.createdAt)}</p>
-        </div>
+      <div>
+        <p className="font-bold text-jp-tinta">{labelPeran(user.role)}</p>
+        <p className={`text-sm ${isActive ? 'text-jp-abu-teks' : 'font-medium text-jp-merah-tanah'}`}>
+          {isActive ? 'Akun aktif' : 'Akun nonaktif'}, dibuat {formatDateTime(user.createdAt)}
+        </p>
       </div>
 
       {generalError && (
-        <div className="p-2.5 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm" role="alert">
-          {generalError}
-        </div>
+        <Banner nada="galat">{generalError}</Banner>
       )}
 
-      <section className="rounded-xl border border-jp-hijau-garis bg-white p-4">
-        <h3 className="text-sm font-bold text-jp-hijau-tua">Cara masuk</h3>
-        <p className="mt-1 text-sm text-jp-hijau-tua flex items-center gap-1.5">
-          {kontak.metode === 'wallet' ? <Wallet className="w-4 h-4" aria-hidden="true" /> : <Phone className="w-4 h-4" aria-hidden="true" />}
-          {kontak.metode ? METODE_MASUK[kontak.metode] : 'Belum ada cara masuk'}
-        </p>
-        <p className="mt-1 text-xs text-jp-hijau-sekunder break-all font-mono">{user.walletAddress || user.phone || '-'}</p>
-        {PERAN[user.role] && <p className="mt-2 text-xs text-jp-hijau-sekunder">{PERAN[user.role].tugas}</p>}
+      <section className="border-y border-jp-hijau-garis py-4">
+        <h3 className="text-sm font-bold text-jp-tinta">Cara masuk</h3>
+        <p className="mt-1 text-sm text-jp-tinta">{kontak.metode ? METODE_MASUK[kontak.metode] : 'Belum ada cara masuk'}</p>
+        <p className="mt-1 break-all font-mono text-xs text-jp-abu-teks">{user.walletAddress || user.phone || '-'}</p>
       </section>
 
       <form onSubmit={handleEditSubmit} className="flex flex-col gap-4" noValidate>
@@ -783,9 +687,9 @@ function DetailPengguna({ user, isSelf, onSaved }) {
           </Field>
         )}
 
-        <button type="submit" disabled={saving} className="w-full min-h-[48px] rounded-lg bg-jp-hijau-tua text-jp-krem font-medium disabled:opacity-70">
+        <Tombol type="submit" penuh disabled={saving}>
           {saving ? 'Menyimpan...' : 'Simpan perubahan'}
-        </button>
+        </Tombol>
       </form>
 
       <section className="flex flex-col gap-2">
@@ -793,7 +697,7 @@ function DetailPengguna({ user, isSelf, onSaved }) {
         {isSelf ? (
           <p className="text-sm text-jp-hijau-sekunder">Ini akun Anda sendiri, jadi tidak bisa dinonaktifkan dari sini.</p>
         ) : konfirmasi ? (
-          <div className={`rounded-xl border p-4 ${isActive ? 'border-jp-merah-tanah bg-jp-merah-muda' : 'border-jp-hijau-tua bg-jp-hijau-muda'}`} role="alertdialog" aria-label="Konfirmasi status akun">
+          <div className={`rounded-md p-4 ${isActive ? 'bg-jp-merah-muda' : 'bg-jp-hijau-muda'}`} role="alertdialog" aria-label="Konfirmasi status akun">
             <p className="text-sm font-bold text-jp-hijau-tua">{isActive ? `Nonaktifkan akun ${user.name}?` : `Aktifkan kembali akun ${user.name}?`}</p>
             <p className="mt-1 text-sm text-jp-hijau-tua">
               {isActive
@@ -801,27 +705,16 @@ function DetailPengguna({ user, isSelf, onSaved }) {
                 : 'Pemilik akun bisa masuk lagi dengan cara masuk yang sama.'}
             </p>
             <div className="mt-3 flex gap-2">
-              <button type="button" onClick={() => setKonfirmasi(false)} className="flex-1 min-h-[44px] rounded-lg border border-jp-hijau-garis bg-white text-jp-hijau-tua text-sm font-medium">
+              <Tombol varian="kedua" onClick={() => setKonfirmasi(false)} className="flex-1">
                 Batal
-              </button>
-              <button
-                type="button"
-                onClick={toggleActive}
-                disabled={togglingActive}
-                className={`flex-1 min-h-[44px] rounded-lg text-sm font-medium text-jp-krem disabled:opacity-70 ${isActive ? 'bg-jp-merah-tanah' : 'bg-jp-hijau-tua'}`}
-              >
+              </Tombol>
+              <Tombol varian={isActive ? 'bahaya' : 'utama'} onClick={toggleActive} disabled={togglingActive} className="flex-1">
                 {togglingActive ? 'Memproses...' : isActive ? 'Ya, nonaktifkan' : 'Ya, aktifkan'}
-              </button>
+              </Tombol>
             </div>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => setKonfirmasi(true)}
-            className={`w-full min-h-[44px] rounded-lg font-medium border transition-all flex items-center justify-center gap-2 ${
-              isActive ? 'border-jp-merah-tanah text-jp-merah-tanah hover:bg-jp-merah-muda' : 'border-jp-hijau-tua text-jp-hijau-tua hover:bg-jp-hijau-muda'
-            }`}
-          >
+          <Tombol varian={isActive ? 'bahaya-garis' : 'kedua'} penuh onClick={() => setKonfirmasi(true)}>
             {isActive ? (
               <>
                 <Ban className="w-4 h-4" aria-hidden="true" /> Nonaktifkan akun
@@ -831,7 +724,7 @@ function DetailPengguna({ user, isSelf, onSaved }) {
                 <RotateCcw className="w-4 h-4" aria-hidden="true" /> Aktifkan kembali
               </>
             )}
-          </button>
+          </Tombol>
         )}
       </section>
 
@@ -841,9 +734,9 @@ function DetailPengguna({ user, isSelf, onSaved }) {
         {logins === null && !loginsError && <p className="text-sm text-jp-hijau-sekunder">Memuat...</p>}
         {logins && logins.length === 0 && <p className="text-sm text-jp-hijau-sekunder">Belum pernah mencoba masuk.</p>}
         {logins && logins.length > 0 && (
-          <ul className="rounded-xl border border-jp-hijau-garis bg-white divide-y divide-jp-hijau-garis">
+          <ul className="divide-y divide-jp-hijau-garis border-y border-jp-hijau-garis">
             {logins.map((l) => (
-              <li key={`${l.createdAt}-${l.method}`} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+              <li key={`${l.createdAt}-${l.method}`} className="flex items-center justify-between gap-3 py-2 text-sm">
                 <span className="min-w-0">
                   <span className="block text-jp-hijau-tua" title={formatDateTime(l.createdAt)}>
                     {relatif(l.createdAt)}
@@ -853,9 +746,7 @@ function DetailPengguna({ user, isSelf, onSaved }) {
                   </span>
                 </span>
                 <span
-                  className={`shrink-0 text-xs font-bold px-2 py-0.5 rounded-full ${
-                    l.success ? 'bg-jp-hijau-muda text-jp-hijau-tua' : 'bg-jp-merah-muda text-jp-merah-tanah'
-                  }`}
+                  className={`shrink-0 text-sm font-medium ${l.success ? 'text-jp-hijau-tua' : 'text-jp-merah-tanah'}`}
                 >
                   {l.success ? 'Berhasil' : 'Gagal'}
                 </span>
@@ -898,10 +789,5 @@ function Field({ label, bantuan, error, required, children }) {
   );
 }
 
-function inputClass(error) {
-  return `w-full min-h-[44px] px-4 rounded-lg border focus:outline-none transition-colors bg-white text-jp-hijau-tua ${
-    error
-      ? 'border-jp-merah-tanah focus:border-jp-merah-tanah focus:ring-1 focus:ring-jp-merah-tanah'
-      : 'border-jp-hijau-garis focus:border-jp-amber focus:ring-1 focus:ring-jp-amber'
-  }`;
-}
+// Kelas isian bersama layar internal (components/ui/kelas.js).
+const inputClass = kelasInput;

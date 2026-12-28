@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alurBatch, perluTindakan, persen, sapaan, selisihHarian } from './ringkasan';
+import { alurBatch, perluTindakan, persen, selisihHarian } from './ringkasan';
 
 const SUMMARY = {
   batch: {
@@ -79,14 +79,5 @@ describe('perluTindakan', () => {
       ['info', '4 batch menunggu dicatat ke blockchain'],
     ]);
     expect(daftar.at(-1).ke).toBe('/admin/batch?status=iot_complete');
-  });
-});
-
-describe('sapaan', () => {
-  it('mengikuti jam WIB, bukan zona waktu perangkat', () => {
-    expect(sapaan(new Date('2026-11-29T00:30:00Z'))).toBe('Selamat pagi'); // 07.30 WIB
-    expect(sapaan(new Date('2026-11-29T05:00:00Z'))).toBe('Selamat siang'); // 12.00 WIB
-    expect(sapaan(new Date('2026-11-29T09:30:00Z'))).toBe('Selamat sore'); // 16.30 WIB
-    expect(sapaan(new Date('2026-11-29T13:00:00Z'))).toBe('Selamat malam'); // 20.00 WIB
   });
 });

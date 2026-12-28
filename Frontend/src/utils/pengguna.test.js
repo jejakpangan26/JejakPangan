@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inisial, kontakMasuk, labelPeran, PERAN, singkatWallet, URUTAN_PERAN } from './pengguna';
+import { kontakMasuk, labelPeran, PERAN, singkatWallet, URUTAN_PERAN } from './pengguna';
 
 describe('pengguna', () => {
   it('setiap peran punya label, tugas, dan cara masuk', () => {
@@ -9,14 +9,6 @@ describe('pengguna', () => {
     expect(PERAN.mill_operator.masuk).toBe('wallet');
     expect(labelPeran('distributor')).toBe('Distributor');
     expect(labelPeran('farmer')).toBe('farmer');
-  });
-
-  it('inisial dari dua kata pertama, abaikan tanda baca', () => {
-    expect(inisial('Pak Slamet (UD Sri Rejeki)')).toBe('PS');
-    expect(inisial('CV Beras Makmur')).toBe('CB');
-    expect(inisial('admin')).toBe('A');
-    expect(inisial('  ')).toBe('?');
-    expect(inisial(null)).toBe('?');
   });
 
   it('menyingkat wallet dan memilih cara masuk yang ditampilkan', () => {

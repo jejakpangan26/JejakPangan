@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adaAksi, hitungLangkah } from './detailBatch';
+import { adaAksi, hitungLangkah, langkahUntuk } from './detailBatch';
 
 const riwayat = (...jenis) => jenis.map((eventType) => ({ eventType }));
 
@@ -14,6 +14,12 @@ describe('hitungLangkah', () => {
 
   it('menunggu pencatatan: uji mutu selesai, Tercatat berjalan', () => {
     expect(hitungLangkah({ status: 'iot_complete', history: [] })).toMatchObject({ selesaiSampai: 3, sedang: 4 });
+  });
+
+  it('batch uji selesai di uji mutu, tidak menunggu pencatatan', () => {
+    expect(hitungLangkah({ status: 'iot_complete', isTest: true, history: [] })).toEqual({ selesaiSampai: 3, sedang: -1, gagal: -1 });
+    expect(langkahUntuk({ isTest: true }).map((l) => l.label)).toEqual(['Didaftarkan', 'Antre', 'Digiling', 'Uji mutu']);
+    expect(langkahUntuk({})).toHaveLength(6);
   });
 
   it('sudah di distributor: semua tahap selesai', () => {

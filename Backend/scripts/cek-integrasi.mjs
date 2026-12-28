@@ -28,6 +28,7 @@ import { Contract, JsonRpcProvider, Network, Wallet, formatEther, formatUnits, g
 import { config } from '../src/config.js';
 import { pool } from '../src/db/pool.js';
 import { JEJAKPANGAN_BATCH_ABI } from '../src/services/chain/abi.js';
+import { simulasiDiblokir } from '../src/lib/pengamanSimulasi.js';
 import { bandingkanKodeUnit } from '../src/lib/urut.js';
 
 const SEMUA_BAGIAN = ['db', 'chain', 'ipfs', 'iot'];
@@ -209,7 +210,9 @@ async function cekChain() {
   if (!polygon) {
     lapor(
       config.isProd ? 'WARN' : 'INFO',
-      'CHAIN_MODE=simulated: batch baru dicatat di tabel chain_records, belum ke Amoy',
+      simulasiDiblokir(config)
+        ? 'CHAIN_MODE=simulated dengan database bersama: Backend ini menolak mencatat batch'
+        : 'CHAIN_MODE=simulated: batch baru dicatat di tabel chain_records, belum ke Amoy',
       'Untuk go-live on-chain, set CHAIN_MODE=polygon setelah semua cek di bawah OK.'
     );
   }

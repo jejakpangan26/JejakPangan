@@ -1,38 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  AlertTriangle,
-  ArrowDownRight,
-  ArrowRight,
-  ArrowUpRight,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Cpu,
-  FileDown,
-  Info,
-  Link2,
-  Package,
-  ScanLine,
-  Search,
-  ShieldCheck,
-  X,
-  XCircle,
-} from 'lucide-react';
-import StatusPill from '../../components/pabrik/StatusPill';
-import SimulatedBadge from '../../components/SimulatedBadge';
-import ErrorState from '../../components/ErrorState';
-import PilStatus from '../../components/iot/PilStatus';
+import { AlertTriangle, ChevronRight, FileDown, Info, Link2, Package, ScanLine, ShieldCheck, X, XCircle } from 'lucide-react';
+import StatusBatch from '../../components/pabrik/StatusBatch';
+import Banner from '../../components/ui/Banner';
+import KepalaHalaman from '../../components/ui/KepalaHalaman';
+import KotakAngka from '../../components/ui/KotakAngka';
+import Seksi, { JudulSeksi } from '../../components/ui/Seksi';
+import TandaStatus from '../../components/ui/TandaStatus';
+import Tombol from '../../components/ui/Tombol';
+import { Galat, Pemuat } from '../../components/ui/Keadaan';
+import { kelasInput, TABEL } from '../../components/ui/kelas';
 import api from '../../services/api';
-import useAuthStore from '../../store/useAuthStore';
 import { formatDate, formatNumber } from '../../utils/format';
-import { STATUS_LABEL } from '../../utils/batchStatus';
-import { relatif, ringkasSemua, statusAlat } from '../../utils/iotMonitor';
-import { alurBatch, perluTindakan, persen, sapaan, selisihHarian, SUMBER_PENOLAKAN } from '../../utils/ringkasan';
-import { KOTAK } from '../../utils/nadaKelas';
+import { relatif, ringkasSemua, urutkanAlat } from '../../utils/iotMonitor';
+import { alurBatch, perluTindakan, persen, selisihHarian, SUMBER_PENOLAKAN } from '../../utils/ringkasan';
 
 const POLL_MS = 30_000;
+const JUMLAH_BATCH_TERBARU = 5;
+// Alat yang tampil di Ringkasan; sisanya lewat tautan "Lihat semua".
+const MAKS_ALAT = 5;
 
 // Warna tahap alur: ramp ordinal hijau (index.css, --color-jp-alur-*),
 // ditolak memakai merah tanah, arsip abu.
@@ -47,15 +33,12 @@ const WARNA_TAHAP = {
 };
 
 const TANGGAL = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
-const JAM = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
-
-const judulBagian = 'font-heading font-bold text-lg text-jp-hijau-tua';
 
 // L12. Ringkasan admin -- `/admin` (user-flow.md bagian 3.4 dan 5).
 // Dibaca dari atas: apa yang perlu ditindaklanjuti, angka kunci, lalu
 // perjalanan batch, penolakan, alat IoT, dan batch terbaru. Polling 30 detik.
+// Tanpa kalimat penjelas per tahap (permintaan user, 28 Desember 2026).
 export default function Overview() {
-  const nama = useAuthStore((s) => s.user?.name);
   const [summary, setSummary] = useState(null);
   const [iotStatus, setIotStatus] = useState(null);
   const [error, setError] = useState(null);
@@ -99,17 +82,8 @@ export default function Overview() {
     };
   }, [load]);
 
-  if (loading) {
-    return (
-      <div className="flex justify-center py-10">
-        <div className="w-8 h-8 border-4 border-jp-amber border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  if (error && !summary) {
-    return <ErrorState message={error} onRetry={load} />;
-  }
+  if (loading) return <Pemuat teks="Memuat ringkasan..." />;
+  if (error && !summary) return <Galat pesan={error} onUlang={load} />;
 
   const now = diperbarui;
   const batch = summary?.batch ?? { total: 0, byStatus: {}, rejectedBy: {} };
@@ -120,166 +94,112 @@ export default function Overview() {
   const alatIot = ringkasSemua(devices, problems, now);
   const tindakan = perluTindakan({ summary, alat: alatIot, masalah: problems });
   const selisih = selisihHarian(scan.today ?? 0, scan.yesterday ?? 0);
-  const namaDepan = nama ? nama.split(' ')[0] : 'Admin';
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div>
-          <p className="text-sm text-jp-hijau-sekunder">{TANGGAL.format(now)}</p>
-          <h1 className="font-heading text-[26px] font-bold leading-tight tracking-[-0.02em] text-jp-tinta sm:text-[32px]">
-            {sapaan(new Date(now))}, {namaDepan}
-          </h1>
-          <p className="text-sm text-jp-hijau-sekunder flex items-center gap-1.5 mt-1">
-            <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-            Diperbarui {JAM.format(now)} WIB · otomatis tiap 30 detik
-          </p>
+    <>
+      <KepalaHalaman judul="Ringkasan" subjudul={TANGGAL.format(now)} aksi={<ExportSection />} />
+
+      <div className="flex flex-col gap-10">
+        {stale && <Banner nada="peringatan">Data tidak terbarui karena koneksi bermasalah. Menampilkan data terakhir.</Banner>}
+
+        <PerluTindakan daftar={tindakan} />
+
+        <section aria-label="Angka kunci" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <KotakAngka
+            ikon={Package}
+            label="Total batch"
+            nilai={formatNumber(alur.total, 0)}
+            keterangan={`${alur.berjalan} sedang berjalan, ${alur.ditolak} ditolak`}
+          />
+          <KotakAngka
+            ikon={Link2}
+            label="Tercatat di blockchain"
+            nilai={formatNumber(alur.tercatat, 0)}
+            keterangan={`${persen(alur.tercatat, alur.total)}% dari semua batch`}
+            meter={persen(alur.tercatat, alur.total)}
+          />
+          <KotakAngka ikon={ScanLine} label="Pindai QR hari ini" nilai={formatNumber(scan.today ?? 0, 0)} keterangan={selisih.teks} />
+          <KotakAngka
+            ikon={ShieldCheck}
+            label="Pindaian terverifikasi"
+            nilai={scan.total ? `${persen(scan.verified ?? 0, scan.total)}%` : '-'}
+            keterangan={
+              scan.total ? `${formatNumber(scan.verified ?? 0, 0)} dari ${formatNumber(scan.total, 0)} pindaian` : 'Belum ada pemindaian'
+            }
+          />
+        </section>
+
+        <AlurBatch alur={alur} />
+
+        <div className="grid gap-x-10 gap-y-10 lg:grid-cols-2">
+          <Penolakan rejectedBy={batch.rejectedBy ?? {}} total={alur.ditolak} />
+          <DaftarAlat devices={devices} problems={problems} now={now} />
         </div>
-        <ExportSection />
-      </header>
 
-      {stale && (
-        <div className="p-3 bg-jp-amber-muda border border-jp-amber rounded-lg text-jp-hijau-tua text-sm" role="status">
-          Data tidak terbarui karena koneksi bermasalah. Menampilkan data terakhir.
-        </div>
-      )}
-
-      <PerluTindakan daftar={tindakan} />
-
-      <section aria-label="Angka kunci" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatTile ikon={Package} label="Total batch" nilai={formatNumber(alur.total, 0)} keterangan={`${alur.berjalan} sedang berjalan · ${alur.ditolak} ditolak`} />
-        <StatTile
-          ikon={Link2}
-          label="Tercatat di blockchain"
-          nilai={formatNumber(alur.tercatat, 0)}
-          keterangan={`${persen(alur.tercatat, alur.total)}% dari semua batch`}
-          meter={persen(alur.tercatat, alur.total)}
-        />
-        <StatTile
-          ikon={ScanLine}
-          label="Pindai QR hari ini"
-          nilai={formatNumber(scan.today ?? 0, 0)}
-          keterangan={selisih.teks}
-          arah={selisih.arah}
-        />
-        <StatTile
-          ikon={ShieldCheck}
-          label="Pindaian terverifikasi"
-          nilai={scan.total ? `${persen(scan.verified ?? 0, scan.total)}%` : '–'}
-          keterangan={
-            scan.total
-              ? `${formatNumber(scan.verified ?? 0, 0)} dari ${formatNumber(scan.total, 0)} pindaian cocok dengan blockchain`
-              : 'Belum ada pemindaian'
-          }
-        />
-      </section>
-
-      <AlurBatch alur={alur} />
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Penolakan rejectedBy={batch.rejectedBy ?? {}} total={alur.ditolak} />
-        <KartuAlat devices={devices} problems={problems} ringkas={alatIot} now={now} />
+        <BatchTerbaru />
       </div>
-
-      <RecentBatchesTable />
-    </div>
+    </>
   );
 }
 
-const IKON_NADA = { merah: XCircle, kuning: AlertTriangle, info: Info };
-const KOTAK_NADA = { ...KOTAK, info: 'bg-white border-jp-hijau-garis' };
+const NADA_TINDAKAN = {
+  merah: { Ikon: XCircle, kelas: 'text-jp-merah-tanah' },
+  kuning: { Ikon: AlertTriangle, kelas: 'text-jp-amber-teks' },
+  info: { Ikon: Info, kelas: 'text-jp-abu-teks' },
+};
 
 function PerluTindakan({ daftar }) {
   return (
-    <section aria-labelledby="judul-tindakan">
-      <h2 id="judul-tindakan" className={`${judulBagian} mb-2`}>
-        Perlu tindakan
-      </h2>
+    <Seksi aria-labelledby="judul-tindakan">
+      <JudulSeksi id="judul-tindakan">Perlu tindakan</JudulSeksi>
       {daftar.length === 0 ? (
-        <div className={`rounded-xl border p-4 flex items-center gap-3 ${KOTAK.hijau}`}>
-          <CheckCircle2 className="w-6 h-6 text-jp-hijau-tua shrink-0" aria-hidden="true" />
-          <div>
-            <p className="font-bold text-jp-hijau-tua">Semua aman</p>
-            <p className="text-sm text-jp-hijau-tua">Tidak ada alat bermasalah, peringatan, atau batch yang tertahan.</p>
-          </div>
-        </div>
+        <p className="text-sm text-jp-abu-teks">Tidak ada yang perlu ditindaklanjuti.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="divide-y divide-jp-hijau-garis border-y border-jp-hijau-garis">
           {daftar.map((t) => {
-            const Ikon = IKON_NADA[t.nada] ?? Info;
+            const { Ikon, kelas } = NADA_TINDAKAN[t.nada] ?? NADA_TINDAKAN.info;
             return (
-              <li key={t.id} className={`rounded-xl border p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 ${KOTAK_NADA[t.nada]}`}>
-                <div className="flex items-start gap-3 flex-1 min-w-0">
-                  <Ikon
-                    className={`w-5 h-5 shrink-0 mt-0.5 ${t.nada === 'merah' ? 'text-jp-merah-tanah' : 'text-jp-hijau-tua'}`}
-                    aria-hidden="true"
-                  />
+              <li key={t.id} className="flex items-start gap-3 py-3">
+                <Ikon aria-hidden="true" className={`mt-0.5 size-5 shrink-0 ${kelas}`} />
+                <div className="flex min-w-0 flex-1 flex-col gap-x-6 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <p className="font-bold text-jp-hijau-tua">{t.judul}</p>
-                    <p className="text-sm text-jp-hijau-tua">{t.arti}</p>
+                    <p className="font-bold text-jp-tinta">{t.judul}</p>
+                    <p className="text-sm text-jp-abu-teks">{t.arti}</p>
                   </div>
+                  <Link
+                    to={t.ke}
+                    className="inline-flex min-h-[44px] shrink-0 items-center self-start text-sm font-bold text-jp-hijau-tua underline underline-offset-4 sm:self-center"
+                  >
+                    {t.aksi}
+                  </Link>
                 </div>
-                <Link
-                  to={t.ke}
-                  className="self-start sm:self-center shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-lg bg-jp-hijau-tua text-jp-krem text-sm font-medium hover:opacity-90"
-                >
-                  {t.aksi}
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Link>
               </li>
             );
           })}
         </ul>
       )}
-    </section>
-  );
-}
-
-function StatTile({ ikon: Ikon, label, nilai, keterangan, meter, arah }) {
-  const ArahIkon = arah === 'naik' ? ArrowUpRight : arah === 'turun' ? ArrowDownRight : null;
-  return (
-    <div className="rounded-xl border border-jp-hijau-garis bg-white p-4 flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <span className="w-8 h-8 rounded-lg bg-jp-hijau-muda flex items-center justify-center shrink-0">
-          <Ikon className="w-4 h-4 text-jp-hijau-tua" aria-hidden="true" />
-        </span>
-        <p className="text-sm text-jp-hijau-sekunder leading-tight">{label}</p>
-      </div>
-      <p className="font-heading font-bold text-3xl text-jp-hijau-tua">{nilai}</p>
-      {typeof meter === 'number' && (
-        <div className="h-1.5 rounded-full bg-jp-hijau-muda overflow-hidden" aria-hidden="true">
-          <div className="h-full rounded-full bg-jp-hijau-tua" style={{ width: `${meter}%` }} />
-        </div>
-      )}
-      <p className="text-xs text-jp-hijau-sekunder flex items-start gap-1">
-        {ArahIkon && <ArahIkon className={`w-3.5 h-3.5 shrink-0 ${arah === 'naik' ? 'text-jp-hijau-tua' : ''}`} aria-hidden="true" />}
-        {keterangan}
-      </p>
-    </div>
+    </Seksi>
   );
 }
 
 function AlurBatch({ alur }) {
-  const semua = [...alur.tahap, ...alur.lain].filter((t) => t.jumlah > 0);
+  const semua = [...alur.tahap, ...alur.lain];
   return (
-    <section className="rounded-2xl border border-jp-hijau-garis bg-white p-4 sm:p-5" aria-labelledby="judul-alur">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="judul-alur" className={judulBagian}>
-          Perjalanan batch
-        </h2>
-        <p className="text-sm text-jp-hijau-sekunder">{formatNumber(alur.total, 0)} batch · pilih tahap untuk melihat daftarnya</p>
-      </div>
+    <Seksi aria-labelledby="judul-alur">
+      <JudulSeksi id="judul-alur">Perjalanan batch</JudulSeksi>
 
       {/* Satu keseluruhan, dipecah per tahap; angka lengkapnya di daftar di bawah. */}
-      <div className="mt-4 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-jp-hijau-muda" role="img" aria-label="Sebaran batch per tahap">
-        {semua.map((t) => (
-          <div key={t.status} className={`${WARNA_TAHAP[t.status]} h-full`} style={{ flexGrow: t.jumlah, flexBasis: 0 }} title={`${t.judul}: ${t.jumlah}`} />
-        ))}
+      <div className="flex h-3 w-full gap-0.5 bg-jp-hijau-muda" role="img" aria-label="Sebaran batch per tahap">
+        {semua
+          .filter((t) => t.jumlah > 0)
+          .map((t) => (
+            <div key={t.status} className={WARNA_TAHAP[t.status]} style={{ flexGrow: t.jumlah, flexBasis: 0 }} title={`${t.judul}: ${t.jumlah}`} />
+          ))}
       </div>
 
       {/* Laporan QA, QA-03: di ponsel, timeline vertikal ringkas (satu baris per
           tahap) supaya seluruh tahap terlihat tanpa scroll; tahap berjumlah 0
-          ditampilkan redup. Kartu besar hanya mulai layar sm. */}
+          ditampilkan redup. Kolom mendatar hanya mulai layar sm. */}
       <ol className="mt-4 sm:hidden" aria-label="Tahap perjalanan batch">
         {alur.tahap.map((t, i) => (
           <li key={t.status} className="relative">
@@ -315,305 +235,186 @@ function AlurBatch({ alur }) {
         ))}
       </ol>
 
-      <ol className="mt-4 hidden gap-2 sm:grid sm:grid-cols-5">
-        {alur.tahap.map((t, i) => (
-          <li key={t.status} className="relative">
+      <ol className="hidden grid-cols-7 divide-x divide-jp-hijau-garis border-b border-jp-hijau-garis sm:grid" aria-label="Tahap perjalanan batch">
+        {semua.map((t) => (
+          <li key={t.status} className="min-w-0">
             <Link
               to={`/admin/batch?status=${t.status}`}
-              className="group relative h-full overflow-hidden flex items-center sm:items-start sm:flex-col gap-3 sm:gap-1 rounded-xl border border-jp-hijau-garis bg-jp-krem py-3 pl-5 pr-3 sm:pt-4 sm:pl-3 hover:border-jp-hijau-tua transition-colors"
+              className="group flex h-full flex-col px-3 py-4 hover:bg-jp-putih focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-jp-amber"
             >
-              {/* Warna tahap sebagai penanda di tepi kartu; teksnya tetap di latar terang. */}
-              <span className={`absolute left-0 top-0 h-full w-1.5 sm:h-1.5 sm:w-full ${WARNA_TAHAP[t.status]}`} aria-hidden="true" />
-              <span className="flex flex-col items-center sm:items-start shrink-0 w-12 sm:w-auto">
-                <span className="text-[11px] font-bold uppercase tracking-wide text-jp-hijau-sekunder">Tahap {i + 1}</span>
-                <span className="font-heading font-bold text-2xl text-jp-hijau-tua">{t.jumlah}</span>
+              <span className={`font-heading text-2xl font-bold tabular-nums ${t.status === 'rejected' && t.jumlah ? 'text-jp-merah-tanah' : 'text-jp-tinta'}`}>
+                {t.jumlah}
               </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-bold text-jp-hijau-tua group-hover:underline">{t.judul}</span>
-                <span className="block text-xs text-jp-hijau-sekunder">{t.arti}</span>
+              <span className="mt-1 flex items-baseline gap-2 text-sm text-jp-tinta">
+                <span aria-hidden="true" className={`size-2.5 shrink-0 ${WARNA_TAHAP[t.status]}`} />
+                <span className="group-hover:underline">{t.judul}</span>
               </span>
             </Link>
-            {i < alur.tahap.length - 1 && (
-              <ChevronRight
-                className="hidden sm:block absolute top-1/2 -right-2.5 -translate-y-1/2 w-4 h-4 text-jp-hijau-nonaktif z-10 bg-white rounded-full"
-                aria-hidden="true"
-              />
-            )}
           </li>
         ))}
       </ol>
-
-      <div className="mt-2 hidden gap-2 sm:grid sm:grid-cols-2">
-        {alur.lain.map((t) => (
-          <Link
-            key={t.status}
-            to={`/admin/batch?status=${t.status}`}
-            className="group flex items-center gap-3 rounded-xl border border-jp-hijau-garis p-3 hover:border-jp-hijau-tua transition-colors"
-          >
-            <span className={`w-3 h-3 rounded-full shrink-0 ${WARNA_TAHAP[t.status]}`} aria-hidden="true" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-bold text-jp-hijau-tua group-hover:underline">{t.judul}</span>
-              <span className="block text-xs text-jp-hijau-sekunder">{t.arti}</span>
-            </span>
-            <span className={`font-heading font-bold text-xl ${t.status === 'rejected' && t.jumlah ? 'text-jp-merah-tanah' : 'text-jp-hijau-tua'}`}>{t.jumlah}</span>
-          </Link>
-        ))}
-      </div>
-    </section>
+    </Seksi>
   );
 }
 
 function Penolakan({ rejectedBy, total }) {
   const daftar = SUMBER_PENOLAKAN.map((s) => ({ ...s, jumlah: rejectedBy[s.kunci] ?? 0 })).sort((a, b) => b.jumlah - a.jumlah);
-  const terbesar = Math.max(1, ...daftar.map((d) => d.jumlah));
   return (
-    <section className="rounded-2xl border border-jp-hijau-garis bg-white p-4 sm:p-5" aria-labelledby="judul-penolakan">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 id="judul-penolakan" className={judulBagian}>
-          Kenapa batch ditolak
-        </h2>
-        <span className="text-sm text-jp-hijau-sekunder">{total} batch</span>
-      </div>
+    <Seksi aria-labelledby="judul-penolakan">
+      <JudulSeksi
+        id="judul-penolakan"
+        aksi={
+          total > 0 && (
+            <Link to="/admin/batch?status=rejected" className="text-sm text-jp-hijau-tua underline underline-offset-4">
+              Lihat {total} batch
+            </Link>
+          )
+        }
+      >
+        Kenapa batch ditolak
+      </JudulSeksi>
       {total === 0 ? (
-        <p className="mt-3 text-sm text-jp-hijau-sekunder">Belum ada batch yang ditolak.</p>
+        <p className="text-sm text-jp-abu-teks">Belum ada batch yang ditolak.</p>
       ) : (
-        <ul className="mt-3 flex flex-col gap-3">
+        <ul className="divide-y divide-jp-hijau-garis border-y border-jp-hijau-garis">
           {daftar.map((d) => (
-            <li key={d.kunci}>
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="font-medium text-jp-hijau-tua">{d.judul}</span>
-                <span className="font-bold text-jp-hijau-tua tabular-nums">
-                  {d.jumlah} <span className="font-normal text-jp-hijau-sekunder">({persen(d.jumlah, total)}%)</span>
-                </span>
-              </div>
-              <div className="mt-1 h-2 rounded-full bg-jp-hijau-muda overflow-hidden" aria-hidden="true">
-                <div className="h-full rounded-full bg-jp-hijau-sekunder" style={{ width: `${(d.jumlah / terbesar) * 100}%` }} />
-              </div>
-              <p className="mt-1 text-xs text-jp-hijau-sekunder">{d.arti}</p>
+            <li key={d.kunci} className="grid min-h-[48px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2rem] items-center gap-3 text-sm">
+              <span className="text-jp-tinta">{d.judul}</span>
+              <span aria-hidden="true" className="h-2 bg-jp-hijau-muda">
+                <span className="block h-full bg-jp-hijau-sekunder" style={{ width: `${persen(d.jumlah, total)}%` }} />
+              </span>
+              <span className="text-right font-bold tabular-nums text-jp-tinta">{d.jumlah}</span>
             </li>
           ))}
         </ul>
       )}
-      <Link to="/admin/batch?status=rejected" className="mt-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-medium text-jp-hijau-tua underline">
-        Lihat batch yang ditolak
-      </Link>
-    </section>
+    </Seksi>
   );
 }
 
-function KartuAlat({ devices, problems, ringkas, now }) {
-  const utama = devices.find((d) => d.isMillDevice) ?? devices[0] ?? null;
-  const status = utama ? statusAlat(utama, problems, now) : null;
+// Satu baris per alat. RiceGrader baru muncul sendiri di sini begitu mengirim
+// data pertamanya (Backend services/iot.js mencatat perangkat otomatis).
+function DaftarAlat({ devices, problems, now }) {
+  const urut = urutkanAlat(devices, problems, now);
   return (
-    <section className="rounded-2xl border border-jp-hijau-garis bg-white p-4 sm:p-5 flex flex-col gap-3" aria-labelledby="judul-alat">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 id="judul-alat" className={judulBagian}>
-          Alat pemeriksa mutu
-        </h2>
-        <span className="text-sm text-jp-hijau-sekunder">{ringkas.total} alat</span>
-      </div>
-      {utama ? (
-        <div className="rounded-xl border border-jp-hijau-garis bg-jp-krem p-3 flex flex-col gap-2">
-          <div className="flex items-start justify-between gap-2">
-            <p className="font-bold text-jp-hijau-tua flex items-center gap-1.5 min-w-0">
-              <Cpu className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">{utama.label || utama.deviceId}</span>
-            </p>
-            <PilStatus nada={status.nada} label={status.label} />
-          </div>
-          <p className="text-sm text-jp-hijau-tua">{status.alasan}</p>
-          {/* Waktu data terakhir hanya ditulis bila belum disebut di alasan status. */}
-          {(() => {
-            const fakta = [
-              utama.lastSeenAt && !status.alasan.includes('Data terakhir') ? `Data terakhir ${relatif(utama.lastSeenAt, now)}` : null,
-              utama.activeBatch && !status.alasan.includes(`#${utama.activeBatch.tokenId}`) ? `Batch #${utama.activeBatch.tokenId} sedang digiling` : null,
-            ].filter(Boolean);
-            return fakta.length ? <p className="text-xs text-jp-hijau-sekunder">{fakta.join(' · ')}</p> : null;
-          })()}
-        </div>
-      ) : (
-        <p className="text-sm text-jp-hijau-sekunder">Belum ada alat terdaftar.</p>
-      )}
-      {ringkas.total > 1 && (
-        <p className="text-sm text-jp-hijau-tua">
-          {ringkas.bermasalah} bermasalah · {ringkas.perluDicek} perlu dicek · {ringkas.aktifHariIni} mengirim data hari ini
-        </p>
-      )}
-      <Link
-        to="/admin/iot"
-        className="self-start inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-lg border border-jp-hijau-tua text-jp-hijau-tua text-sm font-medium hover:bg-jp-hijau-muda"
+    <Seksi aria-labelledby="judul-alat">
+      <JudulSeksi
+        id="judul-alat"
+        aksi={
+          <Link to="/admin/iot" className="text-sm text-jp-hijau-tua underline underline-offset-4">
+            {urut.length > MAKS_ALAT ? `Lihat semua ${urut.length} alat` : 'Buka monitoring'}
+          </Link>
+        }
       >
-        Buka gambar alat & monitoring
-        <ArrowRight className="w-4 h-4" aria-hidden="true" />
-      </Link>
-    </section>
+        Alat pemeriksa mutu
+      </JudulSeksi>
+      {urut.length === 0 ? (
+        <p className="text-sm text-jp-abu-teks">Belum ada alat terdaftar.</p>
+      ) : (
+        <ul className="divide-y divide-jp-hijau-garis border-y border-jp-hijau-garis">
+          {urut.slice(0, MAKS_ALAT).map(({ alat, status }) => (
+            <li key={alat.deviceId}>
+              <Link
+                to={`/admin/iot?alat=${encodeURIComponent(alat.deviceId)}`}
+                className="group flex min-h-[48px] flex-wrap items-center justify-between gap-x-4 gap-y-0.5 py-2 hover:bg-jp-putih focus-visible:outline-2 focus-visible:outline-jp-amber"
+              >
+                <span className="min-w-0 truncate text-sm font-bold text-jp-tinta group-hover:underline">{alat.label || alat.deviceId}</span>
+                <span className="flex items-baseline gap-4">
+                  {alat.lastSeenAt && <span className="text-xs text-jp-abu-teks">{relatif(alat.lastSeenAt, now)}</span>}
+                  <TandaStatus nada={status.nada} label={status.label} />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Seksi>
   );
 }
 
-function RecentBatchesTable() {
-  const [status, setStatus] = useState('');
-  const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
+// Lima batch terakhir. Pencarian dan saringan ada di /admin/batch.
+function BatchTerbaru() {
   const [items, setItems] = useState(null);
-  const [meta, setMeta] = useState(null);
   const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
 
   const load = useCallback(() => {
-    setLoading(true);
-    setError(null);
     api
-      .get('/batches', {
-        params: { page, limit: 10, status: status || undefined, q: q || undefined },
-      })
+      .get('/batches', { params: { page: 1, limit: JUMLAH_BATCH_TERBARU, isTest: false } })
       .then((response) => {
-        const data = response.data?.data ?? {};
-        setItems(data.items ?? []);
-        setMeta(data.meta ?? null);
+        setItems(response.data?.data?.items ?? []);
+        setError(null);
       })
-      .catch((err) => setError(err.friendlyMessage || 'Gagal memuat batch terbaru.'))
-      .finally(() => setLoading(false));
-  }, [page, status, q]);
+      .catch((err) => setError(err.friendlyMessage || 'Gagal memuat batch terbaru.'));
+  }, []);
 
   useEffect(() => {
-    const timer = setTimeout(load, q ? 350 : 0);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    load();
   }, [load]);
 
   return (
     <section aria-labelledby="judul-batch-terbaru">
-      <div className="flex items-center justify-between gap-3 mb-2">
-        <h2 id="judul-batch-terbaru" className={judulBagian}>
-          Batch terbaru
-        </h2>
-        <Link to="/admin/batch" className="min-h-[44px] inline-flex items-center text-sm text-jp-hijau-tua underline shrink-0">
-          Lihat semua
-        </Link>
-      </div>
+      <JudulSeksi
+        id="judul-batch-terbaru"
+        aksi={
+          <Link to="/admin/batch" className="text-sm text-jp-hijau-tua underline underline-offset-4">
+            Lihat semua
+          </Link>
+        }
+      >
+        Batch terbaru
+      </JudulSeksi>
 
-      <div className="flex flex-col sm:flex-row gap-2 mb-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-jp-hijau-sekunder absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-          <input
-            type="search"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Cari catatan atau nomor batch mitra"
-            aria-label="Cari batch"
-            className="w-full min-h-[44px] pl-9 pr-4 rounded-lg border border-jp-hijau-garis bg-white text-jp-hijau-tua text-sm focus:outline-none focus:border-jp-amber focus:ring-1 focus:ring-jp-amber"
-          />
-        </div>
-        <select
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setPage(1);
-          }}
-          aria-label="Saring status"
-          className="min-h-[44px] px-3 rounded-lg border border-jp-hijau-garis bg-white text-jp-hijau-tua text-sm"
-        >
-          <option value="">Semua status</option>
-          {Object.entries(STATUS_LABEL).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </div>
+      {!items && !error && <Pemuat teks="Memuat batch..." />}
+      {error && <Galat pesan={error} onUlang={load} />}
+      {!error && items?.length === 0 && <p className="text-sm text-jp-abu-teks">Belum ada batch.</p>}
 
-      {loading && !items && (
-        <div className="flex justify-center py-8">
-          <div className="w-6 h-6 border-4 border-jp-amber border-t-transparent rounded-full animate-spin" />
-        </div>
-      )}
-
-      {!loading && error && <ErrorState message={error} onRetry={load} />}
-
-      {!error && items && items.length === 0 && !loading && (
-        <p className="text-center text-jp-hijau-sekunder py-8 text-sm">Tidak ada batch yang cocok.</p>
-      )}
-
-      {!error && items && items.length > 0 && (
-        // Saat memuat ulang, daftar lama tetap tampil samar (tanpa lompatan tata letak).
-        <div className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
-          <ul className="sm:hidden flex flex-col gap-2">
+      {!error && items?.length > 0 && (
+        <>
+          <ul className="divide-y divide-jp-hijau-garis border-b border-t border-jp-hijau-garis border-t-jp-hijau-tua sm:hidden">
             {items.map((b) => (
               <li key={b.batchId}>
-                <Link to={`/admin/batch/${b.batchId}`} className="block rounded-xl border border-jp-hijau-garis bg-white p-3 hover:border-jp-hijau-tua">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-jp-hijau-tua">#{b.tokenId}</span>
-                    <span className="text-xs text-jp-hijau-sekunder">Panen {formatDate(b.harvestDate)}</span>
-                  </div>
-                  <p className="text-sm text-jp-hijau-tua">{b.riceVariety}</p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <StatusPill status={b.status} label={b.statusLabel} />
-                    {b.chain?.simulated && <SimulatedBadge />}
-                  </div>
+                <Link to={`/admin/batch/${b.batchId}`} className="block py-3">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="font-bold text-jp-tinta">
+                      #{b.tokenId} <span className="font-normal">{b.riceVariety}</span>
+                    </span>
+                    <span className="text-xs text-jp-abu-teks">{formatDate(b.harvestDate)}</span>
+                  </span>
+                  <span className="mt-1 block">
+                    <StatusBatch batch={b} />
+                  </span>
                 </Link>
               </li>
             ))}
           </ul>
 
-          <div className="hidden sm:block rounded-xl border border-jp-hijau-garis bg-white overflow-hidden">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-jp-hijau-garis text-left bg-jp-krem">
-                  <th className="px-4 py-2.5 text-xs font-medium text-jp-hijau-sekunder">Batch</th>
-                  <th className="px-4 py-2.5 text-xs font-medium text-jp-hijau-sekunder">Varietas</th>
-                  <th className="px-4 py-2.5 text-xs font-medium text-jp-hijau-sekunder">Status</th>
-                  <th className="px-4 py-2.5 text-xs font-medium text-jp-hijau-sekunder">Panen</th>
+          <table className={`hidden sm:table ${TABEL.tabel}`}>
+            <thead>
+              <tr>
+                <th className={TABEL.judul}>Batch</th>
+                <th className={TABEL.judul}>Varietas</th>
+                <th className={TABEL.judul}>Status</th>
+                <th className={TABEL.judul}>Panen</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((b) => (
+                <tr key={b.batchId} className={TABEL.baris}>
+                  <td className={TABEL.sel}>
+                    <Link to={`/admin/batch/${b.batchId}`} className="font-bold text-jp-hijau-tua underline underline-offset-4">
+                      #{b.tokenId}
+                    </Link>
+                  </td>
+                  <td className={TABEL.sel}>{b.riceVariety}</td>
+                  <td className={TABEL.sel}>
+                    <StatusBatch batch={b} />
+                  </td>
+                  <td className={`${TABEL.sel} tabular-nums`}>{formatDate(b.harvestDate)}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {items.map((b) => (
-                  <tr key={b.batchId} className="border-b border-jp-hijau-garis last:border-0 hover:bg-jp-krem">
-                    <td className="px-4 py-2.5">
-                      <span className="inline-flex flex-wrap items-center gap-2">
-                        <Link to={`/admin/batch/${b.batchId}`} className="text-jp-hijau-tua underline font-medium">
-                          #{b.tokenId}
-                        </Link>
-                        {b.chain?.simulated && <SimulatedBadge />}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 text-jp-hijau-tua">{b.riceVariety}</td>
-                    <td className="px-4 py-2.5">
-                      <StatusPill status={b.status} label={b.statusLabel} />
-                    </td>
-                    <td className="px-4 py-2.5 text-jp-hijau-tua tabular-nums">{formatDate(b.harvestDate)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {!error && meta && (meta.hasNext || meta.hasPrev) && (
-        <div className="flex items-center justify-between gap-2 pt-3">
-          <button
-            type="button"
-            disabled={!meta.hasPrev}
-            onClick={() => setPage((p) => p - 1)}
-            className="min-h-[44px] px-3 flex items-center gap-1 rounded-lg border border-jp-hijau-garis bg-white text-jp-hijau-tua text-sm disabled:opacity-40"
-          >
-            <ChevronLeft className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Sebelumnya</span>
-          </button>
-          <span className="text-sm text-jp-hijau-sekunder">
-            Halaman {meta.page} dari {meta.totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={!meta.hasNext}
-            onClick={() => setPage((p) => p + 1)}
-            className="min-h-[44px] px-3 flex items-center gap-1 rounded-lg border border-jp-hijau-garis bg-white text-jp-hijau-tua text-sm disabled:opacity-40"
-          >
-            <span className="hidden sm:inline">Berikutnya</span> <ChevronRight className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
     </section>
   );
@@ -676,13 +477,9 @@ function ExportSection() {
 
   return (
     <div>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-lg bg-jp-amber text-jp-hijau-tua font-medium text-sm hover:brightness-95 transition-all"
-      >
-        <FileDown className="w-4 h-4" aria-hidden="true" /> Unduh laporan
-      </button>
+      <Tombol varian="kedua" onClick={() => setOpen(true)}>
+        <FileDown className="size-4" aria-hidden="true" /> Unduh laporan
+      </Tombol>
 
       {open && (
         <div
@@ -691,7 +488,7 @@ function ExportSection() {
           role="presentation"
           onClick={(e) => e.target === e.currentTarget && setOpen(false)}
         >
-          <div role="dialog" aria-modal="true" aria-labelledby="judul-unduh" className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-jp-krem border border-jp-hijau-garis p-5 pb-8 sm:pb-5">
+          <div role="dialog" aria-modal="true" aria-labelledby="judul-unduh" className="w-full sm:max-w-md sm:rounded-md bg-jp-krem border border-jp-hijau-garis p-5 pb-8 sm:pb-5">
             <div className="flex items-center justify-between mb-1">
               <h3 id="judul-unduh" className="font-heading font-bold text-lg text-jp-hijau-tua">
                 Unduh laporan
@@ -700,22 +497,18 @@ function ExportSection() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <p className="text-sm text-jp-hijau-sekunder mb-4">CSV bisa langsung dibuka di Excel. JSON untuk diolah program lain. PDF siap dicetak atau dibagikan.</p>
+            <p className="text-sm text-jp-abu-teks mb-4">CSV bisa langsung dibuka di Excel. JSON untuk diolah program lain. PDF siap dicetak atau dibagikan.</p>
 
             <form onSubmit={handleExport} className="flex flex-col gap-4">
-              {error && (
-                <div className="p-2.5 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm" role="alert">
-                  {error}
-                </div>
-              )}
+              {error && <Banner nada="galat">{error}</Banner>}
 
               <fieldset className="flex flex-col gap-2">
                 <legend className="text-sm font-medium text-jp-hijau-tua mb-1">Jenis laporan</legend>
                 {REPORT_TYPES.map((r) => (
                   <label
                     key={r.value}
-                    className={`grid grid-cols-[auto_1fr] items-start gap-x-3 rounded-lg border p-3 cursor-pointer ${
-                      reportType === r.value ? 'border-jp-hijau-tua bg-white' : 'border-jp-hijau-garis'
+                    className={`grid grid-cols-[auto_1fr] items-start gap-x-3 rounded-md border p-3 cursor-pointer ${
+                      reportType === r.value ? 'border-jp-hijau-tua bg-jp-putih' : 'border-jp-hijau-garis'
                     }`}
                   >
                     <input type="radio" name="jenis" value={r.value} checked={reportType === r.value} onChange={() => setReportType(r.value)} className="row-span-2 mt-1 accent-jp-hijau-tua" />
@@ -735,7 +528,7 @@ function ExportSection() {
                   value={month}
                   onChange={(e) => setMonth(e.target.value)}
                   required
-                  className="w-full min-h-[44px] px-3 rounded-lg border border-jp-hijau-garis bg-white text-jp-hijau-tua"
+                  className={kelasInput()}
                 />
               </div>
 
@@ -748,8 +541,8 @@ function ExportSection() {
                       type="button"
                       aria-pressed={format === f}
                       onClick={() => setFormat(f)}
-                      className={`flex-1 min-h-[44px] rounded-lg border text-sm font-medium uppercase transition-colors ${
-                        format === f ? 'bg-jp-hijau-tua text-jp-krem border-jp-hijau-tua' : 'border-jp-hijau-garis text-jp-hijau-tua bg-white'
+                      className={`flex-1 min-h-[44px] rounded-md border text-sm font-medium uppercase transition-colors ${
+                        format === f ? 'bg-jp-hijau-tua text-jp-krem border-jp-hijau-tua' : 'border-jp-hijau-garis text-jp-hijau-tua bg-jp-putih'
                       }`}
                     >
                       {f}
@@ -758,9 +551,9 @@ function ExportSection() {
                 </div>
               </fieldset>
 
-              <button type="submit" disabled={busy} className="w-full min-h-[48px] rounded-lg bg-jp-hijau-tua text-jp-krem font-medium disabled:opacity-70">
+              <Tombol type="submit" penuh disabled={busy}>
                 {busy ? 'Mengunduh...' : 'Unduh'}
-              </button>
+              </Tombol>
             </form>
           </div>
         </div>

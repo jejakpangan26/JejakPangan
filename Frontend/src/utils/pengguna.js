@@ -37,16 +37,6 @@ export function labelPeran(role) {
   return PERAN[role]?.label ?? role;
 }
 
-// Dua huruf untuk avatar: huruf depan dua kata pertama yang diawali huruf.
-export function inisial(nama) {
-  const kata = String(nama ?? '')
-    .split(/\s+/)
-    .map((k) => k.replace(/[^\p{L}\p{N}]/gu, ''))
-    .filter(Boolean);
-  if (!kata.length) return '?';
-  return (kata[0][0] + (kata[1]?.[0] ?? '')).toUpperCase();
-}
-
 export function singkatWallet(alamat) {
   if (!alamat || alamat.length < 12) return alamat ?? '';
   return `${alamat.slice(0, 6)}…${alamat.slice(-4)}`;

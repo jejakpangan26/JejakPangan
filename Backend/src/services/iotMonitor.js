@@ -70,6 +70,7 @@ export async function ambilMonitor() {
               a.created_at, a.batch_id, b.token_id, b.device_id
          FROM alerts a LEFT JOIN batches b ON b.batch_id = a.batch_id
         WHERE (a.acknowledged_at IS NULL OR a.created_at > now() - make_interval(days => $1)) AND ${BUKAN_BURNED}
+          AND b.is_test IS NOT TRUE
         ORDER BY a.created_at DESC LIMIT $2`,
       [HARI_MASALAH, BATAS_MASALAH]
     ),

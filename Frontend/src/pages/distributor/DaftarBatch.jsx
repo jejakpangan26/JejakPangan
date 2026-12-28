@@ -5,7 +5,6 @@ import useAuthStore from '../../store/useAuthStore';
 import { keluar } from '../../services/sesi';
 import StatusPill from '../../components/pabrik/StatusPill';
 import ErrorState from '../../components/ErrorState';
-import SimulatedBadge from '../../components/SimulatedBadge';
 import api from '../../services/api';
 import DialogKonfirmasi from '../../components/ui/DialogKonfirmasi';
 import { formatDate, formatWeight } from '../../utils/format';
@@ -151,7 +150,6 @@ export default function DaftarBatch() {
                   <div className="flex items-center gap-2 mb-1 flex-wrap">
                     <p className="font-medium text-jp-hijau-tua">#{batch.tokenId}</p>
                     <StatusPill status={batch.status} label={batch.statusLabel} />
-                    {batch.chain?.simulated && <SimulatedBadge />}
                   </div>
                   <p className="text-sm text-jp-hijau-sekunder">
                     {labelJenis(batch)} · {batch.riceVariety} · {formatDate(batch.harvestDate)} · {formatWeight(batch.weightKg)}

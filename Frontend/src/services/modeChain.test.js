@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { perluPenandaSimulasi, tampilkanLabelSimulasi } from './modeChain';
+import { tampilkanLabelSimulasi } from './modeChain';
 
 describe('tampilkanLabelSimulasi', () => {
   it('tampil saat uji lokal dengan mode simulasi', () => {
@@ -13,18 +13,5 @@ describe('tampilkanLabelSimulasi', () => {
   });
   it('tidak tampil bila info belum diketahui', () => {
     expect(tampilkanLabelSimulasi({ mode: null, env: null })).toBe(false);
-  });
-});
-
-describe('perluPenandaSimulasi', () => {
-  const simulasi = { chain: { simulated: true } };
-  it('batch simulasi lama saat Backend sudah Polygon: ditandai', () => {
-    expect(perluPenandaSimulasi(simulasi, 'polygon')).toBe(true);
-  });
-  it('saat mode aktif simulasi: tidak ditandai per batch', () => {
-    expect(perluPenandaSimulasi(simulasi, 'simulated')).toBe(false);
-  });
-  it('batch sungguhan: tidak ditandai', () => {
-    expect(perluPenandaSimulasi({ chain: { simulated: false } }, 'polygon')).toBe(false);
   });
 });

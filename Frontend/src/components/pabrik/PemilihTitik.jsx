@@ -45,7 +45,7 @@ function PetaTidakTersedia() {
 
 function Kotak({ children }) {
   return (
-    <div className="h-64 sm:h-72 w-full px-4 rounded-lg border border-jp-hijau-garis bg-jp-hijau-muda flex items-center justify-center text-center text-sm text-jp-hijau-sekunder">
+    <div className="h-64 sm:h-72 w-full px-4 rounded-md border border-jp-hijau-garis bg-jp-hijau-muda flex items-center justify-center text-center text-sm text-jp-hijau-sekunder">
       {children}
     </div>
   );

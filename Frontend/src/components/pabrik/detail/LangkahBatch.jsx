@@ -1,15 +1,16 @@
 import { Check, X } from 'lucide-react';
-import { LANGKAH, hitungLangkah } from '../../../utils/detailBatch';
+import { hitungLangkah, langkahUntuk } from '../../../utils/detailBatch';
 
 // Garis waktu perjalanan batch di halaman detail. Tahap dihitung di
 // utils/detailBatch.js.
 export default function LangkahBatch({ batch }) {
   const { selesaiSampai, sedang, gagal } = hitungLangkah(batch);
+  const daftar = langkahUntuk(batch);
   const labelGagal = batch.status === 'burned' ? 'Di-burn' : 'Ditolak';
 
   return (
     <ol aria-label="Tahap batch" className="flex items-start">
-      {LANGKAH.map((langkah, i) => {
+      {daftar.map((langkah, i) => {
         const selesai = i <= selesaiSampai;
         const berjalan = i === sedang;
         const ditolak = i === gagal;
@@ -22,7 +23,7 @@ export default function LangkahBatch({ batch }) {
 
         return (
           <li key={langkah.label} className="relative flex min-w-0 flex-1 flex-col items-center text-center">
-            {i < LANGKAH.length - 1 && (
+            {i < daftar.length - 1 && (
               <span
                 aria-hidden="true"
                 className={`absolute left-1/2 top-[13px] h-0.5 w-full ${i < selesaiSampai ? 'bg-jp-hijau-tua' : 'bg-jp-hijau-garis'}`}

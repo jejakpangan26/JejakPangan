@@ -24,6 +24,45 @@ export function getStatusLabel(status) {
   return STATUS_LABEL[status] ?? status;
 }
 
+// Saringan status di atas daftar batch (admin dan pabrik). Label pendek supaya
+// muat sebaris; label lengkapnya tetap tampil di status tiap batch.
+export const SARING_STATUS = [
+  { value: '', label: 'Semua' },
+  { value: 'queued', label: 'Antre' },
+  { value: 'milling', label: 'Digiling' },
+  { value: 'iot_complete', label: 'Menunggu dicatat' },
+  { value: 'on_chain_minted', label: 'Tercatat' },
+  { value: 'distributed', label: 'Di distributor' },
+  { value: 'rejected', label: 'Ditolak' },
+  { value: 'burned', label: 'Di-burn' },
+  { value: 'draft', label: 'Draf' },
+  { value: 'uji', label: 'Batch uji' },
+];
+
+// Parameter GET /batches untuk satu tab saringan. Tab status hanya berisi batch
+// biasa supaya jumlahnya sama dengan Ringkasan; batch uji punya tab sendiri dan
+// tetap ikut di "Semua".
+export function paramSaring(nilai) {
+  if (!nilai) return {};
+  if (nilai === 'uji') return { isTest: true };
+  return { status: nilai, isTest: false };
+}
+
+// Nada TandaStatus per status batch; kelompoknya sama dengan getStatusStyle.
+const NADA_STATUS = {
+  queued: 'proses',
+  milling: 'proses',
+  iot_complete: 'proses',
+  on_chain_minted: 'hijau',
+  distributed: 'hijau',
+  rejected: 'merah',
+  burned: 'merah',
+};
+
+export function nadaStatus(status) {
+  return NADA_STATUS[status] ?? 'abu';
+}
+
 // Kelompok warna pill status, persis user-flow.md R13 ("Warna pill status
 // batch, per kelompok"). Bentuk kembalian {bg,text,border,dot} dipakai
 // StatusPill (components/pabrik/StatusPill.jsx, Chat 4).

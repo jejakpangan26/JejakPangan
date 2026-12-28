@@ -11,7 +11,7 @@ import { query, withTransaction } from '../db/pool.js';
 import { ipfs } from '../services/ipfs/index.js';
 import { chain } from '../services/chain/index.js';
 import * as svc from '../services/batches.js';
-import { cancelBatch, inputQuality, registerBatch, requestFinish } from '../services/milling.js';
+import { cancelBatch, hapusBatchUji, inputQuality, registerBatch, requestFinish } from '../services/milling.js';
 import { JENIS_GILING, JENIS_GILING_KEYS, MESIN } from '../services/mesin.js';
 import { commitBatch } from '../services/commit.js';
 import { burnBatch } from '../services/burn.js';
@@ -57,6 +57,9 @@ const skemaDaftar = z.object({
   notes: z.string().max(500, 'Catatan maksimal 500 karakter').nullable().optional(),
   millName: z.string().max(255).nullable().optional(),
   partnerBatchNo: z.string().max(100).nullable().optional(),
+  // Batch uji: lihat lib/batchUji.js. Hanya boolean asli, supaya teks "false"
+  // tidak terbaca sebagai true.
+  isTest: z.boolean().optional(),
 });
 
 const STATUS = ['draft', 'queued', 'milling', 'iot_complete', 'on_chain_minted', 'distributed', 'rejected', 'burned'];
@@ -69,6 +72,7 @@ const skemaFilter = z.object({
   dariTanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   sampaiTanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   q: z.string().max(100).optional(),
+  isTest: z.enum(['true', 'false']).optional(),
 });
 
 const skemaMutu = z
@@ -274,9 +278,12 @@ batchesRouter.post('/batches/:id/milling/finish', requireAuth, requireRole(...OP
   await pastikanMilik(req);
   const f = await requestFinish(req.params.id, req.user);
   const batch = await svc.ambilBatch(req.params.id);
-  const pesan = f.finalized
-    ? 'Penggilingan selesai. Hasil uji mutu sedang dicatat ke blockchain.'
-    : 'Permintaan selesai giling diterima. Menunggu hasil akhir dari IoT.';
+  let pesan = 'Permintaan selesai giling diterima. Menunggu hasil akhir dari IoT.';
+  if (f.finalized) {
+    pesan = batch.is_test
+      ? 'Penggilingan selesai. Batch uji tidak dicatat ke blockchain.'
+      : 'Penggilingan selesai. Hasil uji mutu sedang dicatat ke blockchain.';
+  }
   return ok(res, { ...(await detail(req, batch)), finalization: bentukFinalisasi(f) }, pesan);
 });
 
@@ -295,6 +302,12 @@ batchesRouter.post('/batches/:id/cancel', requireAuth, requireRole(...OPERATOR),
   await pastikanMilik(req);
   const batch = await cancelBatch(req.params.id, reason, req.user);
   return ok(res, await detail(req, batch), `Batch ${svc.labelBatch(batch)} dibatalkan.`);
+});
+
+// Menghapus batch uji beserta data ikutannya. Batch biasa selalu ditolak (409).
+batchesRouter.delete('/batches/:id', requireAuth, requireRole('admin'), async (req, res) => {
+  const batch = await hapusBatchUji(req.params.id, req.user);
+  return ok(res, { batchId: batch.batch_id, tokenId: Number(batch.token_id) }, `Batch uji #${batch.token_id} dihapus.`);
 });
 
 // ─── F-03: catat ke blockchain (manual / coba ulang) ───────────────────

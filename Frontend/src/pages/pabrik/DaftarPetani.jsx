@@ -1,12 +1,15 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Plus, ChevronLeft, ChevronRight, CheckCircle2, CircleDashed, UserPlus, UsersRound } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
-import Kartu from '../../components/ui/Kartu';
+import KotakCari from '../../components/ui/KotakCari';
+import NavigasiHalaman from '../../components/ui/NavigasiHalaman';
 import Tombol from '../../components/ui/Tombol';
 import { Pemuat, Kosong, Galat } from '../../components/ui/Keadaan';
-import { kelasInput } from '../../components/ui/kelas';
 import api from '../../services/api';
+
+// Kolom daftar di layar lebar, dipakai baris judul dan baris petani.
+const KOLOM = 'md:grid md:grid-cols-[minmax(0,1.4fr)_10rem_minmax(0,1fr)_minmax(0,1fr)] md:items-baseline md:gap-4';
 
 // L10. Daftar petani -- `/pabrik/petani`. Endpoint: GET /farmers
 // (user-flow.md bagian 3.1.C dan bagian 5).
@@ -74,21 +77,8 @@ export default function DaftarPetani() {
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row">
-          <div className="relative flex-1">
-            <Search aria-hidden="true" className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-jp-abu-teks" />
-            <label htmlFor="pabrik-cari-petani" className="sr-only">
-              Cari petani
-            </label>
-            <input
-              id="pabrik-cari-petani"
-              type="search"
-              value={q}
-              onChange={handleQChange}
-              placeholder="Cari nama, ID petani, atau desa"
-              className={`${kelasInput()} pl-10`}
-            />
-          </div>
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-jp-hijau-garis bg-jp-putih px-4 text-sm text-jp-tinta">
+          <KotakCari label="Cari petani" value={q} onChange={handleQChange} placeholder="Cari nama, ID petani, atau desa" className="flex-1" />
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-jp-tinta">
             <input
               type="checkbox"
               checked={includeInactive}
@@ -99,18 +89,17 @@ export default function DaftarPetani() {
           </label>
         </div>
 
-        {loading && <Pemuat teks="Memuat petani..." />}
+        {loading && !items && <Pemuat teks="Memuat petani..." />}
 
         {!loading && error && <Galat pesan={error} onUlang={load} />}
 
         {!loading && !error && items && items.length === 0 && (
           <Kosong
-            ikon={UsersRound}
             judul={q ? 'Tidak ada petani yang cocok' : 'Belum ada petani terdaftar'}
             aksi={
               !q && (
                 <Tombol ke="/pabrik/petani/baru" varian="kedua">
-                  <UserPlus aria-hidden="true" className="size-4" /> Daftarkan petani pertama
+                  Daftarkan petani pertama
                 </Tombol>
               )
             }
@@ -119,72 +108,45 @@ export default function DaftarPetani() {
           </Kosong>
         )}
 
-        {!loading && !error && items && items.length > 0 && (
-          <Kartu padding="p-0" className="overflow-hidden">
-            <ul className="divide-y divide-jp-hijau-garis/70">
+        {!error && items && items.length > 0 && (
+          <div className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
+            <div
+              aria-hidden="true"
+              className={`hidden border-b border-t border-jp-hijau-garis border-t-jp-hijau-tua py-2.5 text-xs font-medium text-jp-abu-teks ${KOLOM}`}
+            >
+              <span>Nama</span>
+              <span>ID petani</span>
+              <span>Desa</span>
+              <span>Nama tampil ke pembeli</span>
+            </div>
+            <ul className="divide-y divide-jp-hijau-garis border-b border-t border-jp-hijau-garis border-t-jp-hijau-tua md:border-t-0">
               {items.map((farmer) => (
                 <li key={farmer.farmerId}>
                   <Link
                     to={`/pabrik/petani/${farmer.farmerId}`}
-                    className={`flex min-h-[72px] items-center gap-4 px-5 py-3 transition-colors hover:bg-jp-krem focus-visible:bg-jp-krem focus-visible:outline-none ${
-                      !farmer.isActive ? 'opacity-60' : ''
-                    }`}
+                    className={`block min-h-[48px] py-3 text-sm text-jp-tinta transition-colors hover:bg-jp-putih focus-visible:outline-2 focus-visible:outline-jp-amber ${KOLOM}`}
                   >
-                    <span
-                      aria-hidden="true"
-                      className="flex size-10 shrink-0 items-center justify-center rounded-full bg-jp-hijau-muda font-heading text-sm font-bold text-jp-hijau-tua"
-                    >
-                      {inisial(farmer.farmerName)}
+                    <span className="block min-w-0">
+                      <span className={`font-bold underline-offset-4 md:underline ${farmer.isActive ? 'text-jp-hijau-tua' : 'text-jp-abu-teks'}`}>
+                        {farmer.farmerName}
+                      </span>
+                      {!farmer.isActive && <span className="block text-xs font-medium text-jp-merah-tanah">Nonaktif</span>}
                     </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-jp-tinta">{farmer.farmerName}</p>
-                      <p className="truncate text-sm text-jp-abu-teks">
-                        {[farmer.villageName, farmer.farmerId].filter(Boolean).join(' · ')}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      {farmer.consentRecorded ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-jp-hijau-muda px-2.5 py-0.5 text-xs font-medium text-jp-hijau-tua">
-                          <CheckCircle2 aria-hidden="true" className="size-3.5" /> Setuju
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-jp-abu-garis px-2.5 py-0.5 text-xs font-medium text-jp-abu-teks">
-                          <CircleDashed aria-hidden="true" className="size-3.5" /> Belum setuju
-                        </span>
-                      )}
-                      {!farmer.isActive && <span className="text-xs font-medium text-jp-merah-tanah">Nonaktif</span>}
-                    </div>
-                    <ChevronRight aria-hidden="true" className="hidden size-5 shrink-0 text-jp-hijau-sekunder sm:block" />
+                    <span className="block text-jp-abu-teks">{farmer.farmerId}</span>
+                    <span className="block min-w-0">{farmer.villageName || <span className="text-jp-abu-teks">Desa belum diisi</span>}</span>
+                    <span className={farmer.consentRecorded ? 'hidden md:block' : 'block font-medium text-jp-amber-teks'}>
+                      {farmer.consentRecorded ? 'Setuju' : 'Belum setuju'}
+                      <span className="md:hidden"> namanya ditampilkan</span>
+                    </span>
                   </Link>
                 </li>
               ))}
             </ul>
-          </Kartu>
-        )}
-
-        {!loading && !error && meta && (meta.hasNext || meta.hasPrev) && (
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <Tombol varian="kedua" ukuran="kecil" disabled={!meta.hasPrev} onClick={() => setPage((p) => p - 1)}>
-              <ChevronLeft aria-hidden="true" className="size-4" /> Sebelumnya
-            </Tombol>
-            <span className="text-sm text-jp-abu-teks">
-              Halaman {meta.page} dari {meta.totalPages}
-            </span>
-            <Tombol varian="kedua" ukuran="kecil" disabled={!meta.hasNext} onClick={() => setPage((p) => p + 1)}>
-              Berikutnya <ChevronRight aria-hidden="true" className="size-4" />
-            </Tombol>
           </div>
         )}
+
+        {!loading && !error && <NavigasiHalaman meta={meta} onPindah={setPage} />}
       </div>
     </PabrikLayout>
   );
-}
-
-function inisial(nama) {
-  return (nama ?? '')
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((k) => k[0]?.toUpperCase() ?? '')
-    .join('') || '?';
 }

@@ -1,7 +1,9 @@
 import { config } from '../config.js';
 import { query, withTransaction } from '../db/pool.js';
+import { tolakBatchUji } from '../lib/batchUji.js';
 import { AppError, conflict } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
+import { simulasiDiblokir, tolakSimulasi } from '../lib/pengamanSimulasi.js';
 import { ambilBatch, ambilFarmerUntuk, ambilFoto, buatAlert, catatEvent, LABEL_STATUS, labelBatch, statusUrl } from './batches.js';
 import { chain } from './chain/index.js';
 import { v2 } from './hash/index.js';
@@ -162,6 +164,11 @@ export async function commitBatch(ref, { actorId = null, trigger = 'manual' } = 
         throw conflict(`Batch ${labelBatch(batch)} memakai hash v${batch.hash_version} (sebelum PRD v1.2) dan tidak diproses ulang.`);
       }
 
+      // Di luar try: kedua penolakan ini bukan kegagalan commit, jadi tidak
+      // menambah percobaan gagal atau alert di database bersama.
+      tolakBatchUji(batch);
+      tolakSimulasi(config);
+
       try {
         // 1. Metadata ke IPFS
         if (!batch.metadata_cid) {
@@ -264,12 +271,12 @@ export async function commitBatch(ref, { actorId = null, trigger = 'manual' } = 
 
 /** Worker: coba ulang batch lolos mutu yang belum tercatat. */
 export async function retryPendingCommits() {
-  if (!config.COMMIT_AUTO) return 0;
+  if (!config.COMMIT_AUTO || simulasiDiblokir(config)) return 0;
   // Jeda bertambah per percobaan (1, 2, 4, 8 menit ...) supaya RPC yang sedang
   // bermasalah tidak dihantam terus.
   const { rows } = await query(
     `SELECT batch_id FROM batches
-      WHERE status = 'iot_complete' AND hash_version = $1 AND commit_attempts < $2
+      WHERE status = 'iot_complete' AND NOT is_test AND hash_version = $1 AND commit_attempts < $2
         AND (last_commit_attempt_at IS NULL
              OR last_commit_attempt_at < now() - make_interval(mins => power(2, commit_attempts)::int))
       ORDER BY milling_finished_at LIMIT 5`,

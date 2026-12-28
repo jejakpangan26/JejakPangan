@@ -20,6 +20,12 @@ export const LABEL_STATUS = {
   burned: 'Di-burn (dibatalkan permanen)',
 };
 
+// Batch uji berhenti di "selesai diuji": tidak ada pencatatan yang ditunggu.
+export function labelStatus(b) {
+  if (b.is_test && b.status === 'iot_complete') return 'Selesai diuji';
+  return LABEL_STATUS[b.status] ?? b.status;
+}
+
 export const LABEL_PENOLAKAN = {
   quality: 'Tidak memenuhi standar mutu SNI 6128:2020',
   distributor: 'Ditolak distributor',
@@ -152,12 +158,13 @@ export function aksiTersedia(b, role) {
     if (['queued', 'milling', 'iot_complete'].includes(b.status)) aksi.push('uploadPhotos');
     if (b.status === 'queued') aksi.push('cancel');
     if (b.status === 'milling') aksi.push('finishMilling', 'inputQuality', 'cancel');
-    if (b.status === 'iot_complete') aksi.push('commit');
+    if (b.status === 'iot_complete' && !b.is_test) aksi.push('commit');
   }
   if (operator && STATUS_TERCATAT.includes(b.status)) aksi.push('printQr');
   // Burn (services/burn.js): hanya Admin Sistem, dan hanya selama token masih
   // dipegang wallet recorder, yaitu sebelum diterima distributor.
   if (role === 'admin' && b.status === 'on_chain_minted') aksi.push('burn');
+  if (role === 'admin' && b.is_test && !b.tx_hash) aksi.push('deleteTest');
   if (role === 'distributor' && b.status === 'on_chain_minted') aksi.push('accept', 'reject');
   return aksi;
 }
@@ -218,7 +225,9 @@ export function bentukBatch(b, { role = null, farmer = null, photos = null, queu
     partnerBatchNo: b.partner_batch_no,
 
     status: b.status,
-    statusLabel: LABEL_STATUS[b.status] ?? b.status,
+    statusLabel: labelStatus(b),
+    // Hanya untuk pengujian: tidak dicatat ke blockchain, tidak masuk laporan.
+    isTest: b.is_test === true,
     queuePosition,
     deviceId: b.device_id,
     // Jenis beras mengikuti mesin yang dipilih Admin Pabrik (services/mesin.js).
@@ -305,7 +314,7 @@ export function bentukBatch(b, { role = null, farmer = null, photos = null, queu
   };
 }
 
-export async function daftarBatch({ status, riceVariety, millingType, farmerId, dariTanggal, sampaiTanggal, q }, { limit, offset }, user) {
+export async function daftarBatch({ status, riceVariety, millingType, farmerId, dariTanggal, sampaiTanggal, q, isTest }, { limit, offset }, user) {
   const syarat = [];
   const nilai = [];
   const tambah = (sql, v) => {
@@ -317,6 +326,7 @@ export async function daftarBatch({ status, riceVariety, millingType, farmerId, 
   // Batch yang di-burn (mis. batch uji gladi) disembunyikan dari daftar biasa.
   // Admin tetap bisa melihatnya lewat filter status "burned".
   else syarat.push(`b.status <> 'burned'`);
+  if (isTest) tambah('b.is_test = ?', isTest === 'true');
   if (riceVariety) tambah('b.rice_variety = ?', riceVariety);
   if (millingType) tambah('b.milling_type = ?', millingType);
   if (farmerId) tambah('b.farmer_id = ?', farmerId);

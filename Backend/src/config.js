@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 import { resolveSsl } from './db/ssl.js';
+import { simulasiDiblokir } from './lib/pengamanSimulasi.js';
 import { tanpaGarisMiringAkhir } from './lib/url.js';
 
 // .env selalu dibaca dari folder Backend/, bukan dari cwd. Tanpa ini,
@@ -162,7 +163,11 @@ export const config = {
   publicVerifyBaseUrl: tanpaGarisMiringAkhir(env.PUBLIC_VERIFY_BASE_URL),
 };
 
-// Penjaga supaya mode simulasi tidak ikut terbawa ke produksi tanpa disadari.
-if (config.isProd && config.CHAIN_MODE === 'simulated') {
-  console.warn('[PERINGATAN] NODE_ENV=production tapi CHAIN_MODE=simulated - batch tidak ditulis ke blockchain sungguhan.');
+// Pencatatan simulasi ke database bersama ditolak (lib/pengamanSimulasi.js);
+// diberi tahu sejak awal supaya tidak membingungkan saat uji coba.
+if (simulasiDiblokir(config)) {
+  console.warn(
+    '[PERINGATAN] CHAIN_MODE=simulated dengan database bersama: pencatatan ke blockchain, serah terima, dan burn ' +
+      'ditolak dari Backend ini. Pakai database lokal untuk uji coba penuh.'
+  );
 }

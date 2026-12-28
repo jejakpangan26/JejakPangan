@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
+import { config } from '../../config.js';
 import { query } from '../../db/pool.js';
+import { tolakSimulasi } from '../../lib/pengamanSimulasi.js';
 import { BURN_ADDRESS } from './abi.js';
 
 // Adapter blockchain "simulasi".
@@ -15,6 +17,8 @@ import { BURN_ADDRESS } from './abi.js';
 // Yang TIDAK disimulasikan, dan memang tidak boleh: setiap response membawa
 // simulated: true, supaya tidak ada yang mengira data pilot sudah terkunci di
 // blockchain publik.
+//
+// Semua fungsi tulis menolak bekerja ke database bersama (lib/pengamanSimulasi.js).
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const fakeTx = (kind, tokenId, payloadHash) => '0x' + sha(`${kind}:${tokenId}:${payloadHash}`);
@@ -28,6 +32,7 @@ export function describe() {
 }
 
 export async function recordBatch({ batchUuid, tokenId, unitCount, dataHash, ipfsCid, onSent }) {
+  tolakSimulasi(config);
   const txHash = fakeTx('record', tokenId, dataHash);
   if (onSent) await onSent(txHash);
 
@@ -72,6 +77,7 @@ export async function verifyBatch(tokenId) {
  * yang sama tidak menambah catatan.
  */
 export async function recordHandoff({ batchUuid, tokenId, to, amount, condition, reportHash }) {
+  tolakSimulasi(config);
   const handoffHash = sha(`${tokenId}|${to.toLowerCase()}|${amount}`);
   const handoffTxHash = fakeTx('handoff', tokenId, handoffHash);
   const txHash = fakeTx('receipt', tokenId, reportHash);
@@ -94,6 +100,7 @@ export async function recordHandoff({ batchUuid, tokenId, to, amount, condition,
 
 /** Burn: seluruh unit "dikirim" ke alamat mati, sama seperti adapter Polygon. */
 export async function burnBatch({ batchUuid, tokenId, amount, onSent }) {
+  tolakSimulasi(config);
   const burnHash = sha(`burn:${tokenId}`);
   const txHash = fakeTx('burn', tokenId, burnHash);
   if (onSent) await onSent(txHash);

@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import useAuthStore from '../store/useAuthStore';
 import ErrorState from '../components/ErrorState';
-import SimulatedBadge from '../components/SimulatedBadge';
 import PeriksaSendiri from '../components/verify/PeriksaSendiri';
 import api, { getFieldErrors } from '../services/api';
 import { formatDate, formatDateTime, formatNumber, formatWeight } from '../utils/format';
@@ -207,8 +206,7 @@ export default function Verify() {
 
   const badgeMeta = BADGE_META[verify.badge?.status] ?? BADGE_META.NOT_RECORDED;
   const BadgeIcon = badgeMeta.icon;
-  const showNetworkLabel =
-    verify.blockchain?.network && verify.blockchain.network !== 'polygon' && !verify.blockchain?.simulated;
+  const showNetworkLabel = verify.blockchain?.network && verify.blockchain.network !== 'polygon';
   const explorerHref = verify.blockchain?.tokenUrl || verify.blockchain?.explorerUrl;
 
   return (
@@ -232,7 +230,6 @@ export default function Verify() {
 
         <div className="flex items-center gap-2 flex-wrap text-xs text-jp-hijau-sekunder">
           <span>Terakhir diverifikasi: {formatDateTime(verify.verifiedAt)}</span>
-          {verify.blockchain?.simulated && <SimulatedBadge />}
           {showNetworkLabel && (
             <span className="inline-flex items-center px-2 py-1 rounded-md border border-jp-hijau-garis text-jp-hijau-tua">
               Jaringan uji: {verify.blockchain.network}

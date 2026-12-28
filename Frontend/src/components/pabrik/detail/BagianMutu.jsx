@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import Kartu, { JudulSeksi } from '../../ui/Kartu';
+import Seksi, { JudulSeksi } from '../../ui/Seksi';
 import Tombol from '../../ui/Tombol';
 import Banner from '../../ui/Banner';
 import RincianMutu from '../../RincianMutu';
@@ -78,13 +78,13 @@ export default function BagianMutu({ batch, actions, paramDefs, onSaved }) {
   };
 
   return (
-    <Kartu as="section" id="bagian-mutu" aria-labelledby="judul-mutu" className="scroll-mt-24">
+    <Seksi id="bagian-mutu" aria-labelledby="judul-mutu" className="scroll-mt-24">
       <JudulSeksi id="judul-mutu">Mutu</JudulSeksi>
 
       <RincianMutu batch={batch} paramDefs={paramDefs} />
 
       {canInput && (
-        <form onSubmit={handleSubmit} className="mt-5 border-t border-jp-hijau-garis/70 pt-5">
+        <form onSubmit={handleSubmit} className="mt-5 border-t border-jp-hijau-garis pt-5">
           <p className="mb-3 font-medium text-jp-tinta">Isi parameter yang belum masuk</p>
           {generalError && (
             <Banner nada="galat" ringkas className="mb-3">
@@ -119,6 +119,6 @@ export default function BagianMutu({ batch, actions, paramDefs, onSaved }) {
           </Tombol>
         </form>
       )}
-    </Kartu>
+    </Seksi>
   );
 }

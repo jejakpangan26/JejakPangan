@@ -28,6 +28,7 @@ const EMPTY_FORM = {
   notes: '',
   millName: '',
   partnerBatchNo: '',
+  isTest: false,
 };
 
 // Isian di bagian "Tambahan" (terlipat). Bagian itu dibuka otomatis bila
@@ -185,6 +186,7 @@ export default function BatchBaru() {
       notes: form.notes.trim() || undefined,
       millName: form.millName.trim() || undefined,
       partnerBatchNo: form.partnerBatchNo.trim() || undefined,
+      isTest: form.isTest || undefined,
     };
     setSubmitStatus('saving');
     try {
@@ -241,7 +243,7 @@ export default function BatchBaru() {
         </Banner>
       )}
 
-      <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-8">
         <BagianForm nomor="1" judul="Mesin giling" keterangan="Pilih mesin yang akan menggiling batch ini. Jenis beras mengikuti mesinnya.">
           <PilihMesin
             mesin={mesin}
@@ -274,7 +276,7 @@ export default function BatchBaru() {
               <p className="text-sm font-medium text-jp-tinta">Letak sawah</p>
               {farmerHasLetak ? (
                 <>
-                  <p className="rounded-xl bg-jp-krem px-4 py-3 text-sm text-jp-tinta">
+                  <p className="text-sm text-jp-tinta">
                     {alamatSawah || 'Nama desa belum diisi'}
                   </p>
                   {farmerHasLocation ? (
@@ -413,7 +415,7 @@ export default function BatchBaru() {
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
               {photos.map((p, i) => (
                 <div key={p.url} className="relative aspect-square">
-                  <img src={p.url} alt={`Foto kemasan ${i + 1}`} className="size-full rounded-xl border border-jp-hijau-garis object-cover" />
+                  <img src={p.url} alt={`Foto kemasan ${i + 1}`} className="size-full rounded-md border border-jp-hijau-garis object-cover" />
                   <button
                     type="button"
                     onClick={() => removePhoto(i)}
@@ -425,7 +427,7 @@ export default function BatchBaru() {
                 </div>
               ))}
               {photos.length < 5 && (
-                <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-jp-hijau-garis bg-jp-krem px-2 text-center transition-colors hover:border-jp-hijau-sekunder focus-within:border-jp-amber">
+                <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed border-jp-hijau-garis bg-jp-krem px-2 text-center transition-colors hover:border-jp-hijau-sekunder focus-within:border-jp-amber">
                   <ImagePlus aria-hidden="true" className="size-6 text-jp-hijau-tua" />
                   <span className="text-xs font-medium text-jp-hijau-tua">Tambah foto</span>
                   <input
@@ -446,6 +448,19 @@ export default function BatchBaru() {
           </div>
         </Lipatan>
 
+        <label className="flex cursor-pointer items-start gap-3 border-t border-jp-hijau-garis pt-4">
+          <input
+            type="checkbox"
+            checked={form.isTest}
+            onChange={(e) => setForm((prev) => ({ ...prev, isTest: e.target.checked }))}
+            className="mt-0.5 size-5 shrink-0 accent-jp-hijau-tua"
+          />
+          <span>
+            <span className="block font-medium text-jp-tinta">Batch uji</span>
+            <span className="block text-sm text-jp-abu-teks">Tidak dicatat ke blockchain dan tidak masuk laporan.</span>
+          </span>
+        </label>
+
         <BilahSimpan>
           <button type="submit" disabled={sibuk} className={kelasTombol({ penuh: true, className: 'sm:w-auto sm:min-w-[220px]' })}>
             {submitStatus === 'saving' && 'Menyimpan batch...'}
@@ -458,7 +473,7 @@ export default function BatchBaru() {
   );
 }
 
-// Dua kartu pilihan (radio). Tidak ada yang terpilih di awal: Admin Pabrik
+// Dua pilihan (radio). Tidak ada yang terpilih di awal: Admin Pabrik
 // wajib memilih sendiri supaya batch tidak masuk mesin yang salah.
 function PilihMesin({ mesin, value, galat, onPilih }) {
   return (
@@ -475,7 +490,7 @@ function PilihMesin({ mesin, value, galat, onPilih }) {
           return (
             <label
               key={m.id}
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 px-4 py-3 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-jp-amber ${
+              className={`flex cursor-pointer items-start gap-3 rounded-md border-2 px-4 py-3 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-jp-amber ${
                 dipilih
                   ? 'border-jp-hijau-tua bg-jp-hijau-muda'
                   : galat

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { UploadCloud, Printer, Download, RefreshCw, ExternalLink } from 'lucide-react';
-import Kartu, { JudulSeksi } from '../../ui/Kartu';
+import Seksi, { JudulSeksi } from '../../ui/Seksi';
 import Tombol from '../../ui/Tombol';
 import { kelasTombol } from '../../ui/kelas';
 import Banner from '../../ui/Banner';
@@ -45,7 +45,7 @@ function Info({ label, value, full }) {
 
 export function BagianData({ batch }) {
   return (
-    <Kartu as="section" aria-labelledby="judul-data">
+    <Seksi aria-labelledby="judul-data">
       <JudulSeksi id="judul-data">Data batch</JudulSeksi>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-3">
         <Info label="Jenis beras" value={labelJenis(batch)} />
@@ -62,7 +62,7 @@ export function BagianData({ batch }) {
         {batch.partnerBatchNo && <Info label="Nomor batch mitra" value={batch.partnerBatchNo} />}
         {batch.notes && <Info label="Catatan" value={batch.notes} full />}
       </dl>
-    </Kartu>
+    </Seksi>
   );
 }
 
@@ -92,7 +92,7 @@ export function BagianFoto({ batchId, photos, actions, onUploaded }) {
   if (photos.length === 0 && !actions.includes('uploadPhotos')) return null;
 
   return (
-    <Kartu as="section" id="bagian-foto" aria-labelledby="judul-foto" className="scroll-mt-24">
+    <Seksi id="bagian-foto" aria-labelledby="judul-foto" className="scroll-mt-24">
       <JudulSeksi
         id="judul-foto"
         aksi={
@@ -128,7 +128,7 @@ export function BagianFoto({ batchId, photos, actions, onUploaded }) {
       {photos.length > 0 ? (
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
           {photos.map((p) => (
-            <a key={p.cid} href={p.url} target="_blank" rel="noreferrer" className="block aspect-square overflow-hidden rounded-xl border border-jp-hijau-garis">
+            <a key={p.cid} href={p.url} target="_blank" rel="noreferrer" className="block aspect-square overflow-hidden rounded-md border border-jp-hijau-garis">
               <img src={p.url} alt="Foto kemasan" className="size-full object-cover transition-transform hover:scale-105" />
             </a>
           ))}
@@ -136,7 +136,7 @@ export function BagianFoto({ batchId, photos, actions, onUploaded }) {
       ) : (
         <p className="text-sm text-jp-abu-teks">Belum ada foto.</p>
       )}
-    </Kartu>
+    </Seksi>
   );
 }
 
@@ -167,7 +167,7 @@ export function BagianBlockchain({ batch, actions, onCommitted }) {
   };
 
   return (
-    <Kartu as="section" id="bagian-blockchain" aria-labelledby="judul-blockchain" className="scroll-mt-24">
+    <Seksi id="bagian-blockchain" aria-labelledby="judul-blockchain" className="scroll-mt-24">
       <JudulSeksi id="judul-blockchain">Blockchain</JudulSeksi>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
         <Info label="Jaringan" value={batch.chain?.network} />
@@ -206,7 +206,7 @@ export function BagianBlockchain({ batch, actions, onCommitted }) {
           </Tombol>
         </div>
       )}
-    </Kartu>
+    </Seksi>
   );
 }
 
@@ -285,10 +285,10 @@ export function BagianQr({ batch }) {
   };
 
   return (
-    <Kartu as="section" id="bagian-qr" aria-labelledby="judul-qr" className="scroll-mt-24">
+    <Seksi id="bagian-qr" aria-labelledby="judul-qr" className="scroll-mt-24">
       <JudulSeksi id="judul-qr">QR & label</JudulSeksi>
       <div className="flex flex-col items-center gap-4">
-        <div className="rounded-2xl border border-jp-hijau-garis bg-jp-putih p-3">
+        <div className="rounded-md border border-jp-hijau-garis bg-jp-putih p-3">
           <img src={batch.qr.pngUrl} alt={`QR batch ID token #${batch.tokenId}`} className="size-44" />
         </div>
         <p className="text-center text-xs text-jp-abu-teks">
@@ -312,7 +312,7 @@ export function BagianQr({ batch }) {
         )}
       </div>
       <LembarLabel batch={batch} />
-    </Kartu>
+    </Seksi>
   );
 }
 
@@ -320,7 +320,7 @@ export function BagianRiwayat({ history }) {
   if (!history || history.length === 0) return null;
   const urut = [...history].reverse();
   return (
-    <Kartu as="section" aria-labelledby="judul-riwayat">
+    <Seksi aria-labelledby="judul-riwayat">
       <JudulSeksi id="judul-riwayat">Riwayat</JudulSeksi>
       <ol className="relative flex flex-col gap-4 before:absolute before:bottom-2 before:left-[5px] before:top-2 before:w-px before:bg-jp-hijau-garis">
         {urut.map((event, i) => {
@@ -356,6 +356,6 @@ export function BagianRiwayat({ history }) {
           );
         })}
       </ol>
-    </Kartu>
+    </Seksi>
   );
 }

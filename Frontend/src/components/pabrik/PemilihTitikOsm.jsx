@@ -91,7 +91,7 @@ export default function PemilihTitikOsm({ value, onChange }) {
       ref={wadahRef}
       role="application"
       aria-label="Peta untuk menunjuk titik sawah"
-      className="h-64 sm:h-72 w-full rounded-lg border border-jp-hijau-garis overflow-hidden"
+      className="isolate h-64 sm:h-72 w-full rounded-md border border-jp-hijau-garis overflow-hidden"
     />
   );
 }

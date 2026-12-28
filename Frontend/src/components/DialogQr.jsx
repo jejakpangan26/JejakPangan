@@ -29,7 +29,7 @@ export default function DialogQr({ batch, onTutup }) {
       ref={ref}
       onClose={onTutup}
       aria-labelledby="judul-dialog-qr"
-      className="m-auto w-[min(92vw,400px)] rounded-2xl border border-jp-hijau-garis bg-jp-krem p-0 text-jp-hijau-tua backdrop:bg-black/40"
+      className="m-auto w-[min(92vw,400px)] rounded-md border border-jp-hijau-garis bg-jp-krem p-0 text-jp-tinta backdrop:bg-black/40"
     >
       <div className="p-5">
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -40,7 +40,7 @@ export default function DialogQr({ batch, onTutup }) {
             type="button"
             onClick={() => ref.current?.close()}
             aria-label="Tutup"
-            className="rounded-full p-1.5 hover:bg-jp-hijau-muda"
+            className="-mr-2 flex size-11 items-center justify-center rounded-md hover:bg-jp-hijau-muda"
           >
             <X aria-hidden="true" className="size-5" />
           </button>

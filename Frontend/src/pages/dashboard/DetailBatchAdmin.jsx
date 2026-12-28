@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, FileDown, Flame } from 'lucide-react';
-import StatusPill from '../../components/pabrik/StatusPill';
-import ErrorState from '../../components/ErrorState';
-import SimulatedBadge from '../../components/SimulatedBadge';
+import { useNavigate, useParams } from 'react-router-dom';
+import { FileDown } from 'lucide-react';
+import StatusBatch from '../../components/pabrik/StatusBatch';
 import QrBatch from '../../components/QrBatch';
 import RincianMutu from '../../components/RincianMutu';
+import Banner from '../../components/ui/Banner';
+import DialogKonfirmasi from '../../components/ui/DialogKonfirmasi';
+import KepalaHalaman from '../../components/ui/KepalaHalaman';
+import Seksi, { JudulSeksi } from '../../components/ui/Seksi';
+import Tombol from '../../components/ui/Tombol';
+import { Galat, Pemuat } from '../../components/ui/Keadaan';
+import { kelasInput } from '../../components/ui/kelas';
 import api from '../../services/api';
 import { formatDate, formatDateTime, formatWeight } from '../../utils/format';
 import { keteranganOperator, penggilinganBatch } from '../../utils/nomorBatch';
@@ -36,7 +41,7 @@ const EVENT_LABEL = {
 // route detail terdaftar untuk admin sebelum sesi ini -- ditambahkan di
 // App.jsx). File terpisah dari pabrik/DetailBatch.jsx (bukan reuse
 // internal-nya, komponen di sana tidak diekspor) supaya modul tetap
-// terpisah, sama seperti L05 yang hanya reuse StatusPill/ErrorState lintas
+// terpisah, sama seperti L05 yang hanya reuse StatusBatch/Keadaan lintas
 // modul, bukan seluruh halaman.
 //
 // Admin Sistem hanya baca di sini (keputusan FE) -- tidak ada
@@ -49,8 +54,9 @@ const EVENT_LABEL = {
 //
 // Tambahan 1 Des 2026 (permintaan Aryabima): admin bisa melihat dan mengunduh
 // QR setiap batch yang tercatat, dan mem-burn batch tercatat yang belum
-// diterima distributor (mis. batch uji gladi). Burn adalah satu-satunya aksi
-// tulis di halaman ini dan dikunci dengan konfirmasi ketik ulang nomor batch.
+// diterima distributor (mis. batch uji gladi), dikunci dengan konfirmasi ketik
+// ulang nomor batch. Batch bertanda uji (isTest) bisa dihapus. Hanya dua aksi
+// itu yang menulis di halaman ini.
 export default function DetailBatchAdmin() {
   const { batchId } = useParams();
 
@@ -100,79 +106,49 @@ export default function DetailBatchAdmin() {
     URL.revokeObjectURL(url);
   };
 
-  if (loading) {
-    return (
-      <div className="flex justify-center py-10">
-        <div className="w-8 h-8 border-4 border-jp-amber border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  if (error && !batch) {
-    return <ErrorState message={error} onRetry={load} />;
-  }
-
+  if (loading) return <Pemuat teks="Memuat batch..." />;
+  if (error && !batch) return <Galat pesan={error} onUlang={load} />;
   if (!batch) return null;
 
   return (
-    <div className="flex flex-col gap-4">
-      <Link to="/admin/batch" className="inline-flex items-center gap-1.5 text-sm text-jp-hijau-tua underline">
-        <ArrowLeft className="w-4 h-4" /> Kembali ke manajemen batch
-      </Link>
+    <>
+      <KepalaHalaman
+        judul={`Batch #${batch.tokenId}`}
+        kembali={{ ke: '/admin/batch', label: 'Manajemen batch' }}
+        tambahan={<StatusBatch batch={batch} />}
+        subjudul={`${penggilinganBatch(batch) ?? 'Penggilingan belum diisi'}, ${keteranganOperator(batch) ?? 'operator tidak tercatat'}`}
+        aksi={
+          <Tombol varian="kedua" onClick={handleDownloadJson}>
+            <FileDown aria-hidden="true" className="size-4" /> Unduh JSON
+          </Tombol>
+        }
+      />
 
-      <Section>
-        <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="font-heading text-[26px] font-bold leading-tight tracking-[-0.02em] text-jp-tinta sm:text-[32px]">
-              #{batch.tokenId}
-            </h1>
-            <StatusPill status={batch.status} label={batch.statusLabel} />
-            {batch.chain?.simulated && <SimulatedBadge />}
-            <p className="w-full text-sm text-jp-hijau-sekunder">
-              Penggilingan: <span className="font-medium text-jp-hijau-tua">{penggilinganBatch(batch) ?? 'belum diisi'}</span>
-              {' · '}Operator: <span className="font-medium text-jp-hijau-tua">{keteranganOperator(batch) ?? 'tidak tercatat'}</span>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleDownloadJson}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-lg border border-jp-hijau-tua text-jp-hijau-tua text-sm font-medium hover:bg-jp-hijau-muda transition-colors"
-          >
-            <FileDown className="w-4 h-4" /> Unduh JSON
-          </button>
-        </div>
+      <div className="flex flex-col gap-8">
+        {notice && <Banner nada="sukses">{notice}</Banner>}
 
-        {notice && (
-          <div className="mb-3 flex items-start gap-2 p-3 bg-jp-hijau-muda border border-jp-hijau-garis rounded-lg text-jp-hijau-tua text-sm">
-            <CheckCircle2 aria-hidden="true" className="w-4 h-4 mt-0.5 shrink-0" />
-            <span>{notice}</span>
-          </div>
-        )}
-
-        {/* Penolakan mutu cukup judulnya: penjelasannya ada di kartu Mutu. */}
+        {/* Penolakan mutu cukup judulnya: penjelasannya ada di bagian Mutu. */}
         {batch.rejection && (
-          <div className="mb-3 p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">
-            <p className="font-medium">{batch.rejection.sourceLabel}</p>
-            {batch.rejection.source !== 'quality' && batch.rejection.reason && <p className="mt-0.5">{batch.rejection.reason}</p>}
-          </div>
+          <Banner nada="galat" judul={batch.rejection.sourceLabel}>
+            {batch.rejection.source !== 'quality' && batch.rejection.reason}
+          </Banner>
         )}
 
         {batch.burn && (
-          <div className="mb-3 p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">
-            <p className="font-medium">Di-burn {formatDateTime(batch.burn.burnedAt)}</p>
-            {batch.burn.reason && <p className="mt-0.5">Alasan: {batch.burn.reason}</p>}
-            <p className="mt-0.5">
-              Token dikirim ke alamat mati, batch tidak berlaku, dan tidak muncul di daftar, ringkasan, maupun laporan.
-            </p>
+          <Banner nada="galat" judul={`Di-burn ${formatDateTime(batch.burn.burnedAt)}`}>
+            {batch.burn.reason && <p>Alasan: {batch.burn.reason}</p>}
+            <p>Token dikirim ke alamat mati, batch tidak berlaku, dan tidak muncul di daftar, ringkasan, maupun laporan.</p>
             {batch.burn.explorerUrl && (
               <a href={batch.burn.explorerUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block underline">
                 Lihat transaksi burn
               </a>
             )}
-          </div>
+          </Banner>
         )}
 
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+        <Seksi aria-labelledby="judul-data">
+          <JudulSeksi id="judul-data">Data batch</JudulSeksi>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-4">
           <InfoRow label="Jenis beras" value={labelJenis(batch)} />
           <InfoRow label="Mesin" value={batch.machine?.label ?? '-'} />
           <InfoRow label="Varietas" value={batch.riceVariety} />
@@ -190,29 +166,30 @@ export default function DetailBatchAdmin() {
           {batch.millName && <InfoRow label="Nama penggilingan" value={batch.millName} />}
           {batch.partnerBatchNo && <InfoRow label="Nomor batch mitra" value={batch.partnerBatchNo} />}
         </dl>
-      </Section>
+      </Seksi>
 
-      <Section>
-        <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-3">Mutu</h2>
+      <Seksi aria-labelledby="judul-mutu">
+        <JudulSeksi id="judul-mutu">Mutu</JudulSeksi>
         <RincianMutu batch={batch} paramDefs={paramDefs} penjelasan />
-      </Section>
+      </Seksi>
 
       {photos.length > 0 && (
-        <Section>
-          <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-3">Foto kemasan</h2>
+        <Seksi aria-labelledby="judul-foto">
+          <JudulSeksi id="judul-foto">Foto kemasan</JudulSeksi>
           <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
             {photos.map((p) => (
               <a key={p.cid} href={p.url} target="_blank" rel="noreferrer" className="block aspect-square">
-                <img src={p.url} alt="" className="w-full h-full object-cover rounded-lg border border-jp-hijau-garis" />
+                <img src={p.url} alt="" className="w-full h-full object-cover rounded-md border border-jp-hijau-garis" />
               </a>
             ))}
           </div>
-        </Section>
+        </Seksi>
       )}
 
-      <Section>
-        <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-3">Blockchain</h2>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm mb-1">
+      {!batch.isTest && (
+      <Seksi aria-labelledby="judul-blockchain">
+        <JudulSeksi id="judul-blockchain">Blockchain</JudulSeksi>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-4 mb-1">
           <InfoRow label="Jaringan" value={batch.chain?.network} />
           <InfoRow label="Hash transaksi" value={batch.chain?.txHash ? shorten(batch.chain.txHash) : '-'} />
         </dl>
@@ -226,13 +203,14 @@ export default function DetailBatchAdmin() {
             Lihat di explorer
           </a>
         )}
-      </Section>
+      </Seksi>
+      )}
 
       {batch.qr && (
-        <Section>
-          <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-3">QR & label</h2>
+        <Seksi aria-labelledby="judul-qr">
+          <JudulSeksi id="judul-qr">QR & label</JudulSeksi>
           <QrBatch batch={batch} />
-        </Section>
+        </Seksi>
       )}
 
       {batch.availableActions?.includes('burn') && (
@@ -245,18 +223,20 @@ export default function DetailBatchAdmin() {
         />
       )}
 
-      <Section>
-        <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-3">Riwayat</h2>
+      {batch.availableActions?.includes('deleteTest') && <HapusBatchUji batch={batch} />}
+
+      <Seksi aria-labelledby="judul-riwayat">
+        <JudulSeksi id="judul-riwayat">Riwayat</JudulSeksi>
         {!batch.history || batch.history.length === 0 ? (
-          <p className="text-sm text-jp-hijau-sekunder">Belum ada riwayat.</p>
+          <p className="text-sm text-jp-abu-teks">Belum ada riwayat.</p>
         ) : (
           <ol className="flex flex-col gap-3">
             {[...batch.history].reverse().map((event) => (
               <li key={`${event.eventType}-${event.createdAt}`} className="flex gap-3">
                 <div className="w-2 h-2 mt-1.5 rounded-full bg-jp-hijau-tua shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-sm text-jp-hijau-tua">{EVENT_LABEL[event.eventType] ?? event.eventType}</p>
-                  <p className="text-xs text-jp-hijau-sekunder">
+                  <p className="text-sm text-jp-tinta">{EVENT_LABEL[event.eventType] ?? event.eventType}</p>
+                  <p className="text-xs text-jp-abu-teks">
                     {formatDateTime(event.createdAt)}
                     {event.actorName ? ` · ${event.actorName}` : ''}
                   </p>
@@ -270,13 +250,55 @@ export default function DetailBatchAdmin() {
             ))}
           </ol>
         )}
-      </Section>
-    </div>
+      </Seksi>
+      </div>
+    </>
   );
 }
 
-function Section({ children }) {
-  return <div className="rounded-xl border border-jp-hijau-garis bg-jp-krem p-4">{children}</div>;
+// Batch uji tidak pernah ada di blockchain, jadi cukup dihapus dari database.
+function HapusBatchUji({ batch }) {
+  const navigate = useNavigate();
+  const [buka, setBuka] = useState(false);
+  const [menghapus, setMenghapus] = useState(false);
+  const [galat, setGalat] = useState('');
+
+  const hapus = async () => {
+    setMenghapus(true);
+    setGalat('');
+    try {
+      await api.delete(`/batches/${batch.batchId}`);
+      navigate('/admin/batch', { replace: true });
+    } catch (err) {
+      setGalat(err.friendlyMessage || 'Batch uji gagal dihapus. Coba lagi.');
+      setMenghapus(false);
+      setBuka(false);
+    }
+  };
+
+  return (
+    <Seksi aria-labelledby="judul-hapus-uji">
+      <JudulSeksi id="judul-hapus-uji">Hapus batch uji</JudulSeksi>
+      {galat && (
+        <Banner nada="galat" className="mb-3">
+          {galat}
+        </Banner>
+      )}
+      <Tombol varian="bahaya-garis" onClick={() => setBuka(true)}>
+        Hapus batch ini
+      </Tombol>
+      <DialogKonfirmasi
+        terbuka={buka}
+        judul={`Hapus batch uji #${batch.tokenId}?`}
+        labelYa="Ya, hapus"
+        sibuk={menghapus}
+        onYa={hapus}
+        onBatal={() => setBuka(false)}
+      >
+        Hasil uji, foto, dan riwayatnya ikut terhapus. Tidak bisa dibatalkan.
+      </DialogKonfirmasi>
+    </Seksi>
+  );
 }
 
 // Burn: token batch dikirim ke alamat mati 0x...dEaD dan batch hilang dari
@@ -314,9 +336,9 @@ function BurnPanel({ batch, onSelesai }) {
   };
 
   return (
-    <div className="rounded-xl border border-jp-merah-tanah bg-jp-krem p-4">
-      <h2 className="text-sm font-bold text-jp-merah-tanah uppercase tracking-wide mb-2">Burn batch</h2>
-      <p className="text-sm text-jp-hijau-tua">
+    <Seksi aria-labelledby="judul-burn">
+      <JudulSeksi id="judul-burn">Burn batch</JudulSeksi>
+      <p className="max-w-prose text-sm text-jp-tinta">
         Untuk batch yang tidak boleh beredar walau sudah tercatat, misalnya batch uji. Seluruh {batch.unitCount ?? ''} unit
         token dikirim ke alamat mati, QR-nya tidak berlaku lagi, halaman verifikasi menampilkan &quot;DIBATALKAN&quot;, dan
         batch hilang dari daftar, ringkasan, dan laporan. Catatan mint di blockchain tetap ada karena blockchain tidak bisa
@@ -324,13 +346,9 @@ function BurnPanel({ batch, onSelesai }) {
       </p>
 
       {!buka ? (
-        <button
-          type="button"
-          onClick={() => setBuka(true)}
-          className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-jp-merah-tanah px-4 text-sm font-medium text-jp-merah-tanah hover:bg-jp-merah-muda"
-        >
-          <Flame aria-hidden="true" className="w-4 h-4" /> Burn batch ini...
-        </button>
+        <Tombol varian="bahaya-garis" onClick={() => setBuka(true)} className="mt-4">
+          Burn batch ini
+        </Tombol>
       ) : (
         <form onSubmit={kirim} className="mt-3 flex flex-col gap-3">
           <div>
@@ -344,7 +362,7 @@ function BurnPanel({ batch, onSelesai }) {
               maxLength={500}
               rows={2}
               placeholder="mis. Batch uji gladi, data sensor dummy"
-              className="w-full px-3 py-2 rounded-lg border border-jp-hijau-garis bg-jp-krem text-jp-hijau-tua text-sm focus:outline-none focus:border-jp-amber focus:ring-1 focus:ring-jp-amber"
+              className={`${kelasInput()} py-2`}
             />
           </div>
           <div>
@@ -357,7 +375,7 @@ function BurnPanel({ batch, onSelesai }) {
               autoComplete="off"
               value={konfirmasi}
               onChange={(e) => setKonfirmasi(e.target.value)}
-              className="w-40 min-h-[40px] px-3 rounded-lg border border-jp-hijau-garis bg-jp-krem text-jp-hijau-tua text-sm focus:outline-none focus:border-jp-amber focus:ring-1 focus:ring-jp-amber"
+              className={`${kelasInput()} max-w-40`}
             />
           </div>
           <label className="flex items-start gap-2 text-sm text-jp-hijau-tua">
@@ -366,37 +384,31 @@ function BurnPanel({ batch, onSelesai }) {
           </label>
           {galat && <p className="text-sm text-jp-merah-tanah">{galat}</p>}
           <div className="flex flex-wrap gap-2">
-            <button
-              type="submit"
-              disabled={!siap}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-jp-merah-tanah px-4 text-sm font-bold text-jp-krem hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Flame aria-hidden="true" className="w-4 h-4" />
+            <Tombol type="submit" varian="bahaya" disabled={!siap}>
               {mengirim ? 'Mencatat burn di blockchain...' : `Burn batch #${batch.tokenId}`}
-            </button>
-            <button
-              type="button"
+            </Tombol>
+            <Tombol
+              varian="kedua"
               disabled={mengirim}
               onClick={() => {
                 setBuka(false);
                 setGalat('');
               }}
-              className="min-h-[40px] px-4 rounded-lg text-sm text-jp-hijau-sekunder underline disabled:opacity-50"
             >
               Batal
-            </button>
+            </Tombol>
           </div>
         </form>
       )}
-    </div>
+    </Seksi>
   );
 }
 
 function InfoRow({ label, value, full }) {
   return (
-    <div className={full ? 'col-span-2' : ''}>
-      <dt className="text-xs text-jp-hijau-sekunder">{label}</dt>
-      <dd className="text-jp-hijau-tua">{value || '-'}</dd>
+    <div className={full ? 'col-span-full' : 'min-w-0'}>
+      <dt className="text-xs text-jp-abu-teks">{label}</dt>
+      <dd className="mt-0.5 break-words text-jp-tinta">{value || '-'}</dd>
     </div>
   );
 }

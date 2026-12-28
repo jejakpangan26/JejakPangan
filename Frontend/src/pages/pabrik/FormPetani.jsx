@@ -4,7 +4,7 @@ import { Ban, RotateCcw, Trash2 } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
 import PemilihTitik from '../../components/pabrik/PemilihTitik';
 import Banner from '../../components/ui/Banner';
-import Kartu, { JudulSeksi } from '../../components/ui/Kartu';
+import Seksi, { JudulSeksi } from '../../components/ui/Seksi';
 import { BagianForm, BilahSimpan, Isian } from '../../components/ui/Formulir';
 import { kelasInput, kelasTombol } from '../../components/ui/kelas';
 import { Pemuat, Galat } from '../../components/ui/Keadaan';
@@ -348,7 +348,7 @@ export default function FormPetani() {
         </Banner>
       )}
 
-      <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-8">
         <BagianForm nomor="1" judul="Identitas">
           <Isian id="petani-nama" label="Nama petani" galat={errors.farmerName} wajib>
             <input
@@ -443,7 +443,7 @@ export default function FormPetani() {
         <BagianForm nomor="3" judul="Persetujuan">
           <label
             htmlFor="petani-setuju"
-            className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${
+            className={`flex cursor-pointer items-start gap-3 rounded-md border p-4 transition-colors ${
               form.consentRecorded ? 'border-jp-hijau-tua bg-jp-hijau-muda' : 'border-jp-hijau-garis bg-jp-krem hover:border-jp-hijau-sekunder'
             }`}
           >
@@ -476,7 +476,7 @@ export default function FormPetani() {
       </form>
 
       {isEdit && (
-        <Kartu as="section" aria-labelledby="judul-status-petani" className="mt-8">
+        <Seksi aria-labelledby="judul-status-petani" className="mt-8">
           <JudulSeksi
             id="judul-status-petani"
             keterangan={
@@ -503,7 +503,7 @@ export default function FormPetani() {
               </>
             )}
           </button>
-        </Kartu>
+        </Seksi>
       )}
     </PabrikLayout>
   );
@@ -516,8 +516,8 @@ function StatusWilayah({ wilayah, onUlang }) {
   // Bila ketemu, nama desa langsung terisi di kolomnya; tidak perlu kotak.
   if (status === 'idle' || status === 'ada') return null;
 
-  const info = 'bg-jp-hijau-muda border-jp-hijau-garis';
-  const perhatian = 'bg-jp-amber-muda border-jp-amber';
+  const info = 'bg-jp-hijau-muda';
+  const perhatian = 'bg-jp-amber-muda';
   // Kuning bila pengguna perlu mengetik sendiri; hijau muda selama masih mencari.
   const kelas = status === 'memuat' && !lambat ? info : perhatian;
   let isi;
@@ -535,7 +535,7 @@ function StatusWilayah({ wilayah, onUlang }) {
   return (
     <div
       role="status"
-      className={`flex items-center justify-between gap-3 p-3 rounded-lg border text-sm text-jp-hijau-tua ${kelas}`}
+      className={`flex items-center justify-between gap-3 p-3 rounded-md text-sm text-jp-hijau-tua ${kelas}`}
     >
       <span>{isi}</span>
       {status === 'gagal' && (

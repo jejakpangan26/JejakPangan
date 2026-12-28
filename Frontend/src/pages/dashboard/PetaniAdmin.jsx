@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search, UsersRound } from 'lucide-react';
 import api from '../../services/api';
+import KepalaHalaman from '../../components/ui/KepalaHalaman';
+import KotakCari from '../../components/ui/KotakCari';
+import NavigasiHalaman from '../../components/ui/NavigasiHalaman';
 import { Pemuat, Kosong, Galat } from '../../components/ui/Keadaan';
+import { TABEL } from '../../components/ui/kelas';
 import { formatDateTime } from '../../utils/format';
 
 // Petani -- `/admin/petani`. Admin JejakPangan melihat data petani dari semua
@@ -35,90 +38,89 @@ export default function PetaniAdmin() {
   }, [muat, cari]);
 
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="font-heading text-[26px] font-bold leading-tight tracking-[-0.02em] text-jp-tinta sm:text-[32px]">Petani</h1>
-        <p className="text-sm text-jp-hijau-sekunder max-w-2xl">
-          Petani yang didata setiap Admin Pabrik. Setiap Admin Pabrik hanya melihat petani yang ia data sendiri; di sini Anda melihat
-          semuanya.
-        </p>
-      </div>
+    <>
+      <KepalaHalaman judul="Petani" subjudul="Didata oleh Admin Pabrik. Di sini hanya bisa dibaca." />
 
-      <div className="relative">
-        <Search className="w-4 h-4 text-jp-hijau-sekunder absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-        <input
-          type="search"
+      <div className="flex flex-col gap-4">
+        <KotakCari
+          label="Cari petani"
           value={cari}
           onChange={(e) => {
             setCari(e.target.value);
             setPage(1);
           }}
           placeholder="Cari nama petani, ID petani, atau desa"
-          aria-label="Cari petani"
-          className="w-full min-h-[44px] pl-9 pr-4 rounded-lg border border-jp-hijau-garis bg-white text-jp-hijau-tua text-sm focus:outline-none focus:border-jp-amber focus:ring-1 focus:ring-jp-amber"
         />
+
+        {memuat && !items && <Pemuat teks="Memuat data petani..." />}
+        {!memuat && galat && <Galat pesan={galat} onUlang={muat} />}
+
+        {!galat && items && items.length === 0 && !memuat && (
+          <Kosong judul={cari ? `Tidak ada petani yang cocok dengan "${cari}".` : 'Belum ada petani yang didata.'}>
+            {cari ? 'Periksa ejaan, atau cari dengan ID petani.' : 'Petani muncul di sini setelah Admin Pabrik mendatanya.'}
+          </Kosong>
+        )}
+
+        {!galat && items && items.length > 0 && (
+          <div className={`transition-opacity ${memuat ? 'opacity-60' : ''}`}>
+            <ul className="divide-y divide-jp-hijau-garis border-b border-t border-jp-hijau-garis border-t-jp-hijau-tua md:hidden">
+              {items.map((f) => (
+                <li key={f.farmerId} className="py-3 text-sm text-jp-abu-teks">
+                  <Nama petani={f} />
+                  <p className="mt-1">{[f.villageName, f.contact].filter(Boolean).join(', ') || 'Letak sawah belum diisi'}</p>
+                  <p>
+                    Didata {pendata(f)}, {formatDateTime(f.createdAt)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+
+            <table className={`hidden md:table ${TABEL.tabel}`}>
+              <thead>
+                <tr>
+                  <th className={TABEL.judul}>Petani</th>
+                  <th className={TABEL.judul}>Desa</th>
+                  <th className={TABEL.judul}>Kontak</th>
+                  <th className={TABEL.judul}>Didata oleh</th>
+                  <th className={TABEL.judul}>Tanggal didata</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((f) => (
+                  <tr key={f.farmerId} className={TABEL.baris}>
+                    <td className={TABEL.sel}>
+                      <Nama petani={f} />
+                    </td>
+                    <td className={TABEL.sel}>{f.villageName || <span className="text-jp-abu-teks">Belum diisi</span>}</td>
+                    <td className={`${TABEL.sel} tabular-nums`}>{f.contact || '-'}</td>
+                    <td className={TABEL.sel}>{pendata(f)}</td>
+                    <td className={`${TABEL.sel} whitespace-nowrap tabular-nums`}>{formatDateTime(f.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {!galat && <NavigasiHalaman meta={meta} onPindah={setPage} />}
       </div>
+    </>
+  );
+}
 
-      {memuat && !items && <Pemuat teks="Memuat data petani..." />}
-      {!memuat && galat && <Galat pesan={galat} onUlang={muat} />}
+function pendata(f) {
+  const nama = f.recordedBy?.name ?? 'akun yang sudah dihapus';
+  return f.recordedBy?.millName ? `${nama} (${f.recordedBy.millName})` : nama;
+}
 
-      {!galat && items && items.length === 0 && !memuat && (
-        <Kosong ikon={UsersRound} judul={cari ? `Tidak ada petani yang cocok dengan "${cari}".` : 'Belum ada petani yang didata.'}>
-          {cari ? 'Periksa ejaan, atau cari dengan ID petani.' : 'Petani muncul di sini setelah Admin Pabrik mendatanya.'}
-        </Kosong>
-      )}
-
-      {!galat && items && items.length > 0 && (
-        <ul className={`flex flex-col gap-2 transition-opacity ${memuat ? 'opacity-60' : ''}`}>
-          {items.map((f) => (
-            <li key={f.farmerId} className="rounded-xl border border-jp-hijau-garis bg-white p-3 sm:p-4">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span className={`font-bold ${f.isActive ? 'text-jp-hijau-tua' : 'text-jp-hijau-sekunder'}`}>{f.farmerName}</span>
-                <span className="font-mono text-xs text-jp-hijau-sekunder">{f.farmerId}</span>
-                {!f.isActive && <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-jp-merah-muda text-jp-merah-tanah">Nonaktif</span>}
-                {!f.consentRecorded && (
-                  <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-jp-amber-muda text-jp-hijau-tua">Tanpa persetujuan tampil</span>
-                )}
-              </div>
-              <p className="mt-1 text-xs text-jp-hijau-sekunder">
-                {[f.villageName, f.contact].filter(Boolean).join(' · ') || 'Letak sawah belum diisi'}
-              </p>
-              <p className="mt-1 text-xs text-jp-hijau-tua">
-                Didata oleh{' '}
-                <span className="font-medium">
-                  {f.recordedBy?.name ?? 'akun yang sudah dihapus'}
-                  {f.recordedBy?.millName ? ` (${f.recordedBy.millName})` : ''}
-                </span>{' '}
-                · {formatDateTime(f.createdAt)}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {!galat && meta && (meta.hasNext || meta.hasPrev) && (
-        <div className="flex items-center justify-between pt-2">
-          <button
-            type="button"
-            disabled={!meta.hasPrev}
-            onClick={() => setPage((p) => p - 1)}
-            className="min-h-[44px] px-3 sm:px-4 flex items-center gap-1 rounded-lg border border-jp-hijau-garis bg-white text-jp-hijau-tua text-sm disabled:opacity-40"
-          >
-            <ChevronLeft className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Sebelumnya</span>
-          </button>
-          <span className="text-sm text-jp-hijau-sekunder">
-            Halaman {meta.page} dari {meta.totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={!meta.hasNext}
-            onClick={() => setPage((p) => p + 1)}
-            className="min-h-[44px] px-3 sm:px-4 flex items-center gap-1 rounded-lg border border-jp-hijau-garis bg-white text-jp-hijau-tua text-sm disabled:opacity-40"
-          >
-            <span className="hidden sm:inline">Berikutnya</span> <ChevronRight className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
-    </div>
+// Nama, ID, dan catatan yang perlu diperhatikan (nonaktif, belum setuju).
+function Nama({ petani: f }) {
+  return (
+    <>
+      <span className={`font-bold ${f.isActive ? 'text-jp-tinta' : 'text-jp-abu-teks'}`}>{f.farmerName}</span>
+      <span className="block text-xs text-jp-abu-teks">{f.farmerId}</span>
+      {!f.isActive && <span className="block text-xs font-medium text-jp-merah-tanah">Nonaktif</span>}
+      {!f.consentRecorded && <span className="block text-xs font-medium text-jp-amber-teks">Belum setuju namanya ditampilkan</span>}
+    </>
   );
 }

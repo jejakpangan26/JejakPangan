@@ -1,5 +1,6 @@
 import { config } from '../config.js';
 import { query, withTransaction } from '../db/pool.js';
+import { selaluBatchUji } from '../lib/batchUji.js';
 import { badRequest, conflict } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { ambilBatch, buatAlert, catatEvent, LABEL_STATUS, labelBatch } from './batches.js';
@@ -102,8 +103,8 @@ export async function registerBatch(data, user) {
     const { rows } = await c.query(
       `INSERT INTO batches (farmer_id, rice_variety, harvest_date, weight_kg, package_size_kg, unit_count,
                             location_lat, location_lng, notes, mill_name, partner_batch_no,
-                            registered_by, hash_version, device_id, milling_type, status, queued_at, nomor_operator)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'queued',now(),
+                            registered_by, hash_version, device_id, milling_type, is_test, status, queued_at, nomor_operator)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'queued',now(),
                (SELECT coalesce(max(nomor_operator), 0) + 1 FROM batches WHERE registered_by = $12))
        RETURNING *`,
       [
@@ -123,6 +124,7 @@ export async function registerBatch(data, user) {
         // Antrean per mesin: batch masuk antrean mesin yang dipilih.
         mesin.id,
         mesin.millingType,
+        data.isTest === true || selaluBatchUji(config),
       ]
     );
     const b = rows[0];
@@ -311,6 +313,31 @@ export async function cancelBatch(ref, reason, user) {
   return ambilBatch(b.batch_id);
 }
 
+// ─── Hapus batch uji (Admin JejakPangan) ───────────────────────────────
+// Hanya batch bertanda uji, yang memang tidak pernah ada di blockchain. Data
+// ikutannya (sensor, foto, alert, riwayat) terhapus lewat ON DELETE CASCADE.
+export async function hapusBatchUji(ref, user) {
+  const b = await ambilBatch(ref);
+  if (!b.is_test) throw conflict(`Batch ${labelBatch(b)} bukan batch uji, jadi tidak bisa dihapus.`);
+
+  const { rows } = await query(
+    `DELETE FROM batches WHERE batch_id = $1 AND is_test AND tx_hash IS NULL
+      RETURNING status, device_id`,
+    [b.batch_id]
+  );
+  if (rows.length === 0) throw conflict('Batch ini sudah dihapus atau sudah punya transaksi blockchain.');
+  const tokenId = Number(b.token_id);
+  logger.info({ tokenId, actorId: user.id }, 'Batch uji dihapus');
+
+  // Mesin yang sedang menggilingnya dibebaskan, sama seperti pembatalan.
+  if (rows[0].status === 'milling') {
+    await publishCommand(alatUntuk(rows[0].device_id), 'stop', { batchId: tokenId, batchUuid: b.batch_id, reason: 'cancelled' });
+    await terbitkanSasaran();
+    await advanceQueue(ambilMesin(rows[0].device_id) ? rows[0].device_id : null);
+  }
+  return b;
+}
+
 // ─── Finalisasi ────────────────────────────────────────────────────────
 /**
  * Mencoba menutup penggilingan sebuah batch. Tidak melakukan apa-apa kalau
@@ -403,7 +430,7 @@ export async function tryFinalize(batchUuid) {
   await advanceQueue(ambilMesin(b.device_id) ? b.device_id : null);
 
   let commit = null;
-  if (keputusan.outcome === 'passed' && config.COMMIT_AUTO) {
+  if (keputusan.outcome === 'passed' && config.COMMIT_AUTO && !b.is_test) {
     // Tidak ditunggu: pencatatan on-chain bisa beberapa detik, dan pesan MQTT
     // berikutnya tidak boleh tertahan karenanya. Kegagalan dicoba ulang worker.
     commit = commitBatch(b.batch_id, { trigger: 'auto' }).catch((err) => {

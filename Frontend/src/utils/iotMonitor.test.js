@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alatTampil,
   alertKeMasalah,
   bacaMetrik,
   hitungPerTingkat,
@@ -8,12 +9,15 @@ import {
   formatNilai,
   jenisDariCatatan,
   jenisMasalah,
+  kalimatRingkas,
   masalahAktif,
   nilaiTidakWajar,
   relatif,
   rincianMasalah,
   ringkasSemua,
+  sebutNamaAlat,
   statusAlat,
+  urutkanAlat,
 } from './iotMonitor';
 
 const NOW = new Date('2026-11-29T03:00:00Z').getTime();
@@ -208,5 +212,64 @@ describe('alertKeMasalah', () => {
     const grup = kelompokkanMasalah([alertKeMasalah(dasar), alertKeMasalah({ ...dasar, id: 8 })]);
     expect(grup).toHaveLength(1);
     expect(grup[0].item).toHaveLength(2);
+  });
+});
+
+describe('urutkanAlat', () => {
+  it('menaruh alat yang perlu dilihat di atas dan mempertahankan urutan untuk status yang sama', () => {
+    const daftar = [
+      alat({ deviceId: 'ricegrader-003' }),
+      alat({ deviceId: 'ricegrader-002', lastSeenAt: menitLalu(5) }),
+      alat({ deviceId: 'ricegrader-001', lastSeenAt: menitLalu(60 * 72) }),
+      alat({ deviceId: 'ricegrader-004', lastSeenAt: menitLalu(10) }),
+    ];
+    const hasil = urutkanAlat(daftar, [], NOW);
+    expect(hasil.map((h) => h.alat.deviceId)).toEqual(['ricegrader-002', 'ricegrader-004', 'ricegrader-003', 'ricegrader-001']);
+    expect(hasil[0].status.kode).toBe('normal');
+  });
+
+  it('daftar kosong tetap aman', () => {
+    expect(urutkanAlat()).toEqual([]);
+  });
+});
+
+describe('kalimatRingkas', () => {
+  it('menyebut hanya angka yang bukan nol', () => {
+    expect(kalimatRingkas({ total: 3, bermasalah: 0, perluDicek: 1, masalahAktif: 2 })).toBe('3 alat, 1 perlu dicek, 2 masalah belum ditangani.');
+    expect(kalimatRingkas({ total: 1, bermasalah: 0, perluDicek: 0, masalahAktif: 0 })).toBe('1 alat, tidak ada masalah.');
+    expect(kalimatRingkas({ total: 0 })).toBe('Belum ada alat terdaftar.');
+  });
+});
+
+describe('alatTampil', () => {
+  const urut = ['rg-10', 'rg-3', 'rg-2', 'rg-1'].map((deviceId) => ({ alat: alat({ deviceId }), status: {} }));
+  const id = (daftar) => daftar.map((u) => u.alat.deviceId);
+
+  it('selalu urut nama, angka dibaca sebagai angka', () => {
+    expect(id(alatTampil(urut))).toEqual(['rg-1', 'rg-2', 'rg-3', 'rg-10']);
+  });
+
+  it('saat diringkas menyimpan yang paling mendesak dan alat yang sedang dibuka', () => {
+    expect(id(alatTampil(urut, 'rg-10', 2))).toEqual(['rg-3', 'rg-10']);
+    expect(id(alatTampil(urut, 'rg-1', 2))).toEqual(['rg-1', 'rg-10']);
+  });
+
+  it('tidak mengubah daftar asal', () => {
+    alatTampil(urut, 'rg-1', 2);
+    expect(id(urut)).toEqual(['rg-10', 'rg-3', 'rg-2', 'rg-1']);
+  });
+});
+
+describe('sebutNamaAlat', () => {
+  const m = (...daftar) => daftar.map((deviceId) => ({ deviceId }));
+
+  it('menyebut paling banyak dua nama tanpa pengulangan', () => {
+    expect(sebutNamaAlat(m('rg-1', 'rg-1'))).toBe('rg-1');
+    expect(sebutNamaAlat(m('rg-2', 'rg-1'))).toBe('rg-1 dan rg-2');
+    expect(sebutNamaAlat(m('rg-4', 'rg-2', 'rg-1', 'rg-3'))).toBe('rg-1, rg-2, dan 2 alat lain');
+  });
+
+  it('kosong bila masalahnya tidak berasal dari alat', () => {
+    expect(sebutNamaAlat(m(null))).toBe('');
   });
 });

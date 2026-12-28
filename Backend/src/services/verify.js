@@ -2,7 +2,7 @@ import { query } from '../db/pool.js';
 import { notFound } from '../lib/errors.js';
 import { dateJakarta } from '../lib/dates.js';
 import { logger } from '../lib/logger.js';
-import { ambilBatch, ambilBatchDariKode, ambilFarmerUntuk, ambilFoto, buatAlert, LABEL_STATUS } from './batches.js';
+import { ambilBatch, ambilBatchDariKode, ambilFarmerUntuk, ambilFoto, buatAlert, labelStatus } from './batches.js';
 import { cacheGet, cacheSet } from './cache.js';
 import { chain } from './chain/index.js';
 import { BURN_ADDRESS } from './chain/abi.js';
@@ -48,7 +48,7 @@ async function bentukBurned(batch, { userAgent, catatScan }) {
     verified: false,
     badge: { status: 'BURNED', label: BADGE.BURNED },
     status: batch.status,
-    statusLabel: LABEL_STATUS[batch.status] ?? batch.status,
+    statusLabel: labelStatus(batch),
     product: null,
     origin: null,
     quality: null,
@@ -218,7 +218,7 @@ async function verifikasiBatch(batch, { baseUrl = '', userAgent = null, catatSca
     verified,
     badge: { status: badge, label: BADGE[badge] },
     status: batch.status,
-    statusLabel: LABEL_STATUS[batch.status] ?? batch.status,
+    statusLabel: labelStatus(batch),
 
     product: {
       riceVariety: batch.rice_variety,

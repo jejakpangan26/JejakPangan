@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
+import { config } from '../config.js';
 import { query, withTransaction } from '../db/pool.js';
 import { conflict } from '../lib/errors.js';
+import { tolakSimulasi } from '../lib/pengamanSimulasi.js';
 import { ambilBatch, buatAlert, catatEvent, LABEL_STATUS } from './batches.js';
 import { chain, custodyAddress } from './chain/index.js';
 import { canonicalize } from './hash/canonical.js';
@@ -45,6 +47,8 @@ async function serahTerima(ref, user, { accepted, condition, reason, notes, phot
           'Hanya batch yang sudah tercatat di blockchain dan belum diterima yang bisa dikonfirmasi.'
       );
     }
+
+    tolakSimulasi(config);
 
     const { rows } = await query(`SELECT id, wallet_address FROM users WHERE id = $1`, [user.id]);
     const tujuan = custodyAddress(rows[0]);

@@ -27,7 +27,12 @@ VITE_API_URL=http://localhost:xxxx/api
 
 ## Design System
 
-Acuan visual: landing page (Figma "JejakPangan — UI Design", frame "02 · Landing Page" dan "Foundations & Components"). Layar internal (Admin Pabrik, lalu Admin Sistem) memakai bahasa visual yang sama.
+Acuan visual: landing page (Figma "JejakPangan — UI Design", frame "02 · Landing Page" dan "Foundations & Components"). Layar internal (Admin Pabrik dan Admin Sistem) memakai warna dan font yang sama, dengan gaya "buku catatan pabrik":
+
+- Data tampil sebagai tabel atau baris bergaris tipis, bukan kumpulan kartu. Garis hijau tua (`border-jp-hijau-tua`) membuka bagian, garis tipis (`border-jp-hijau-garis`) memisahkan baris.
+- Hierarki dari ukuran huruf dan jarak. Sudut `rounded-md`, tanpa bayangan kecuali elemen melayang.
+- Status berupa titik dan teks (`TandaStatus`), bukan pil. Saringan berupa tab bergaris bawah.
+- Ikon hanya bila membantu mengenali tindakan atau tingkat masalah. Penjelasan hanya bila pengguna butuh untuk bertindak.
 
 ### Warna
 
@@ -40,7 +45,7 @@ Semua warna didaftarkan sebagai token di `src/index.css` (`@theme`) dan dipakai 
 | `jp-amber` | `#F8AD2D` | Tombol aksen, sorotan (GSM). Bukan untuk teks di atas krem |
 | `jp-hijau-sekunder` | `#4F644A` | Teks pendukung bernuansa hijau |
 | `jp-hijau-nonaktif` | `#9AA596` | Elemen nonaktif saja, bukan teks |
-| `jp-hijau-garis` | `#D4D8D1` | Garis tepi kartu dan isian |
+| `jp-hijau-garis` | `#D4D8D1` | Garis antarbaris dan tepi isian |
 | `jp-hijau-muda` | `#E6E7E2` | Latar chip, ikon, info |
 | `jp-amber-muda` | `#FAE7C5` | Latar peringatan, status berproses |
 | `jp-amber-teks` | `#94600A` | Teks kecil amber di atas krem |
@@ -57,27 +62,35 @@ Semua warna didaftarkan sebagai token di `src/index.css` (`@theme`) dan dipakai 
 
 Warna khusus ilustrasi SVG landing (kulit, tanah, daun) ada di `src/components/landing/ilustrasi/warna.js` dan tidak dipakai untuk teks, tombol, atau latar. Hitam murni tidak dipakai.
 
-Bayangan: `shadow-jp-kartu` (kartu) dan `shadow-jp-angkat` (elemen menonjol, dropdown), bernuansa hijau tua.
+Bayangan: hanya `shadow-jp-angkat`, untuk elemen melayang seperti dropdown.
 
 ### Font
 
-**Stack Sans Headline** untuk judul (`font-heading`) dan **Stack Sans Text** untuk isi (`font-body`), dimuat lewat `<link>` di `index.html`.
+**Stack Sans Headline** untuk judul (`font-heading`) dan **Stack Sans Text** untuk isi (`font-body`), disimpan sendiri di `src/assets/fonts/` dan didaftarkan di `src/fonts.css` (lisensi SIL OFL 1.1). Jangan memuat font dari Google Fonts: `<link>`-nya menahan tampilan sampai selesai diunduh.
 
 ### Komponen dasar layar internal (`src/components/ui/`)
 
 | Komponen | Isi |
 |---|---|
-| `Tombol` | Tombol pil. Varian `utama`, `aksen`, `kedua`, `bahaya`, `bahaya-garis`, `polos`; ukuran `sedang` (44px) dan `kecil`. Prop `ke` untuk tautan router |
-| `Kartu`, `JudulSeksi` | Kartu putih dengan bayangan, judul bagian di dalamnya |
+| `Tombol` | Tombol. Varian `utama`, `aksen`, `kedua`, `bahaya`, `bahaya-garis`, `polos`; ukuran `sedang` dan `kecil`, keduanya minimal 44px. Prop `ke` untuk tautan router |
+| `KepalaHalaman` | Judul halaman, subjudul, tautan kembali, tombol aksi |
+| `Seksi`, `JudulSeksi` | Bagian halaman dengan garis di atasnya, dan judulnya |
+| `KotakAngka` | Kotak satu angka untuk Ringkasan dan Antrean |
+| `KotakCari`, `TabSaring`, `NavigasiHalaman` | Pencarian, saringan status, dan pindah halaman untuk daftar |
+| `TandaStatus` | Titik berwarna dan teks status. Untuk batch pakai `pabrik/StatusBatch` |
 | `Banner` | Pesan sebaris: `info`, `sukses`, `peringatan`, `galat` |
 | `Keadaan` | `Pemuat`, `Kosong`, `Galat` |
-| `kelas.js` | `kelasInput()` untuk isian formulir, `kelasTombol()` untuk elemen yang tampil sebagai tombol |
+| `kelas.js` | `kelasInput()` untuk isian formulir, `kelasTombol()` untuk elemen yang tampil sebagai tombol, `TABEL` untuk tabel data |
 
 Kerangka halaman Admin Pabrik: `src/components/pabrik/PabrikLayout.jsx` (prop `title`, `subjudul`, `aksi`, `kembali`, `lebar`).
 
+### Batch uji
+
+Batch dengan `isTest: true` diberi tanda "Batch uji" di samping statusnya (`components/pabrik/TandaUji.jsx`). Tab status di daftar batch hanya memuat batch biasa supaya jumlahnya sama dengan Ringkasan; batch uji ada di tab "Batch uji" dan "Semua" (`paramSaring` di `utils/batchStatus.js`). Admin JejakPangan bisa menghapusnya dari halaman detail. Aturan lengkapnya di `Backend/README.md`.
+
 ### Penanda mode simulasi
 
-Saat Backend memakai `CHAIN_MODE=simulated` dan bukan production, header Admin Pabrik menampilkan label kecil "Simulasi". Di production label ini tidak tampil, termasuk bila hosting sengaja memakai mode simulasi untuk demo. Batch lama yang tersimpan sebagai simulasi saat Backend sudah memakai Polygon tetap diberi badge per batch. Logikanya di `src/services/modeChain.js`.
+Saat Backend memakai `CHAIN_MODE=simulated` dan bukan production, header Admin Pabrik menampilkan label kecil "Simulasi". Di production label ini tidak tampil, termasuk bila hosting sengaja memakai mode simulasi untuk demo. Tidak ada penanda per batch: Backend menolak pencatatan simulasi ke database bersama, jadi batch simulasi hanya ada di database lokal. Logikanya di `src/services/modeChain.js`.
 
 ### Aturan lain
 

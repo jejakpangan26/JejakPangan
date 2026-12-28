@@ -1,26 +1,22 @@
 import { ChevronDown } from 'lucide-react';
-import Kartu from './Kartu';
+import Seksi from './Seksi';
 
 // Potongan formulir layar internal: bagian berjudul, isian berlabel, bagian
 // terlipat untuk isian opsional, dan bilah simpan yang menempel di bawah.
 
 export function BagianForm({ judul, keterangan, nomor, children, className = '' }) {
   return (
-    <Kartu as="fieldset" className={`min-w-0 ${className}`}>
+    <Seksi as="fieldset" className={className}>
       <legend className="sr-only">{judul}</legend>
-      <div aria-hidden="true" className="mb-5 flex items-start gap-3">
-        {nomor && (
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-jp-hijau-tua font-heading text-sm font-bold text-jp-krem">
-            {nomor}
-          </span>
-        )}
-        <div className="min-w-0">
-          <p className="font-heading text-base font-bold leading-7 text-jp-tinta">{judul}</p>
-          {keterangan && <p className="text-sm text-jp-abu-teks">{keterangan}</p>}
-        </div>
+      <div aria-hidden="true" className="mb-4">
+        <p className="font-heading text-lg font-bold text-jp-tinta">
+          {nomor && `${nomor}. `}
+          {judul}
+        </p>
+        {keterangan && <p className="mt-0.5 text-sm text-jp-abu-teks">{keterangan}</p>}
       </div>
       <div className="flex flex-col gap-5">{children}</div>
-    </Kartu>
+    </Seksi>
   );
 }
 
@@ -53,16 +49,16 @@ export function Isian({ id, label, galat, wajib, opsional, petunjuk, children })
 // dibuka otomatis bila ada galat di dalamnya.
 export function Lipatan({ id, judul, ringkasan, terbuka, onUbah, children }) {
   return (
-    <Kartu padding="p-0" className="overflow-hidden">
+    <Seksi as="div" className="pt-0!">
       <button
         type="button"
         aria-expanded={terbuka}
         aria-controls={id}
         onClick={() => onUbah(!terbuka)}
-        className="flex min-h-[64px] w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-jp-krem focus-visible:bg-jp-krem focus-visible:outline-none"
+        className="flex min-h-[64px] w-full items-center justify-between gap-3 py-3 text-left focus-visible:outline-2 focus-visible:outline-jp-amber"
       >
         <span className="min-w-0">
-          <span className="block font-heading text-base font-bold text-jp-tinta">{judul}</span>
+          <span className="block font-heading text-lg font-bold text-jp-tinta">{judul}</span>
           {ringkasan && <span className="block text-sm text-jp-abu-teks">{ringkasan}</span>}
         </span>
         <ChevronDown
@@ -70,10 +66,10 @@ export function Lipatan({ id, judul, ringkasan, terbuka, onUbah, children }) {
           className={`size-5 shrink-0 text-jp-hijau-sekunder transition-transform ${terbuka ? 'rotate-180' : ''}`}
         />
       </button>
-      <div id={id} hidden={!terbuka} className="flex flex-col gap-5 border-t border-jp-hijau-garis/70 px-5 pt-5 pb-5">
+      <div id={id} hidden={!terbuka} className="flex flex-col gap-5 pb-2 pt-2">
         {children}
       </div>
-    </Kartu>
+    </Seksi>
   );
 }
 
@@ -81,8 +77,8 @@ export function Lipatan({ id, judul, ringkasan, terbuka, onUbah, children }) {
 // dasar layar, selama formulir masih terlihat.
 export function BilahSimpan({ children, keterangan }) {
   return (
-    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-20 md:bottom-4">
-      <div className="flex flex-col gap-2 rounded-2xl border border-jp-hijau-garis/70 bg-jp-putih/95 p-3 shadow-jp-angkat backdrop-blur-md sm:flex-row sm:items-center sm:justify-between sm:p-4">
+    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-20 md:bottom-0">
+      <div className="flex flex-col gap-2 border-t border-jp-hijau-tua bg-jp-krem py-3 sm:flex-row sm:items-center sm:justify-between">
         {keterangan && <p className="px-1 text-xs text-jp-abu-teks sm:text-sm">{keterangan}</p>}
         <div className="flex flex-col gap-2 sm:ml-auto sm:flex-row">{children}</div>
       </div>

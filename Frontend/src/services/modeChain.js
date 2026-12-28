@@ -42,22 +42,9 @@ export function useInfoChain() {
   return info;
 }
 
-export function useModeChain() {
-  return useInfoChain().mode;
-}
-
 // Label "Simulasi" di header hanya untuk uji (Backend bukan production).
 // Di hosting production yang sengaja memakai mode simulasi untuk demo,
 // label tidak tampil supaya layar tetap bersih.
 export function tampilkanLabelSimulasi({ mode, env }) {
   return mode === 'simulated' && env !== null && env !== 'production';
-}
-
-// Penanda simulasi per batch hanya perlu tampil bila berbeda dari mode
-// aktif: batch lama yang tersimpan sebagai simulasi saat Backend sudah
-// memakai Polygon. Saat mode aktif 'simulated', semua batch simulasi, jadi
-// tidak perlu ditandai satu per satu. Bila mode belum diketahui, penanda
-// tetap tampil (aman).
-export function perluPenandaSimulasi(batch, mode) {
-  return Boolean(batch?.chain?.simulated) && mode !== 'simulated';
 }

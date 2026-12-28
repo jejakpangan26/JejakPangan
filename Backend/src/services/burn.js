@@ -1,6 +1,8 @@
+import { config } from '../config.js';
 import { query, withTransaction } from '../db/pool.js';
 import { AppError, badRequest, conflict } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
+import { tolakSimulasi } from '../lib/pengamanSimulasi.js';
 import { ambilBatch, catatEvent, LABEL_STATUS } from './batches.js';
 import { cacheDel } from './cache.js';
 import { chain } from './chain/index.js';
@@ -54,6 +56,8 @@ export async function burnBatch(ref, { reason, confirmTokenId, actorId }) {
             'tercatat di blockchain dan belum diterima distributor.'
         );
       }
+
+      tolakSimulasi(config);
 
       if (b.burn_tx_hash) {
         // Transaksi burn dari percobaan sebelumnya mungkin masih menunggu.

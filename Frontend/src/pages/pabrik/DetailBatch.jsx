@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useLocation } from 'react-router-dom';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
-import StatusPill from '../../components/pabrik/StatusPill';
-import SimulatedBadge from '../../components/SimulatedBadge';
-import Kartu from '../../components/ui/Kartu';
+import StatusBatch from '../../components/pabrik/StatusBatch';
 import Banner from '../../components/ui/Banner';
 import { Pemuat, Galat } from '../../components/ui/Keadaan';
 import LangkahBatch from '../../components/pabrik/detail/LangkahBatch';
@@ -17,7 +15,6 @@ import {
   BagianRiwayat,
 } from '../../components/pabrik/detail/BagianLain';
 import api from '../../services/api';
-import { useModeChain, perluPenandaSimulasi } from '../../services/modeChain';
 import { formatDate, formatWeight } from '../../utils/format';
 import { QUALITY_PARAM_FALLBACK } from '../../utils/qualityClass';
 import { nomorBatch } from '../../utils/nomorBatch';
@@ -38,7 +35,6 @@ const KEMBALI = { ke: '/pabrik/batch', label: 'Daftar batch' };
 export default function DetailBatch() {
   const { batchId } = useParams();
   const location = useLocation();
-  const mode = useModeChain();
 
   const [batch, setBatch] = useState(null);
   const [photos, setPhotos] = useState([]);
@@ -89,6 +85,8 @@ export default function DetailBatch() {
 
   useEffect(() => {
     if (!batch || !POLLING_STATUSES.includes(batch.status)) return undefined;
+    // Batch uji yang selesai diuji tidak berubah lagi.
+    if (batch.isTest && batch.status === 'iot_complete') return undefined;
 
     function schedule() {
       timerRef.current = setTimeout(() => {
@@ -141,15 +139,10 @@ export default function DetailBatch() {
     <PabrikLayout
       title={`Batch ${nomorBatch(batch)}`}
       kembali={KEMBALI}
-      judulTambahan={
-        <>
-          <StatusPill status={batch.status} label={batch.statusLabel} />
-          {perluPenandaSimulasi(batch, mode) && <SimulatedBadge />}
-        </>
-      }
-      subjudul={`${LABEL_PENDEK[jenisBatch(batch)]} · ${batch.riceVariety} · ${formatWeight(batch.weightKg)} · panen ${formatDate(batch.harvestDate)}`}
+      judulTambahan={<StatusBatch batch={batch} />}
+      subjudul={`${LABEL_PENDEK[jenisBatch(batch)]}, ${batch.riceVariety}, ${formatWeight(batch.weightKg)}, panen ${formatDate(batch.harvestDate)}`}
     >
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-8">
         {justCreated && (
           <Banner nada="sukses">
             Batch berhasil didaftarkan. {location.state?.started ? 'Langsung digiling.' : 'Masuk antrean.'}
@@ -173,20 +166,18 @@ export default function DetailBatch() {
 
         {adaAksi(batch, aksiPanel) && <PanelAksi batch={batch} actions={aksiPanel} onChanged={load} />}
 
-        <Kartu padding="px-3 py-5 sm:px-6">
-          <LangkahBatch batch={batch} />
-        </Kartu>
+        <LangkahBatch batch={batch} />
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
-          <div className="flex min-w-0 flex-col gap-5">
+        <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+          <div className="flex min-w-0 flex-col gap-8">
             <BagianData batch={batch} />
             <BagianMutu batch={batch} actions={actions} paramDefs={qualityParamDefs} onSaved={load} />
             <BagianFoto batchId={batch.batchId} photos={photos} actions={actions} onUploaded={load} />
             <BagianRiwayat history={batch.history} />
           </div>
-          <div className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-24">
+          <div className="flex min-w-0 flex-col gap-8 lg:sticky lg:top-24">
             {tampilQr && <BagianQr batch={batch} />}
-            <BagianBlockchain batch={batch} actions={actions} onCommitted={load} />
+            {!batch.isTest && <BagianBlockchain batch={batch} actions={actions} onCommitted={load} />}
           </div>
         </div>
       </div>

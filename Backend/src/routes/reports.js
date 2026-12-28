@@ -24,16 +24,17 @@ function kirimPdf(res, nama, isi) {
   return res.send(isi);
 }
 
-// Data milik batch yang di-burn (mis. batch uji gladi) tidak ikut dihitung di
-// mana pun: tidak di jumlah batch, pindaian, alert, maupun hasil IoT.
-const BUKAN_BURNED = (alias) =>
-  `NOT EXISTS (SELECT 1 FROM batches bb WHERE bb.batch_id = ${alias}.batch_id AND bb.status = 'burned')`;
+// Data milik batch yang di-burn dan batch uji tidak ikut dihitung di mana pun:
+// tidak di jumlah batch, pindaian, alert, maupun hasil IoT.
+const DIHITUNG = (alias) =>
+  `NOT EXISTS (SELECT 1 FROM batches bb WHERE bb.batch_id = ${alias}.batch_id AND (bb.status = 'burned' OR bb.is_test))`;
 
 // Ringkasan untuk panel utama dashboard admin (F-09).
 reportsRouter.get('/reports/summary', requireAuth, requireRole('admin'), async (_req, res) => {
   const [status, penolakan, scan, anomali, iot, pendaftaran] = await Promise.all([
-    query(`SELECT status, count(*)::int AS n FROM batches GROUP BY status`),
-    query(`SELECT rejection_source, count(*)::int AS n FROM batches WHERE status = 'rejected' GROUP BY rejection_source`),
+    query(`SELECT status, count(*)::int AS n FROM batches WHERE NOT is_test GROUP BY status`),
+    query(`SELECT rejection_source, count(*)::int AS n FROM batches WHERE status = 'rejected' AND NOT is_test
+            GROUP BY rejection_source`),
     query(`
       SELECT
         count(*) FILTER (WHERE (scanned_at AT TIME ZONE 'Asia/Jakarta')::date = (now() AT TIME ZONE 'Asia/Jakarta')::date)::int     AS hari_ini,
@@ -42,11 +43,11 @@ reportsRouter.get('/reports/summary', requireAuth, requireRole('admin'), async (
         count(DISTINCT batch_id)::int         AS batch_pernah_discan,
         count(*)::int                         AS total
       FROM scan_logs s
-      WHERE ${BUKAN_BURNED('s')}`),
+      WHERE ${DIHITUNG('s')}`),
     query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE acknowledged_at IS NULL)::int AS belum
-             FROM alerts a WHERE ${BUKAN_BURNED('a')}`),
-    query(`SELECT (SELECT count(*)::int FROM iot_readings r WHERE ${BUKAN_BURNED('r')}) AS readings,
-                  (SELECT count(*)::int FROM iot_results r WHERE ${BUKAN_BURNED('r')}) AS results`),
+             FROM alerts a WHERE ${DIHITUNG('a')}`),
+    query(`SELECT (SELECT count(*)::int FROM iot_readings r WHERE ${DIHITUNG('r')}) AS readings,
+                  (SELECT count(*)::int FROM iot_results r WHERE ${DIHITUNG('r')}) AS results`),
     query(`SELECT count(*)::int AS menunggu FROM users WHERE status = 'pending'`),
   ]);
 
@@ -100,7 +101,7 @@ reportsRouter.get('/reports/monthly', requireAuth, requireRole('admin'), async (
             (SELECT count(*)::int FROM scan_logs s WHERE s.batch_id = b.batch_id) AS jumlah_scan
        FROM batches b LEFT JOIN farmers f ON f.farmer_id = b.farmer_id
       WHERE to_char(b.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = $1
-        AND b.status <> 'burned'
+        AND b.status <> 'burned' AND NOT b.is_test
       ORDER BY b.created_at DESC, b.token_id DESC`,
     [month]
   );
@@ -158,7 +159,7 @@ reportsRouter.get('/reports/rejections', requireAuth, requireRole('admin'), asyn
           WHERE batch_id = b.batch_id AND event_type IN ('rejected','cancelled')
           ORDER BY created_at DESC LIMIT 1) e ON TRUE
        LEFT JOIN users u ON u.id = e.actor_id
-      WHERE b.status = 'rejected'
+      WHERE b.status = 'rejected' AND NOT b.is_test
         AND to_char(coalesce(e.created_at, b.updated_at) AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = $1
       ORDER BY coalesce(e.created_at, b.updated_at) DESC, b.token_id DESC`,
     [month]

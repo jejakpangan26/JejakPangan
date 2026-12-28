@@ -49,7 +49,7 @@ export default function DialogKonfirmasi({ terbuka, judul, children, labelYa = '
       ref={ref}
       aria-labelledby="judul-konfirmasi"
       aria-describedby="isi-konfirmasi"
-      className="m-auto w-[min(92vw,420px)] rounded-2xl border border-jp-hijau-garis bg-jp-krem p-0 text-jp-hijau-tua backdrop:bg-black/40"
+      className="m-auto w-[min(92vw,420px)] rounded-md border border-jp-hijau-garis bg-jp-krem p-0 text-jp-hijau-tua backdrop:bg-black/40"
     >
       <div className="p-5 sm:p-6">
         <h2 id="judul-konfirmasi" className="font-heading text-lg font-bold">
@@ -64,7 +64,7 @@ export default function DialogKonfirmasi({ terbuka, judul, children, labelYa = '
             type="button"
             disabled={sibuk}
             onClick={onBatal}
-            className="min-h-[44px] rounded-full border border-jp-hijau-garis bg-white px-5 font-medium text-jp-hijau-tua hover:bg-jp-hijau-muda disabled:opacity-60"
+            className="min-h-[44px] rounded-md border border-jp-hijau-garis bg-white px-5 font-medium text-jp-hijau-tua hover:bg-jp-hijau-muda disabled:opacity-60"
           >
             {labelBatal}
           </button>
@@ -72,7 +72,7 @@ export default function DialogKonfirmasi({ terbuka, judul, children, labelYa = '
             type="button"
             disabled={sibuk}
             onClick={onYa}
-            className="min-h-[44px] rounded-full bg-jp-merah-tanah px-5 font-medium text-white hover:opacity-90 disabled:opacity-60"
+            className="min-h-[44px] rounded-md bg-jp-merah-tanah px-5 font-medium text-white hover:opacity-90 disabled:opacity-60"
           >
             {sibuk ? 'Memproses...' : labelYa}
           </button>

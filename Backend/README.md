@@ -106,6 +106,21 @@ Setelah di-burn, batch tidak muncul di daftar (kecuali difilter
 beserta bukti transaksinya, tanpa data produk, dan `GET /qr/:kode` menjawab 409. `confirmTokenId` harus sama
 dengan nomor batch sebagai pengaman salah klik.
 
+### Batch uji
+
+Batch dengan `isTest: true` hanya untuk pengujian. Alurnya sama sampai
+`iot_complete`, tetapi batch tidak pernah dicatat ke blockchain (`commit`
+menjawab 409, worker melewatinya), tidak punya QR, dan tidak dihitung di
+`/reports/*`. Penandanya ada dua:
+
+- `isTest: true` di body `POST /batches` (pilihan "Batch uji" di formulir);
+- otomatis untuk semua batch yang didaftarkan dari Backend `development` yang
+  tersambung ke database bersama (`src/lib/batchUji.js`).
+
+`GET /batches?isTest=true|false` menyaringnya. `DELETE /batches/:id` (Admin
+JejakPangan saja) menghapus batch uji beserta data ikutannya; batch biasa selalu
+ditolak dengan 409.
+
 ### Kode QR kemasan
 
 QR berisi `/v/<kode>`, 16 karakter acak dari `batches.kode_verifikasi`
@@ -398,7 +413,10 @@ memunculkan `DATA_WARNING` + alert admin (AC-07), tidak tertunda 5 menit.
 | tabel`metric_definitions` | data, bukan skema            | Rentang sah + ambang anomali tiap metrik; ubah tanpa migrasi |
 
 `CHAIN_MODE=simulated` menjalankan seluruh alur tanpa RPC atau faucet, dan
-setiap response serta halaman verifikasi menandainya `simulated: true`.
+setiap response menandainya `simulated: true`. Pencatatan simulasi hanya boleh ke
+database lokal: bila `DATABASE_URL` menunjuk host lain (misalnya Supabase),
+commit, serah terima, dan burn ditolak dengan `409 CHAIN_SIMULATED_BLOCKED`, dan
+worker tidak mencatat otomatis (`src/lib/pengamanSimulasi.js`).
 Pindah ke Polygon: lihat `Blockchain/README.md`.
 
 ## Database: Supabase

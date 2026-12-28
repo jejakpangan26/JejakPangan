@@ -7,22 +7,22 @@ import { jenisMasalah } from './iotMonitor';
 // Urutan alur batch PRD v1.2 (Backend/README.md, "Alur PRD v1.2"). `kunci`
 // = nama di `batch.byStatus` (camelCase), `status` = nilai di /batches.
 export const TAHAP_ALUR = [
-  { kunci: 'queued', status: 'queued', judul: 'Antre giling', arti: 'Sudah didaftarkan, menunggu mesin giling kosong.' },
-  { kunci: 'milling', status: 'milling', judul: 'Sedang digiling', arti: 'Digiling sambil diukur mutunya oleh alat IoT.' },
-  { kunci: 'iotComplete', status: 'iot_complete', judul: 'Selesai diuji', arti: 'Sedang atau menunggu dicatat ke blockchain.' },
-  { kunci: 'onChainMinted', status: 'on_chain_minted', judul: 'Tercatat di blockchain', arti: 'QR siap dicetak; menunggu diterima distributor.' },
-  { kunci: 'distributed', status: 'distributed', judul: 'Diterima distributor', arti: 'Serah terima tercatat. Rantai pasok selesai.' },
+  { kunci: 'queued', status: 'queued', judul: 'Antre giling' },
+  { kunci: 'milling', status: 'milling', judul: 'Sedang digiling' },
+  { kunci: 'iotComplete', status: 'iot_complete', judul: 'Selesai diuji' },
+  { kunci: 'onChainMinted', status: 'on_chain_minted', judul: 'Tercatat di blockchain' },
+  { kunci: 'distributed', status: 'distributed', judul: 'Diterima distributor' },
 ];
 
 export const TAHAP_LAIN = [
-  { kunci: 'rejected', status: 'rejected', judul: 'Ditolak', arti: 'Ditolak distributor, dibatalkan, atau tidak lolos aturan mutu lama.' },
-  { kunci: 'draft', status: 'draft', judul: 'Arsip lama', arti: 'Data sebelum PRD v1.2, hanya bisa dibaca.' },
+  { kunci: 'rejected', status: 'rejected', judul: 'Ditolak' },
+  { kunci: 'draft', status: 'draft', judul: 'Arsip lama' },
 ];
 
 export const SUMBER_PENOLAKAN = [
-  { kunci: 'quality', judul: 'Tidak lolos uji mutu', arti: 'Aturan sebelum 28 Des 2026. Sekarang batch di bawah SNI tetap dicatat.' },
-  { kunci: 'distributor', judul: 'Ditolak distributor', arti: 'Ditolak saat serah terima; alasannya tercatat.' },
-  { kunci: 'cancelled', judul: 'Dibatalkan', arti: 'Dibatalkan Admin Pabrik sebelum selesai.' },
+  { kunci: 'quality', judul: 'Tidak lolos uji mutu' },
+  { kunci: 'distributor', judul: 'Ditolak distributor' },
+  { kunci: 'cancelled', judul: 'Dibatalkan' },
 ];
 
 export function persen(bagian, total) {
@@ -126,13 +126,4 @@ export function perluTindakan({ summary, alat, masalah = [] }) {
     });
   }
   return daftar;
-}
-
-// Sapaan menurut jam di WIB, bukan jam perangkat.
-export function sapaan(tanggal = new Date()) {
-  const jam = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', hourCycle: 'h23' }).format(tanggal));
-  if (jam < 11) return 'Selamat pagi';
-  if (jam < 15) return 'Selamat siang';
-  if (jam < 18) return 'Selamat sore';
-  return 'Selamat malam';
 }

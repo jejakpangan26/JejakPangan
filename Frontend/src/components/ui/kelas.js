@@ -1,14 +1,14 @@
-// Kelas isian formulir layar internal: latar putih, sudut membulat, fokus amber.
+// Kelas isian formulir layar internal: latar putih, fokus amber.
 export function kelasInput(error) {
-  return `w-full min-h-[44px] px-4 rounded-xl border bg-jp-putih text-jp-tinta placeholder:text-jp-abu-teks/70 transition-colors focus:outline-none ${
+  return `w-full min-h-[44px] px-3 rounded-md border bg-jp-putih text-jp-tinta placeholder:text-jp-abu-teks/70 transition-colors focus:outline-none ${
     error
       ? 'border-jp-merah-tanah focus:ring-2 focus:ring-jp-merah-tanah/30'
       : 'border-jp-hijau-garis hover:border-jp-hijau-nonaktif focus:border-jp-amber focus:ring-2 focus:ring-jp-amber/30'
   }`;
 }
 
-// Tombol dasar layar internal. Bentuk pil dan ukurannya mengikuti tombol di
-// hero landing ("Scan QR Beras", "Pelajari Cara Kerja", "Masuk").
+// Tombol dasar layar internal. Sudutnya sama dengan isian (rounded-md);
+// bentuk pil hanya dipakai di landing.
 const VARIAN = {
   utama: 'bg-jp-hijau-tua text-jp-krem hover:bg-jp-hijau-sekunder',
   aksen: 'bg-jp-amber text-jp-hijau-tua hover:brightness-95',
@@ -19,15 +19,15 @@ const VARIAN = {
 };
 
 const UKURAN = {
-  kecil: 'min-h-[40px] px-4 text-sm gap-1.5',
+  kecil: 'min-h-[44px] px-3 text-sm gap-1.5',
   sedang: 'min-h-[44px] px-5 text-[15px] gap-2',
 };
 
 export function kelasTombol({ varian = 'utama', ukuran = 'sedang', penuh = false, className = '' } = {}) {
   return [
-    'inline-flex items-center justify-center rounded-full font-medium transition',
+    'inline-flex items-center justify-center rounded-md font-medium transition-colors',
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jp-amber',
-    'active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100',
+    'disabled:cursor-not-allowed disabled:opacity-60',
     VARIAN[varian] ?? VARIAN.utama,
     UKURAN[ukuran] ?? UKURAN.sedang,
     penuh ? 'w-full' : '',
@@ -36,3 +36,11 @@ export function kelasTombol({ varian = 'utama', ukuran = 'sedang', penuh = false
     .filter(Boolean)
     .join(' ');
 }
+
+// Tabel daftar: garis tegas di atas judul kolom, garis tipis antarbaris.
+export const TABEL = {
+  tabel: 'w-full border-t border-jp-hijau-tua text-sm',
+  judul: 'border-b border-jp-hijau-garis py-2.5 pr-4 text-left text-xs font-medium text-jp-abu-teks last:pr-0',
+  baris: 'border-b border-jp-hijau-garis hover:bg-jp-putih',
+  sel: 'py-3 pr-4 align-baseline text-jp-tinta last:pr-0',
+};

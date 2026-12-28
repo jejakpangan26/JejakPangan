@@ -187,6 +187,46 @@ export function statusAlat(alat, masalah, now = Date.now()) {
   return { kode: 'diam', label: 'Tidak ada kabar', nada: 'abu', alasan: `Terakhir mengirim data ${relatif(alat.lastSeenAt, now)}.` };
 }
 
+// Urutan daftar alat: yang paling perlu dilihat di atas. Urutan dari Backend
+// (alat penggilingan dulu, lalu ID) dipertahankan untuk status yang sama.
+const URUT_STATUS = ['bermasalah', 'perlu_dicek', 'menunggu', 'normal', 'belum', 'diam'];
+
+export function urutkanAlat(daftarAlat = [], masalah = [], now = Date.now()) {
+  return daftarAlat
+    .map((alat) => ({ alat, status: statusAlat(alat, masalah, now) }))
+    .sort((a, b) => URUT_STATUS.indexOf(a.status.kode) - URUT_STATUS.indexOf(b.status.kode));
+}
+
+// Isi "Daftar alat" di Monitoring IoT. Bila melebihi `maks`, yang dipertahankan
+// adalah yang paling perlu dilihat dan alat yang sedang dibuka. Tampilnya selalu
+// urut nama, supaya baris tidak berpindah saat status berubah.
+export function alatTampil(urut = [], terpilih = null, maks = Infinity) {
+  const isi = urut.slice(0, maks);
+  const dibuka = urut.find((u) => u.alat.deviceId === terpilih);
+  if (dibuka && !isi.includes(dibuka)) isi.splice(-1, 1, dibuka);
+  const nama = (u) => u.alat.label || u.alat.deviceId;
+  return isi.sort((a, b) => nama(a).localeCompare(nama(b), 'id', { numeric: true }));
+}
+
+// Nama alat dalam satu kelompok masalah: "a", "a dan b", "a, b, dan 2 alat lain".
+export function sebutNamaAlat(item = []) {
+  const nama = [...new Set(item.map((m) => m.deviceId).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+  if (nama.length <= 2) return nama.join(' dan ');
+  return `${nama[0]}, ${nama[1]}, dan ${nama.length - 2} alat lain`;
+}
+
+// Satu kalimat di bawah judul Monitoring IoT, dari hasil ringkasSemua().
+export function kalimatRingkas(r) {
+  if (!r.total) return 'Belum ada alat terdaftar.';
+  const bagian = [
+    `${r.total} alat`,
+    r.bermasalah ? `${r.bermasalah} bermasalah` : null,
+    r.perluDicek ? `${r.perluDicek} perlu dicek` : null,
+    r.masalahAktif ? `${r.masalahAktif} masalah belum ditangani` : 'tidak ada masalah',
+  ].filter(Boolean);
+  return `${bagian.join(', ')}.`;
+}
+
 export function ringkasSemua(daftarAlat, masalah, now = Date.now()) {
   const kode = daftarAlat.map((a) => statusAlat(a, masalah, now).kode);
   return {

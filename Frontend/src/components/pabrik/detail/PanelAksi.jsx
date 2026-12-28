@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Ban, ClipboardEdit, ImagePlus, Printer, RefreshCw, Timer } from 'lucide-react';
-import Kartu from '../../ui/Kartu';
+import Seksi, { JudulSeksi } from '../../ui/Seksi';
 import Tombol from '../../ui/Tombol';
 import Banner from '../../ui/Banner';
 import { kelasInput } from '../../ui/kelas';
@@ -69,10 +69,8 @@ export default function PanelAksi({ batch, actions, onChanged }) {
   ].filter(Boolean);
 
   return (
-    <Kartu as="section" aria-labelledby="judul-aksi" className="border-jp-amber/50">
-      <h2 id="judul-aksi" className="mb-3 font-heading text-base font-bold text-jp-tinta">
-        Yang perlu dilakukan
-      </h2>
+    <Seksi aria-labelledby="judul-aksi">
+      <JudulSeksi id="judul-aksi">Yang perlu dilakukan</JudulSeksi>
 
       {tunggu && <HitungMundur finishRequestedAt={batch.timestamps.finishRequestedAt} />}
 
@@ -103,7 +101,7 @@ export default function PanelAksi({ batch, actions, onChanged }) {
       )}
 
       {showCancelDialog && (
-        <form onSubmit={handleCancel} className="flex flex-col gap-2 rounded-xl bg-jp-merah-muda/60 p-4">
+        <form onSubmit={handleCancel} className="flex flex-col gap-2 rounded-md bg-jp-merah-muda/60 p-4">
           <label htmlFor="batal-alasan" className="text-sm font-medium text-jp-tinta">
             Alasan pembatalan
           </label>
@@ -138,7 +136,7 @@ export default function PanelAksi({ batch, actions, onChanged }) {
           </div>
         </form>
       )}
-    </Kartu>
+    </Seksi>
   );
 }
 
@@ -157,7 +155,7 @@ function HitungMundur({ finishRequestedAt }) {
   const seconds = remainingMs === null ? null : Math.floor((remainingMs % 60000) / 1000);
 
   return (
-    <div className="mb-3 flex items-start gap-3 rounded-xl bg-jp-amber-muda px-4 py-3 text-sm text-jp-hijau-tua">
+    <div className="mb-3 flex items-start gap-3 rounded-md bg-jp-amber-muda px-4 py-3 text-sm text-jp-hijau-tua">
       <Timer aria-hidden="true" className="mt-px size-[18px] shrink-0" />
       <p>
         Menunggu hasil akhir IoT. Batch akan difinalisasi otomatis

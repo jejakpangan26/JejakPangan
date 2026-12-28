@@ -9,13 +9,13 @@ import DialogKonfirmasi from './DialogKonfirmasi';
 
 // Kerangka bersama layar yang perlu login: Admin Pabrik (PabrikLayout) dan
 // Admin Sistem (DashboardLayout). Bahasa visualnya mengikuti nav landing:
-// header putih tembus pandang dengan logo, tombol pil, font Stack Sans.
+// logo dan font Stack Sans. Header putih polos dengan menu teks bergaris bawah.
 // Navigasi: atas di desktop, bawah di HP. Konten halaman (<main>) diisi
 // layout pemakainya.
 //
 // Props:
 // - beranda: tujuan klik logo, mis. '/pabrik'.
-// - peran: label pil di samping logo, mis. 'Pabrik'.
+// - peran: label di samping logo, mis. 'Pabrik'.
 // - labelMenu: aria-label navigasi, mis. 'Menu pabrik'.
 // - menu: [{ to, label, icon, end, labelPendek }]. labelPendek dipakai di
 //   navigasi bawah HP bila label terlalu panjang untuk satu baris.
@@ -42,16 +42,16 @@ export default function KerangkaAplikasi({ beranda, peran, labelMenu, menu, hala
 
   return (
     <div className="min-h-screen bg-jp-krem pb-24 font-body text-jp-tinta md:pb-0">
-      <header className="jp-nav sticky top-0 z-30 border-b border-jp-hijau-garis/70 bg-jp-putih/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-jp-hijau-garis bg-jp-putih">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <Link
               to={beranda}
-              className="flex min-h-[44px] items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-jp-amber"
+              className="flex min-h-[44px] items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-jp-amber"
             >
               <img src={logo} alt="" className="size-7" />
               <span className="font-heading text-lg font-bold tracking-tight text-jp-hijau-tua">JejakPangan</span>
-              <span className="hidden rounded-full bg-jp-hijau-muda px-2.5 py-0.5 text-xs font-medium text-jp-hijau-tua sm:inline">
+              <span className="hidden border-l border-jp-hijau-garis pl-2.5 text-sm text-jp-abu-teks sm:inline">
                 {peran}
               </span>
             </Link>
@@ -62,7 +62,7 @@ export default function KerangkaAplikasi({ beranda, peran, labelMenu, menu, hala
             {tampilkanLabelSimulasi(infoChain) && (
               <span
                 title="Mode simulasi: batch tidak dicatat ke blockchain sungguhan."
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-jp-amber/70 bg-jp-amber-muda px-2.5 py-0.5 text-xs font-medium text-jp-hijau-tua"
+                className="inline-flex shrink-0 items-center gap-1 rounded-md bg-jp-amber-muda px-2 py-0.5 text-xs font-medium text-jp-hijau-tua"
               >
                 <FlaskConical aria-hidden="true" className="size-3.5" />
                 Simulasi
@@ -71,15 +71,17 @@ export default function KerangkaAplikasi({ beranda, peran, labelMenu, menu, hala
             )}
           </div>
 
-          <nav aria-label={labelMenu} className="hidden items-center gap-1 md:flex">
+          <nav aria-label={labelMenu} className="hidden h-full items-stretch gap-6 md:flex">
             {menu.map(({ to, label, end }) => (
               <NavLink
                 key={to}
                 to={to}
                 end={end}
                 className={({ isActive }) =>
-                  `flex min-h-[40px] items-center whitespace-nowrap rounded-full px-4 text-sm font-medium transition-colors ${
-                    isActive ? 'bg-jp-hijau-tua text-jp-krem' : 'text-jp-tinta hover:bg-jp-hijau-muda'
+                  `flex items-center whitespace-nowrap border-y-2 border-t-transparent text-sm transition-colors focus-visible:outline-2 focus-visible:outline-jp-amber ${
+                    isActive
+                      ? 'border-b-jp-hijau-tua font-bold text-jp-hijau-tua'
+                      : 'border-b-transparent font-medium text-jp-abu-teks hover:text-jp-hijau-tua'
                   }`
                 }
               >
@@ -95,7 +97,7 @@ export default function KerangkaAplikasi({ beranda, peran, labelMenu, menu, hala
             <button
               type="button"
               onClick={() => setTanyaKeluar(true)}
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-jp-hijau-sekunder transition-colors hover:bg-jp-hijau-muda focus-visible:outline-2 focus-visible:outline-jp-amber"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-jp-hijau-sekunder transition-colors hover:bg-jp-hijau-muda focus-visible:outline-2 focus-visible:outline-jp-amber"
               aria-label="Keluar"
               title="Keluar"
             >
@@ -121,7 +123,7 @@ export default function KerangkaAplikasi({ beranda, peran, labelMenu, menu, hala
 
       <nav
         aria-label={labelMenu}
-        className="jp-nav fixed inset-x-0 bottom-0 z-30 flex border-t border-jp-hijau-garis/70 bg-jp-putih/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-jp-hijau-garis bg-jp-putih pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {menu.map(({ to, label, labelPendek, icon: Icon, end }) => (
           <NavLink
@@ -130,23 +132,13 @@ export default function KerangkaAplikasi({ beranda, peran, labelMenu, menu, hala
             end={end}
             aria-label={labelPendek ? label : undefined}
             className={({ isActive }) =>
-              `flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors ${
-                isActive ? 'text-jp-hijau-tua' : 'text-jp-abu-teks'
+              `-mt-px flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-1 border-t-2 text-xs transition-colors ${
+                isActive ? 'border-jp-hijau-tua font-bold text-jp-hijau-tua' : 'border-transparent font-medium text-jp-abu-teks'
               }`
             }
           >
-            {({ isActive }) => (
-              <>
-                <span
-                  className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
-                    isActive ? 'bg-jp-hijau-muda' : ''
-                  }`}
-                >
-                  <Icon aria-hidden="true" className="size-5" />
-                </span>
-                <span className="max-w-full truncate px-1">{labelPendek ?? label}</span>
-              </>
-            )}
+            <Icon aria-hidden="true" className="size-5" />
+            <span className="max-w-full truncate px-1">{labelPendek ?? label}</span>
           </NavLink>
         ))}
       </nav>

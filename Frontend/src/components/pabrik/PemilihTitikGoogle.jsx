@@ -45,7 +45,7 @@ export default function PemilihTitikGoogle({ value, onChange, onGagal }) {
     <div
       role="application"
       aria-label="Peta satelit untuk menunjuk titik sawah"
-      className={`${WADAH} rounded-lg border border-jp-hijau-garis bg-jp-hijau-muda overflow-hidden`}
+      className={`isolate ${WADAH} rounded-md border border-jp-hijau-garis bg-jp-hijau-muda overflow-hidden`}
     >
       <APIProvider
         apiKey={KUNCI_GOOGLE_MAPS}
