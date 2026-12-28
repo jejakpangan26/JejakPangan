@@ -3,6 +3,7 @@ import {
   bandingkanStandar,
   batasTingkat,
   getQualityClassLabel,
+  parameterKurang,
   QUALITY_CLASS_LABEL,
   QUALITY_PARAM_FALLBACK,
   TINGKAT_MUTU,
@@ -51,6 +52,16 @@ describe('bandingkanStandar', () => {
     expect(bandingkanStandar(def('menirPct'), null)).toEqual({ batas: 'maks. 5 %', tingkat: null, label: null });
     expect(bandingkanStandar(def('testedGrainCount'), 146)).toBeNull();
     expect(def('millingDegreePct')).toBeUndefined();
+  });
+
+  it('parameterKurang hanya menyebut parameter di bawah SNI yang sudah terukur', () => {
+    // Batch #80: butir patah memenuhi, derajat sosoh tidak ikut disebut.
+    const hasil = { millingDegreePct: 95, moistureContentPct: 27.99, headRicePct: 4.35, brokenGrainPct: 10.2, menirPct: null, foreignMatterPct: 0.8, testedGrainCount: 1883 };
+    expect(parameterKurang(QUALITY_PARAM_FALLBACK, hasil)).toEqual([
+      'Kadar air 27,99 % (maks. 14 %)',
+      'Butir kepala 4,35 % (min. 75 %)',
+      'Benda asing 0,8 % (maks. 0,2 %)',
+    ]);
   });
 
   it('memakai cadangan bila /reference belum mengirim standard', () => {

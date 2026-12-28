@@ -5,11 +5,12 @@ import StatusPill from '../../components/pabrik/StatusPill';
 import ErrorState from '../../components/ErrorState';
 import SimulatedBadge from '../../components/SimulatedBadge';
 import QrBatch from '../../components/QrBatch';
+import RincianMutu from '../../components/RincianMutu';
 import api from '../../services/api';
-import { formatDate, formatDateTime, formatWeight, formatNumber } from '../../utils/format';
+import { formatDate, formatDateTime, formatWeight } from '../../utils/format';
 import { keteranganOperator, penggilinganBatch } from '../../utils/nomorBatch';
-import { getQualityClassLabel, QUALITY_PARAM_FALLBACK } from '../../utils/qualityClass';
-import { dinilaiSni, labelJenis } from '../../utils/mesin';
+import { QUALITY_PARAM_FALLBACK } from '../../utils/qualityClass';
+import { labelJenis } from '../../utils/mesin';
 
 const EVENT_LABEL = {
   created: 'Batch dibuat',
@@ -55,6 +56,7 @@ export default function DetailBatchAdmin() {
 
   const [batch, setBatch] = useState(null);
   const [photos, setPhotos] = useState([]);
+  const [paramDefs, setParamDefs] = useState(QUALITY_PARAM_FALLBACK);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -65,8 +67,11 @@ export default function DetailBatchAdmin() {
     Promise.all([
       api.get(`/batches/${batchId}`),
       api.get(`/batches/${batchId}/photos`).catch(() => null),
+      api.get('/reference').catch(() => null),
     ])
-      .then(([batchRes, photosRes]) => {
+      .then(([batchRes, photosRes, refRes]) => {
+        const defs = refRes?.data?.data?.qualityParams;
+        if (Array.isArray(defs) && defs.length > 0) setParamDefs(defs);
         setBatch(batchRes.data?.data ?? null);
         if (photosRes) setPhotos(photosRes.data?.data ?? []);
       })
@@ -109,9 +114,6 @@ export default function DetailBatchAdmin() {
 
   if (!batch) return null;
 
-  const params = batch.quality?.params ?? {};
-  const sources = batch.quality?.sources ?? {};
-
   return (
     <div className="flex flex-col gap-4">
       <Link to="/admin/batch" className="inline-flex items-center gap-1.5 text-sm text-jp-hijau-tua underline">
@@ -147,10 +149,11 @@ export default function DetailBatchAdmin() {
           </div>
         )}
 
+        {/* Penolakan mutu cukup judulnya: penjelasannya ada di kartu Mutu. */}
         {batch.rejection && (
           <div className="mb-3 p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">
             <p className="font-medium">{batch.rejection.sourceLabel}</p>
-            {batch.rejection.reason && <p className="mt-0.5">{batch.rejection.reason}</p>}
+            {batch.rejection.source !== 'quality' && batch.rejection.reason && <p className="mt-0.5">{batch.rejection.reason}</p>}
           </div>
         )}
 
@@ -191,22 +194,7 @@ export default function DetailBatchAdmin() {
 
       <Section>
         <h2 className="text-sm font-bold text-jp-hijau-sekunder uppercase tracking-wide mb-3">Mutu</h2>
-        <p className="text-jp-hijau-tua mb-3">
-          Kelas mutu: <span className="font-medium">{getQualityClassLabel(batch.quality?.qualityClass, dinilaiSni(batch))}</span>
-        </p>
-        <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-sm">
-          {QUALITY_PARAM_FALLBACK.map((p) => (
-            <div key={p.key}>
-              <dt className="text-xs text-jp-hijau-sekunder">{p.label}</dt>
-              <dd className="text-jp-hijau-tua">
-                {params[p.key] !== undefined && params[p.key] !== null
-                  ? `${formatNumber(params[p.key], p.decimals)} ${p.unit}`
-                  : '-'}
-                {sources[p.key] && <span className="text-xs text-jp-hijau-sekunder"> ({sources[p.key]})</span>}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <RincianMutu batch={batch} paramDefs={paramDefs} penjelasan />
       </Section>
 
       {photos.length > 0 && (

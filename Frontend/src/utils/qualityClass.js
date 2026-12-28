@@ -68,6 +68,19 @@ export function bandingkanStandar(def, nilai) {
   return { batas, ...TINGKAT_MUTU[i === -1 ? TINGKAT_MUTU.length - 1 : i] };
 }
 
+/**
+ * Parameter yang belum memenuhi SNI, mis. "Kadar air 27,99% (maks. 14%)".
+ * Dihitung dari hasil ukur, bukan dari `rejection.reason`, karena teks batch
+ * lama masih menyebut derajat sosoh.
+ */
+export function parameterKurang(paramDefs, params) {
+  return paramDefs.flatMap((def) => {
+    const hasil = bandingkanStandar(def, params[def.key]);
+    if (!hasil?.tingkat || hasil.tingkat === 'aman') return [];
+    return [`${def.label} ${formatNumber(params[def.key], def.decimals ?? 2)} ${def.unit} (${hasil.batas})`];
+  });
+}
+
 /** Batas satu parameter untuk kelima tingkat, untuk tabel penjelasan. */
 export function batasTingkat(def) {
   const standar = standarUntuk(def);
