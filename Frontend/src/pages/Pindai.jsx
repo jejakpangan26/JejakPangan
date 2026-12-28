@@ -59,10 +59,10 @@ export default function Pindai() {
     streamRef.current = null;
   }, []);
 
-  const bukaBatch = useCallback(
-    (tokenId) => {
+  const bukaHalaman = useCallback(
+    (halaman) => {
       hentikanKamera();
-      navigate(`/verify/${tokenId}`);
+      navigate(halaman);
     },
     [hentikanKamera, navigate]
   );
@@ -71,7 +71,7 @@ export default function Pindai() {
     (teks) => {
       const hasil = tafsirkanQr(teks, originResmi);
       if (hasil.ok) {
-        bukaBatch(hasil.tokenId);
+        bukaHalaman(hasil.halaman);
         return;
       }
       // QR yang sama terbaca berkali-kali per detik; pesannya cukup sekali.
@@ -80,7 +80,7 @@ export default function Pindai() {
         setPesan({ jenis: hasil.alasan === 'domain_lain' ? 'galat' : 'peringatan', teks: pesanTafsiran(hasil) });
       }
     },
-    [bukaBatch, originResmi]
+    [bukaHalaman, originResmi]
   );
 
   const nyalakanKamera = useCallback(async () => {
@@ -162,7 +162,7 @@ export default function Pindai() {
       setPesan({ jenis: 'peringatan', teks: 'Nomor batch hanya berisi angka, misalnya 69. Nomornya tercetak di bawah QR.' });
       return;
     }
-    bukaBatch(n);
+    bukaHalaman(`/verify/${n}`);
   };
 
   return (
@@ -234,7 +234,7 @@ export default function Pindai() {
 
         <form onSubmit={kirimNomor} className="flex flex-col gap-2">
           <label htmlFor="nomor-batch" className="text-xs font-bold text-jp-hijau-tua">
-            Atau ketik nomor batch
+            Atau cek status dengan nomor batch
           </label>
           <div className="flex gap-2">
             <input
@@ -253,6 +253,7 @@ export default function Pindai() {
               <Search aria-hidden="true" className="size-4" /> Cek
             </button>
           </div>
+          <p className="text-xs text-jp-hijau-sekunder">Nomor batch hanya menampilkan status. Data asal dan mutu dibuka lewat QR.</p>
         </form>
 
         <p className="text-xs leading-relaxed text-jp-hijau-sekunder">

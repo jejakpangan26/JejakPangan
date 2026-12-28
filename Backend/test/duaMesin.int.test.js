@@ -8,8 +8,8 @@ import { auth, bersihkan, bersihkanSisaMesinUji, buatPetani, dbSiap, IOT, mesinD
 // ═══════════════════════════════════════════════════════════════════════
 // Dua mesin giling (23 Des 2026): Admin Pabrik memilih mesin pemutihan atau
 // tanpa pemutihan saat mendaftarkan batch; kedua mesin bisa menggiling
-// bersamaan; satu RiceGrader dipindah antar mesin; beras tanpa pemutihan
-// tidak diberi kelas SNI 6128.
+// bersamaan; hasil satu-satunya RiceGrader mengikuti batch yang berjalan;
+// beras tanpa pemutihan tidak diberi kelas SNI 6128.
 // ═══════════════════════════════════════════════════════════════════════
 
 const siap = await dbSiap();
@@ -17,7 +17,7 @@ const app = createApp();
 const DEVICE = 'gateway-test';
 
 // RiceGrader tidak mengukur derajat sosoh dan tidak menyebut batch: hasilnya
-// masuk ke batch yang sedang digiling di mesin tempat alat terpasang.
+// masuk ke batch yang berjalan, atau yang dipilih operator bila ada dua.
 const HASIL_ALAT = { moistureContentPct: 13.1, headRicePct: 72.5, brokenGrainPct: 20.1, menirPct: 4.2, foreignMatterPct: 0.1 };
 
 describe.skipIf(!siap)('dua mesin giling (pemutihan / tanpa pemutihan)', () => {
@@ -31,14 +31,14 @@ describe.skipIf(!siap)('dua mesin giling (pemutihan / tanpa pemutihan)', () => {
       .set(auth(akun.tokens.operator))
       .send({ farmerId, riceVariety: 'IR64', harvestDate: todayJakarta(), weightKg: 100, packageSizeKg: 5, ...extra });
 
-  const kirimHasilAlat = (metrics) =>
+  const kirimHasilAlat = (metrics, deviceId = DEVICE) =>
     request(app)
       .post('/api/v1/iot/results')
       .set(IOT)
-      .send({ deviceId: DEVICE, ingestId: `dua-mesin-${Date.now()}-${Math.random()}`, recordedAt: new Date().toISOString(), metrics });
+      .send({ deviceId, ingestId: `dua-mesin-${Date.now()}-${Math.random()}`, recordedAt: new Date().toISOString(), metrics });
 
   const antrean = () => request(app).get('/api/v1/milling/queue').set(auth(akun.tokens.operator));
-  const pindahkan = (machineId, token = akun.tokens.operator) =>
+  const pilih = (machineId, token = akun.tokens.operator) =>
     request(app).put('/api/v1/milling/sensor-position').set(auth(token)).send({ machineId });
 
   beforeAll(async () => {
@@ -80,6 +80,13 @@ describe.skipIf(!siap)('dua mesin giling (pemutihan / tanpa pemutihan)', () => {
     });
     t.putih = putih.body.data.tokenId;
 
+    // Satu batch berjalan: alat otomatis mengikutinya, tidak ada yang perlu dipilih.
+    const satu = await antrean();
+    expect(satu.body.data.sensorPosition).toMatchObject({ machineId: 'mesin-pemutihan', needsChoice: false });
+    expect(mesinDi(satu).hasSensor).toBe(true);
+    // Memilih mesin yang tidak sedang menggiling ditolak.
+    expect((await pilih('mesin-tanpa-pemutihan')).status).toBe(409);
+
     // Mesin pemutihan sibuk, tapi mesin tanpa pemutihan kosong: langsung jalan.
     const tanpa = await daftar({ millingType: 'tanpa_sosoh' });
     expect(tanpa.body.data).toMatchObject({
@@ -97,39 +104,71 @@ describe.skipIf(!siap)('dua mesin giling (pemutihan / tanpa pemutihan)', () => {
     expect(antre.body.data).toMatchObject({ started: false, status: 'queued', queuePosition: 1 });
     t.antre = antre.body.data.tokenId;
 
+    // Begitu juga batch pemutihan kedua: mengantre di mesin pemutihan.
+    const antrePutih = await daftar({ millingType: 'sosoh_putih' });
+    expect(antrePutih.body.data).toMatchObject({ started: false, status: 'queued', deviceId: 'mesin-pemutihan', queuePosition: 1 });
+    t.antrePutih = antrePutih.body.data.tokenId;
+
     const q = await antrean();
     expect(mesinDi(q).active.tokenId).toBe(t.putih);
-    expect(mesinDi(q).queued).toEqual([]);
+    expect(mesinDi(q).queued.map((x) => x.tokenId)).toEqual([t.antrePutih]);
     expect(mesinDi(q, 'mesin-tanpa-pemutihan').active.tokenId).toBe(t.tanpa);
     expect(mesinDi(q, 'mesin-tanpa-pemutihan').queued.map((x) => x.tokenId)).toEqual([t.antre]);
   });
 
-  it('RiceGrader belum dipindah: hasilnya masuk ke batch di mesin pemutihan', async () => {
+  it('dua batch berjalan dan belum dipilih: hasil tidak dimasukkan ke batch mana pun', async () => {
     const q = await antrean();
-    expect(q.body.data.sensorPosition).toMatchObject({ deviceId: DEVICE, machineId: 'mesin-pemutihan' });
-    expect(mesinDi(q).hasSensor).toBe(true);
+    expect(q.body.data.sensorPosition).toMatchObject({ deviceId: DEVICE, machineId: null, needsChoice: true });
+    expect(mesinDi(q).hasSensor).toBe(false);
     expect(mesinDi(q, 'mesin-tanpa-pemutihan').hasSensor).toBe(false);
 
     const r = await kirimHasilAlat(HASIL_ALAT);
-    expect(r.status).toBe(201);
-    expect(r.body.data.tokenId).toBe(t.putih);
-    // Beras putih tetap wajib derajat sosoh: belum bisa difinalisasi.
-    expect(r.body.data.finalization).toMatchObject({ finalized: false, missingParams: ['millingDegreePct'] });
+    expect(r.status).toBe(202);
+    expect(r.body.data).toMatchObject({ stored: false, reason: 'batch_belum_dipilih' });
   });
 
-  it('PUT /milling/sensor-position memindahkan RiceGrader; hasil berikutnya ke mesin tanpa pemutihan', async () => {
-    const salah = await pindahkan('mesin-lain');
-    expect(salah.status).toBe(400);
+  it('hasil yang dikirim dengan id mesin langsung masuk ke batch di mesin itu', async () => {
+    const satuNilai = { moistureContentPct: 13.1 };
+    const putih = await kirimHasilAlat(satuNilai, 'mesin-pemutihan');
+    expect(putih.body.data).toMatchObject({ stored: true, tokenId: t.putih });
+    const tanpa = await kirimHasilAlat(satuNilai, 'mesin-tanpa-pemutihan');
+    expect(tanpa.body.data).toMatchObject({ stored: true, tokenId: t.tanpa });
+  });
 
-    const ditolak = await pindahkan('mesin-tanpa-pemutihan', akun.tokens.distributor);
-    expect(ditolak.status).toBe(403);
-
-    const res = await pindahkan('mesin-tanpa-pemutihan');
+  it('operator memilih batch pemutihan: hasil masuk ke sana', async () => {
+    expect((await pilih('mesin-lain')).status).toBe(400);
+    expect((await pilih('mesin-pemutihan', akun.tokens.distributor)).status).toBe(403);
+    const res = await pilih('mesin-pemutihan');
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ machineId: 'mesin-tanpa-pemutihan', millingType: 'tanpa_sosoh', changedBy: 'TEST Admin Pabrik' });
+    expect(res.body.data).toMatchObject({ machineId: 'mesin-pemutihan', needsChoice: false, changedBy: 'TEST Admin Pabrik' });
 
-    const q = await antrean();
-    expect(mesinDi(q, 'mesin-tanpa-pemutihan').hasSensor).toBe(true);
+    // Benda asing sengaja tidak dikirim supaya batch belum difinalisasi.
+    // Derajat sosoh dan butir gabah boleh dikirim alat, tapi diabaikan.
+    const { foreignMatterPct: _tidakDikirim, ...tanpaBendaAsing } = HASIL_ALAT;
+    const r = await kirimHasilAlat({ ...tanpaBendaAsing, millingDegreePct: 95, paddyGrainPer100g: 9999 });
+    expect(r.status).toBe(201);
+    expect(r.body.data.tokenId).toBe(t.putih);
+    expect(r.body.data.finalization).toMatchObject({ finalized: false, missingParams: ['foreignMatterPct'] });
+    expect(r.body.data.anomalies.map((a) => a.metricKey)).not.toContain('millingDegreePct');
+
+    const b = (await request(app).get(`/api/v1/batches/${t.putih}`).set(auth(akun.tokens.operator))).body.data;
+    for (const k of ['millingDegreePct', 'paddyGrainPer100g']) {
+      expect(b.quality.params).not.toHaveProperty(k);
+      expect(b.quality.sources).not.toHaveProperty(k);
+    }
+    const { rows } = await pool.query(
+      `SELECT b.milling_degree_pct, r.metrics FROM batches b JOIN iot_results r ON r.batch_id = b.batch_id
+        WHERE b.token_id = $1 ORDER BY r.id DESC LIMIT 1`,
+      [t.putih]
+    );
+    expect(rows[0].milling_degree_pct).toBeNull();
+    expect(rows[0].metrics).not.toHaveProperty('millingDegreePct');
+  });
+
+  it('operator mengganti pilihan ke batch tanpa pemutihan', async () => {
+    const res = await pilih('mesin-tanpa-pemutihan');
+    expect(res.body.data).toMatchObject({ machineId: 'mesin-tanpa-pemutihan', needsChoice: false });
+    expect(mesinDi(await antrean(), 'mesin-tanpa-pemutihan').hasSensor).toBe(true);
 
     const state = await request(app).get(`/api/v1/iot/devices/${DEVICE}/state`).set(IOT);
     expect(state.body.data.activeBatch.tokenId).toBe(t.tanpa);
@@ -147,6 +186,23 @@ describe.skipIf(!siap)('dua mesin giling (pemutihan / tanpa pemutihan)', () => {
     const q = await antrean();
     expect(mesinDi(q, 'mesin-tanpa-pemutihan').active.tokenId).toBe(t.antre);
     expect(mesinDi(q).active.tokenId).toBe(t.putih);
+
+    // Pilihan milik batch yang sudah selesai tidak terbawa ke batch berikutnya.
+    expect(q.body.data.sensorPosition).toMatchObject({ machineId: null, needsChoice: true });
+  });
+
+  it('tinggal satu batch berjalan: hasil kembali otomatis tanpa memilih', async () => {
+    for (const id of [t.antrePutih, t.putih]) {
+      const b = await request(app).post(`/api/v1/batches/${id}/cancel`).set(auth(akun.tokens.operator)).send({ reason: 'Uji' });
+      expect(b.status).toBe(200);
+    }
+    const q = await antrean();
+    expect(q.body.data.sensorPosition).toMatchObject({ machineId: 'mesin-tanpa-pemutihan', needsChoice: false });
+    const r = await kirimHasilAlat(HASIL_ALAT);
+    expect(r.body.data).toMatchObject({ stored: true, tokenId: t.antre });
+
+    const kosong = await kirimHasilAlat(HASIL_ALAT);
+    expect(kosong.body.data).toMatchObject({ stored: false, reason: 'tidak_ada_batch_aktif' });
   });
 
   it('jenis beras tercatat di metadata IPFS dan halaman verifikasi', async () => {
@@ -156,7 +212,7 @@ describe.skipIf(!siap)('dua mesin giling (pemutihan / tanpa pemutihan)', () => {
     expect(metadata.attributes).toContainEqual({ trait_type: 'Kelas mutu', value: 'Tanpa kelas SNI' });
     expect(metadata.properties.millingType).toBe('tanpa_sosoh');
 
-    const v = await request(app).get(`/api/v1/verify/${t.tanpa}`);
+    const v = await request(app).get(`/api/v1/verify/kode/${b.qr.code}`);
     expect(v.body.data.badge.status).toBe('VERIFIED');
     expect(v.body.data.product).toMatchObject({ millingType: 'tanpa_sosoh', qualityClass: null });
     expect(v.body.data.quality.gradedBySni).toBe(false);

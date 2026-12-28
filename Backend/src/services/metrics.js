@@ -1,5 +1,6 @@
 import { query } from '../db/pool.js';
 import { badRequest } from '../lib/errors.js';
+import { PARAM_TIDAK_DIPAKAI, tanpaParamLama } from './quality.js';
 
 // Semua aturan metrik IoT dibaca dari tabel metric_definitions, tidak ada satu
 // pun nama sensor yang di-hardcode di file ini. Itu yang membuat perubahan
@@ -67,7 +68,8 @@ export async function validateMetrics(metrics) {
     throw badRequest('Field "metrics" harus berupa objek berisi pasangan metrik dan nilainya');
   }
 
-  const entries = Object.entries(metrics);
+  // Parameter yang tidak dipakai lagi dibuang tanpa menolak payload-nya.
+  const entries = Object.entries(tanpaParamLama(metrics));
   if (entries.length === 0) {
     throw badRequest('Field "metrics" tidak boleh kosong');
   }
@@ -82,7 +84,7 @@ export async function validateMetrics(metrics) {
     if (!def) {
       problems.push({
         field: `metrics.${key}`,
-        message: `Metrik "${key}" tidak terdaftar. Metrik yang dikenal: ${[...defs.keys()].join(', ')}`,
+        message: `Metrik "${key}" tidak terdaftar. Metrik yang dikenal: ${[...defs.keys()].filter((k) => !PARAM_TIDAK_DIPAKAI.includes(k)).join(', ')}`,
       });
       continue;
     }

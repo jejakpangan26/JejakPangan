@@ -136,6 +136,13 @@ export function samaPersis(a, b) {
 
 const teks = (v) => (v === null || v === undefined || v === '' ? '-' : String(v));
 
+// Tidak dipakai dan tidak ditampilkan sejak 28 Des 2026 (Backend
+// services/quality.js). Metadata batch lama masih memuatnya di ringkasan
+// sensor, jadi keduanya dikecualikan supaya batch itu tidak dianggap berbeda.
+const PARAM_TIDAK_DIPAKAI = ['millingDegreePct', 'paddyGrainPer100g'];
+const sensorTampilan = (s) =>
+  s?.values ? { ...s, values: s.values.filter((v) => !PARAM_TIDAK_DIPAKAI.includes(v.key)) } : (s ?? null);
+
 /**
  * Mencocokkan data yang DITAMPILKAN halaman (berasal dari server) dengan data
  * yang terkunci di metadata IPFS (sudah dibuktikan asli lewat CID + hash).
@@ -170,8 +177,8 @@ export function bandingkanTampilan(verify, metadata) {
   // yang bisa dicocokkan, dan barisnya dilewati (bukan dianggap berbeda).
   if (!metadata?.properties || !('sensor' in metadata.properties)) return baris;
 
-  const sensorTampil = verify?.sensor ?? null;
-  const sensorKunci = metadata.properties.sensor ?? null;
+  const sensorTampil = sensorTampilan(verify?.sensor);
+  const sensorKunci = sensorTampilan(metadata.properties.sensor);
   baris.push({
     label: 'Ringkasan sensor',
     tampil: sensorTampil ? `${sensorTampil.deviceId}, ${sensorTampil.values?.length ?? 0} nilai` : '-',

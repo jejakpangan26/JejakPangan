@@ -1,13 +1,15 @@
 // Penafsir hasil pindaian QR di halaman /pindai.
 //
-// Isi QR label JejakPangan: <PUBLIC_VERIFY_BASE_URL>/verify/<tokenId>
-// (Backend services/qr.js). QR palsu bisa saja mengarah ke situs tiruan yang
+// Isi QR label JejakPangan: <PUBLIC_VERIFY_BASE_URL>/v/<kode acak>. Label yang
+// dicetak sebelum 28 Des 2026 berisi /verify/<nomor batch> (Backend services/qr.js).
+// QR palsu bisa saja mengarah ke situs tiruan yang
 // menampilkan "terverifikasi". Karena itu pemindai di situs ini hanya membuka
 // QR yang mengarah ke domain resmi JejakPangan, dan memperingatkan selebihnya.
 
 export const ORIGIN_RESMI = Object.freeze(['https://jejakpangan.com', 'https://www.jejakpangan.com']);
 
 const POLA_VERIFY = /^\/verify\/([1-9]\d{0,17})\/?$/;
+const POLA_KODE = /^\/v\/([0-9a-f]{16})\/?$/;
 
 /** Origin resmi + origin halaman ini (supaya tetap bisa diuji di localhost). */
 export function daftarOriginResmi(originSaatIni) {
@@ -15,7 +17,7 @@ export function daftarOriginResmi(originSaatIni) {
 }
 
 /**
- * @returns {{ ok: true, tokenId: string }
+ * @returns {{ ok: true, halaman: string }
  *         | { ok: false, alasan: 'kosong'|'bukan_url'|'domain_lain'|'bukan_qr_batch', host?: string }}
  */
 export function tafsirkanQr(teks, originResmi = ORIGIN_RESMI) {
@@ -34,9 +36,11 @@ export function tafsirkanQr(teks, originResmi = ORIGIN_RESMI) {
   const resmi = originResmi.map((o) => new URL(o).origin);
   if (!resmi.includes(url.origin)) return { ok: false, alasan: 'domain_lain', host: url.host };
 
-  const cocok = url.pathname.match(POLA_VERIFY);
-  if (!cocok) return { ok: false, alasan: 'bukan_qr_batch', host: url.host };
-  return { ok: true, tokenId: cocok[1] };
+  const kode = url.pathname.match(POLA_KODE);
+  if (kode) return { ok: true, halaman: `/v/${kode[1]}` };
+  const nomor = url.pathname.match(POLA_VERIFY);
+  if (nomor) return { ok: true, halaman: `/verify/${nomor[1]}` };
+  return { ok: false, alasan: 'bukan_qr_batch', host: url.host };
 }
 
 /** Nomor batch yang diketik manual, mis. "69" atau "#69". */

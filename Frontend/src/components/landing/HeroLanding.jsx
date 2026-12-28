@@ -89,7 +89,7 @@ export default function HeroLanding() {
             <Droplet aria-hidden="true" className="size-4 text-jp-amber" strokeWidth={2.2} />
             <div className="text-[13px] leading-tight">
               <p className="font-medium">Kadar air 13,2%</p>
-              <p className="mt-1 text-jp-krem/80">Lolos SNI 6128:2020</p>
+              <p className="mt-1 text-jp-krem/80">Standar SNI 6128:2020</p>
             </div>
           </motion.div>
 

@@ -21,7 +21,7 @@ export const MESIN_FALLBACK = [
 
 // Penjelasan singkat di bawah tiap pilihan mesin pada form daftar batch.
 export const KETERANGAN_MESIN = {
-  sosoh_putih: 'Digiling lalu diputihkan. Dinilai kelas mutu SNI 6128 (Premium/Medium).',
+  sosoh_putih: 'Digiling lalu diputihkan. Mutunya dinilai dalam lima tingkat, acuannya SNI 6128.',
   tanpa_sosoh: 'Digiling tanpa diputihkan. Tidak diberi kelas SNI; hasil ukur tetap dicatat.',
 };
 

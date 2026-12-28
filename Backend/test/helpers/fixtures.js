@@ -41,6 +41,12 @@ export async function bersihkanSisaMesinUji() {
   await query(`DELETE FROM posisi_alat WHERE device_id = $1`, [config.MILL_DEVICE_ID]);
 }
 
+/** Kode acak di QR kemasan sebuah batch. */
+export async function kodeQr(tokenId) {
+  const { rows } = await query('SELECT kode_verifikasi FROM batches WHERE token_id = $1', [tokenId]);
+  return rows[0].kode_verifikasi;
+}
+
 /** Mesin di respons GET /milling/queue. */
 export const mesinDi = (res, machineId = 'mesin-pemutihan') => res.body.data.machines.find((m) => m.machineId === machineId);
 

@@ -8,7 +8,7 @@ import QrBatch from '../../components/QrBatch';
 import api from '../../services/api';
 import { formatDate, formatDateTime, formatWeight, formatNumber } from '../../utils/format';
 import { keteranganOperator, penggilinganBatch } from '../../utils/nomorBatch';
-import { getQualityClassLabel, QUALITY_PARAM_FALLBACK, paramDefsUntuk } from '../../utils/qualityClass';
+import { getQualityClassLabel, QUALITY_PARAM_FALLBACK } from '../../utils/qualityClass';
 import { dinilaiSni, labelJenis } from '../../utils/mesin';
 
 const EVENT_LABEL = {
@@ -195,7 +195,7 @@ export default function DetailBatchAdmin() {
           Kelas mutu: <span className="font-medium">{getQualityClassLabel(batch.quality?.qualityClass, dinilaiSni(batch))}</span>
         </p>
         <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-sm">
-          {paramDefsUntuk(QUALITY_PARAM_FALLBACK, params).map((p) => (
+          {QUALITY_PARAM_FALLBACK.map((p) => (
             <div key={p.key}>
               <dt className="text-xs text-jp-hijau-sekunder">{p.label}</dt>
               <dd className="text-jp-hijau-tua">

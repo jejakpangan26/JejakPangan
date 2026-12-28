@@ -68,6 +68,11 @@ describe('ringkasSensor', () => {
     expect(r.values).toEqual([{ key: 'headRicePct', label: 'Butir kepala', unit: '%', value: 86 }]);
   });
 
+  it('derajat sosoh yang tersimpan di hasil lama tidak ikut ringkasan', () => {
+    const r = ringkasSensor({ ...HASIL_RICEGRADER, metrics: { millingDegreePct: 95, headRicePct: 86 } });
+    expect(r.values.map((v) => v.key)).toEqual(['headRicePct']);
+  });
+
   it('tanpa hasil IoT -> null', () => {
     expect(ringkasSensor(null)).toBeNull();
   });

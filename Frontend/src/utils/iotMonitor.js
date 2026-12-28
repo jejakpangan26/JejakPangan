@@ -58,6 +58,12 @@ export const JENIS_MASALAH = {
     arti: 'Data sampai, tetapi saat itu tidak ada batch yang sedang digiling di alat ini, jadi data tidak dipakai.',
     tindakan: 'Daftarkan batch di aplikasi dulu, baru jalankan pemeriksaan di RiceGrader.',
   },
+  batch_belum_dipilih: {
+    judul: 'Data datang sebelum batch yang diukur dipilih',
+    tingkat: 'perhatian',
+    arti: 'Dua mesin sedang menggiling dan operator belum memilih batch yang diukur RiceGrader, jadi data tidak dipakai.',
+    tindakan: 'Pilih batch di layar Antrean pabrik, lalu kirim sampel baru dari RiceGrader.',
+  },
   batch_tidak_ditemukan: {
     judul: 'Data menyebut batch yang tidak ada',
     tingkat: 'perhatian',
@@ -87,7 +93,7 @@ export const JENIS_MASALAH = {
     judul: 'Data mutu belum lengkap',
     tingkat: 'perhatian',
     arti: 'Ada parameter mutu yang belum diisi, jadi batch belum bisa dinilai.',
-    tindakan: 'Isi parameter yang kurang di halaman batch. Derajat sosoh dan benda asing diisi manual karena tidak diukur RiceGrader.',
+    tindakan: 'Isi parameter yang kurang di halaman batch. Benda asing diisi manual bila tidak dikirim RiceGrader.',
   },
   batch_rejected: {
     judul: 'Batch ditolak',
@@ -113,9 +119,7 @@ const PETUNJUK_METRIK = {
   headRicePct: 'Banyak beras patah saat digiling; periksa setelan mesin giling.',
   brokenGrainPct: 'Butir patah tinggi; periksa setelan mesin giling atau kadar air gabah.',
   menirPct: 'Banyak beras hancur menjadi menir; periksa setelan mesin giling.',
-  paddyGrainPer100g: 'Masih banyak gabah di beras; periksa proses pengupasan.',
   foreignMatterPct: 'Ada kotoran atau benda asing; periksa proses pembersihan.',
-  millingDegreePct: 'Beras kurang disosoh; periksa setelan penyosohan.',
   temperatureC: 'Suhu gudang di luar batas aman penyimpanan.',
   humidityPct: 'Kelembapan gudang di luar batas aman penyimpanan.',
 };

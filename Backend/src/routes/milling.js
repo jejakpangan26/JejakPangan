@@ -6,15 +6,15 @@ import { baseUrl, periksaFoto, unggahFoto } from '../lib/upload.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ipfs } from '../services/ipfs/index.js';
 import { bentukBatch } from '../services/batches.js';
-import { queueSnapshot } from '../services/milling.js';
-import { JENIS_GILING, MESIN_IDS, pindahkanAlat } from '../services/mesin.js';
+import { queueSnapshot, terbitkanSasaran } from '../services/milling.js';
+import { bentukSasaran, JENIS_GILING, MESIN_IDS, pilihBatchDiukur } from '../services/mesin.js';
 import { mqttStatus } from '../services/mqtt.js';
 
 export const millingRouter = Router();
 
 // Layar Admin Pabrik: tiap mesin (pemutihan / tanpa pemutihan) dengan batch
 // yang sedang digiling (dan instruksi untuk operator) serta antreannya, plus
-// posisi RiceGrader. Frontend cukup polling endpoint ini -- "Info Mulai
+// batch yang sedang diukur RiceGrader. Frontend cukup polling endpoint ini -- "Info Mulai
 // Giling" di sequence diagram v1.2 muncul di sini.
 millingRouter.get('/milling/queue', requireAuth, requireRole('mill_operator', 'admin'), async (req, res) => {
   const s = await queueSnapshot();
@@ -42,8 +42,8 @@ millingRouter.get('/milling/queue', requireAuth, requireRole('mill_operator', 'a
       machineLabel: m.machineLabel,
       millingType: m.millingType,
       millingTypeLabel: JENIS_GILING[m.millingType].label,
-      // RiceGrader sedang terpasang di mesin ini: hasilnya masuk ke batch aktif di sini.
-      hasSensor: s.alat.machineId === m.machineId,
+      // Hasil RiceGrader berikutnya masuk ke batch aktif di mesin ini.
+      hasSensor: s.alat.batch?.device_id === m.machineId,
       active,
       queued: m.queued
         .map((row, i) => ({ row, posisi: i + 1 }))
@@ -55,19 +55,20 @@ millingRouter.get('/milling/queue', requireAuth, requireRole('mill_operator', 'a
   return ok(res, {
     deviceId: s.deviceId,
     device: { ...s.device, mqtt: mqttStatus() },
-    sensorPosition: s.alat,
+    sensorPosition: bentukSasaran(s.alat),
     machines,
   });
 });
 
-// Admin Pabrik menandai RiceGrader sedang dipasang di mesin mana. Hasil alat
-// berikutnya masuk ke batch yang sedang digiling di mesin itu.
+// Hanya perlu saat dua mesin menggiling bersamaan (sensorPosition.needsChoice):
+// Admin Pabrik memilih batch di mesin mana yang sedang diukur RiceGrader.
 const skemaPosisi = z.object({ machineId: z.enum(MESIN_IDS, { message: 'Pilih mesin pemutihan atau tanpa pemutihan' }) });
 
 millingRouter.put('/milling/sensor-position', requireAuth, requireRole('mill_operator', 'admin'), async (req, res) => {
   const { machineId } = parseOrThrow(skemaPosisi, req.body);
-  const posisi = await pindahkanAlat(machineId, req.user);
-  return ok(res, posisi, `RiceGrader dipindah ke ${posisi.machineLabel.toLowerCase()}.`);
+  const sasaran = bentukSasaran(await pilihBatchDiukur(machineId, req.user));
+  await terbitkanSasaran();
+  return ok(res, sasaran, `Hasil RiceGrader berikutnya masuk ke batch di ${(sasaran.machineLabel ?? 'mesin terpilih').toLowerCase()}.`);
 });
 
 // PRD §6.2: POST /upload/photo. Unggah satu foto tanpa menempelkannya ke

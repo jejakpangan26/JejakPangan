@@ -326,6 +326,7 @@ describe.skipIf(!siap)('endpoint di luar alur utama', () => {
 
     it('GET /metrics/definitions publik dan berisi metrik kadar air', async () => {
       const res = await request(app).get('/api/v1/metrics/definitions');
+      expect(res.body.data.map((d) => d.key)).not.toContain('millingDegreePct');
       expect(res.status).toBe(200);
       expect(res.body.data.map((d) => d.key)).toContain('moistureContentPct');
     });

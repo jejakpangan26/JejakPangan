@@ -67,7 +67,9 @@ describe('smoke test API', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.varieties).toContain('IR64');
-    expect(res.body.data.qualityClasses.map((c) => c.value)).toEqual(['Premium', 'MediumI', 'MediumII', 'BelowStandard']);
+    expect(res.body.data.qualityClasses.map((c) => c.value)).toEqual([
+      'Premium', 'MediumI', 'MediumII', 'CukupBaik', 'Sedang', 'Rendah', 'SangatRendah', 'BelowStandard',
+    ]);
   });
 
   it('gambar boleh dimuat lintas origin (QR dan foto di <img> Frontend)', async () => {

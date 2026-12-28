@@ -115,7 +115,7 @@ const BAGIAN = {
   jejakpangan: {
     nama: 'JejakPangan',
     jenis: 'jaringan',
-    peran: 'Menerima hasil, menilai kelas mutu SNI, menyimpannya, lalu menampilkannya di dashboard ini.',
+    peran: 'Menerima hasil, menilai tingkat mutu, menyimpannya, lalu menampilkannya di dashboard ini.',
   },
 };
 
@@ -197,8 +197,6 @@ const METRIK_BAGIAN = {
   headRicePct: 'kamera',
   brokenGrainPct: 'kamera',
   menirPct: 'kamera',
-  millingDegreePct: 'kamera',
-  paddyGrainPer100g: 'kamera',
   foreignMatterPct: 'kamera',
 };
 
@@ -241,6 +239,7 @@ export function bagianMasalah(masalah, defs = []) {
       // Data berhenti datang: pengirimnya Raspberry Pi, tetapi koneksi ke broker juga bisa penyebabnya.
       return [{ id: 'pi' }, { id: 'broker', tingkat: 'perhatian' }];
     case 'tidak_ada_batch_aktif':
+    case 'batch_belum_dipilih':
     case 'batch_tidak_ditemukan':
       return [{ id: 'karung' }];
     case 'late_iot_result':

@@ -84,7 +84,7 @@ async function ambilMetadata(cid, { urlServer, ambil }) {
 }
 
 /**
- * @param {object} verify  respons GET /verify/:id
+ * @param {object} verify  respons GET /verify/kode/:kode
  * @param {object} [opsi]  untuk test: ambil (fetch), muatEthers, jaringan {chainId, contractAddress, rpcUrls}
  * @returns {Promise<{kesimpulan: 'cocok'|'tidak_cocok'|'dibatalkan'|'gagal'|'tidak_didukung', langkah: object[], contractAddress?: string, chainId?: number, ipfsCid?: string}>}
  */

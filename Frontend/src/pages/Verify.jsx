@@ -20,7 +20,8 @@ import api, { getFieldErrors } from '../services/api';
 import { formatDate, formatDateTime, formatNumber, formatWeight } from '../utils/format';
 import { labelJenis } from '../utils/mesin';
 
-// L03/L04. Verifikasi publik + panel distributor -- `/verify/:tokenId`
+// L03/L04. Verifikasi publik + panel distributor -- `/v/:kode` (QR kemasan,
+// data lengkap) dan `/verify/:tokenId` (nomor batch, hanya status)
 // (user-flow.md bagian 3.2, 3.3, dan bagian 5 L03/L04). Route publik, tanpa
 // ProtectedRoute (App.jsx) -- panel distributor (L04) dirender menyatu di
 // halaman yang sama saat login sebagai distributor, bukan route terpisah
@@ -81,7 +82,7 @@ const CUSTODY_LABEL = {
 };
 
 export default function Verify() {
-  const { tokenId } = useParams();
+  const { tokenId, kode } = useParams();
   const [state, setState] = useState('loading'); // loading | ready | not_found | error
   const [verify, setVerify] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -91,7 +92,7 @@ export default function Verify() {
   const load = useCallback(() => {
     setState('loading');
     api
-      .get(`/verify/${tokenId}`)
+      .get(kode ? `/verify/kode/${encodeURIComponent(kode)}` : `/verify/${encodeURIComponent(tokenId)}`)
       .then((response) => {
         setVerify(response.data?.data ?? null);
         setState('ready');
@@ -104,7 +105,7 @@ export default function Verify() {
           setState('error');
         }
       });
-  }, [tokenId]);
+  }, [tokenId, kode]);
 
   useEffect(() => {
     // load() dipanggil lewat setTimeout (bukan langsung di badan effect)
@@ -195,6 +196,15 @@ export default function Verify() {
 
   if (verify.badge?.status === 'BURNED') return <TampilanBurned verify={verify} />;
 
+  const panelDistributor = (
+    <DistributorPanel
+      tokenId={verify.batchId}
+      halaman={kode ? `/v/${kode}` : `/verify/${verify.batchId}`}
+      onActionApplied={applyAction}
+    />
+  );
+  if (verify.limited) return <TampilanStatus verify={verify} panelDistributor={panelDistributor} />;
+
   const badgeMeta = BADGE_META[verify.badge?.status] ?? BADGE_META.NOT_RECORDED;
   const BadgeIcon = badgeMeta.icon;
   const showNetworkLabel =
@@ -245,7 +255,7 @@ export default function Verify() {
             <Info label="Jenis beras" value={labelJenis(verify)} full />
             <Info label="Varietas" value={verify.product?.riceVariety} />
             <Info
-              label="Kelas mutu"
+              label="Tingkat mutu"
               value={verify.product?.qualityClassLabel ?? (verify.quality?.gradedBySni === false ? 'Tanpa kelas SNI' : 'Tidak lengkap')}
             />
             <Info label="Tanggal panen" value={formatDate(verify.product?.harvestDate)} />
@@ -254,6 +264,16 @@ export default function Verify() {
             <Info label="Jumlah kemasan" value={verify.product?.unitCount ?? '-'} />
             {verify.product?.millName && <Info label="Penggilingan" value={verify.product.millName} full />}
           </dl>
+          {verify.quality?.meetsSni === false && (
+            <p className="mt-3 rounded-lg bg-jp-amber-muda p-3 text-sm text-jp-amber-teks">
+              Mutu batch ini belum memenuhi SNI 6128:2020. VERIFIED berarti datanya asli, bukan berarti mutunya lolos SNI.
+            </p>
+          )}
+          {verify.quality?.meetsSni && (
+            <p className="mt-3 text-xs text-jp-hijau-sekunder">
+              Memenuhi batas SNI 6128:2020 untuk parameter yang diuji. Butir gabah dan derajat sosoh tidak diuji.
+            </p>
+          )}
         </Section>
 
         <Section title="Asal">
@@ -385,7 +405,7 @@ export default function Verify() {
           </Section>
         )}
 
-        <DistributorPanel tokenId={tokenId} onActionApplied={applyAction} />
+        {panelDistributor}
 
         <LinkPindaiLagi />
       </div>
@@ -398,6 +418,51 @@ function LinkPindaiLagi() {
     <Link to="/pindai" className="inline-flex items-center gap-1.5 self-center text-sm text-jp-hijau-tua underline">
       <QrCode aria-hidden="true" className="w-4 h-4" /> Pindai QR beras lain
     </Link>
+  );
+}
+
+// Dibuka lewat nomor batch, bukan kode di QR. Nomornya mudah ditebak, jadi
+// halaman ini sengaja tidak memakai badge hijau "VERIFIED": QR tiruan yang
+// hanya berisi nomor tidak boleh terlihat sebagai jaminan keaslian.
+function TampilanStatus({ verify, panelDistributor }) {
+  const aman = verify.badge?.status === 'VERIFIED';
+  const meta = BADGE_META[verify.badge?.status] ?? BADGE_META.NOT_RECORDED;
+  const Ikon = aman ? QrCode : meta.icon;
+  return (
+    <div className="min-h-screen bg-jp-krem pb-16">
+      <div className="max-w-2xl mx-auto px-4 py-6 flex flex-col gap-5">
+        <div
+          className={`rounded-xl p-4 flex items-center gap-3 ${aman ? 'bg-jp-hijau-muda text-jp-hijau-tua' : `${meta.bg} ${meta.text}`}`}
+        >
+          <Ikon aria-hidden="true" className="w-6 h-6 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-['Stack_Sans_Headline'] font-bold text-sm sm:text-base">
+              {aman ? 'Nomor batch ini terdaftar' : verify.badge?.label || meta.fallbackLabel}
+            </p>
+            <p className="text-xs opacity-90 mt-0.5">Nomor batch #{verify.batchId}</p>
+          </div>
+        </div>
+
+        {verify.warning && (
+          <div className="p-3 bg-jp-merah-muda border border-jp-merah-tanah rounded-lg text-jp-merah-tanah text-sm">{verify.warning}</div>
+        )}
+
+        <Section title="Status">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <Info label="Status batch" value={verify.statusLabel} />
+            <Info label="Tercatat di blockchain" value={verify.blockchain?.recorded ? 'Ya' : 'Belum'} />
+          </dl>
+        </Section>
+
+        <p className="text-sm text-jp-hijau-sekunder">
+          Nomor batch saja belum membuktikan keaslian beras. Pindai QR di kemasan untuk melihat asal, mutu, dan riwayatnya.
+        </p>
+
+        {panelDistributor}
+
+        <LinkPindaiLagi />
+      </div>
+    </div>
   );
 }
 
@@ -488,7 +553,7 @@ const REJECT_REASON_FALLBACK = [
 // 3.2 dan 6.3). Butuh panggilan terpisah GET /batches/:tokenId (bukan
 // GET /verify, yang tidak membawa `availableActions`) -- user-flow.md L04:
 // "Endpoint ... GET /batches/:tokenId".
-function DistributorPanel({ tokenId, onActionApplied }) {
+function DistributorPanel({ tokenId, halaman, onActionApplied }) {
   const hasRole = useAuthStore((s) => s.hasRole);
   const user = useAuthStore((s) => s.user);
   const isDistributor = hasRole('distributor');
@@ -546,7 +611,7 @@ function DistributorPanel({ tokenId, onActionApplied }) {
           Petugas distributor? Masuk untuk menerima atau menolak batch ini.
         </p>
         <Link
-          to={`/login?next=/verify/${tokenId}`}
+          to={`/login?next=${halaman}`}
           className="shrink-0 min-h-[44px] px-5 inline-flex items-center justify-center gap-2 rounded-lg border-2 border-jp-hijau-tua text-jp-hijau-tua font-bold text-sm hover:bg-jp-hijau-muda transition-colors"
         >
           <LogIn className="w-4 h-4" /> Konfirmasi Khusus Distributor

@@ -2,13 +2,13 @@ import { config } from '../config.js';
 import { query, withTransaction } from '../db/pool.js';
 import { AppError, conflict } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
-import { ambilBatch, ambilFarmerUntuk, ambilFoto, buatAlert, catatEvent, LABEL_STATUS, labelBatch, verifyUrl } from './batches.js';
+import { ambilBatch, ambilFarmerUntuk, ambilFoto, buatAlert, catatEvent, LABEL_STATUS, labelBatch, statusUrl } from './batches.js';
 import { chain } from './chain/index.js';
 import { v2 } from './hash/index.js';
 import { ipfs } from './ipfs/index.js';
 import { withBatchLock } from './locks.js';
 import { bentukJenis } from './mesin.js';
-import { displayParams, QUALITY_CLASS_LABEL } from './quality.js';
+import { KELAS_SNI, metadataParams, QUALITY_CLASS_LABEL } from './quality.js';
 import { ambilRingkasanSensor } from './sensor.js';
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -54,7 +54,16 @@ export function buildMetadata(batch, farmer, photos, sensor = null) {
   let kelas = 'Tidak dinilai';
   if (batch.quality_class) kelas = QUALITY_CLASS_LABEL[batch.quality_class];
   else if (!jenis.graded) kelas = 'Tanpa kelas SNI';
-  const kalimatKelas = jenis.graded ? `kelas mutu ${kelas} (SNI 6128:2020)` : 'tanpa pemutihan, tidak diberi kelas mutu SNI 6128:2020';
+  // Metadata publik dan permanen: tingkat di bawah SNI harus terbaca jelas, dan
+  // "Standar SNI" tidak boleh terkesan mencakup parameter yang tidak diuji.
+  let kalimatKelas = 'tanpa pemutihan, tidak diberi kelas mutu SNI 6128:2020';
+  if (KELAS_SNI.includes(batch.quality_class)) {
+    kalimatKelas = `tingkat mutu ${kelas} (SNI 6128:2020, tanpa uji butir gabah dan derajat sosoh)`;
+  } else if (batch.quality_class) {
+    kalimatKelas = `tingkat mutu ${kelas} (skala JejakPangan, belum memenuhi SNI 6128:2020)`;
+  } else if (jenis.graded) {
+    kalimatKelas = 'tingkat mutu tidak dinilai';
+  }
 
   const attr = (trait_type, value) => ({ trait_type, value });
 
@@ -65,7 +74,8 @@ export function buildMetadata(batch, farmer, photos, sensor = null) {
       `${Number(batch.final_weight_kg)} kg dalam ${batch.unit_count} kemasan. ` +
       'Asal dan mutu tercatat di blockchain melalui JejakPangan.',
     ...(photos.length > 0 ? { image: `ipfs://${photos[0].ipfs_cid}` } : {}),
-    external_url: verifyUrl(tokenId),
+    // Metadata ini publik, jadi kode QR (verifyUrl) tidak boleh ada di sini.
+    external_url: statusUrl(tokenId),
     attributes: [
       attr('Varietas', batch.rice_variety),
       attr('Jenis beras', jenis.millingTypeLabel),
@@ -74,7 +84,7 @@ export function buildMetadata(batch, farmer, photos, sensor = null) {
       attr('Berat (kg)', Number(batch.final_weight_kg)),
       attr('Jumlah kemasan', batch.unit_count),
       ...(farmer?.village_name ? [attr('Desa asal', farmer.village_name)] : []),
-      ...displayParams(batch).filter((p) => batch[p.column] !== null && batch[p.column] !== undefined).map((p) => attr(p.label, Number(batch[p.column]))),
+      ...metadataParams(batch).map((p) => attr(p.label, Number(batch[p.column]))),
       ...(sensor ? [attr('Alat sensor mutu', sensor.deviceId)] : []),
       ...(batch.tested_grain_count
         ? [attr('Butir beras yang diuji', Number(batch.tested_grain_count))]

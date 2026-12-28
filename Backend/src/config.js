@@ -89,7 +89,7 @@ const schema = z.object({
   // otomatis 30 untuk Polygon (137 / 80002), 0 untuk jaringan lain.
   CHAIN_MIN_PRIORITY_GWEI: z.string().default(''),
   CHAIN_TX_TIMEOUT_SEC: z.coerce.number().int().positive().default(90),
-  // Setelah lolos uji mutu, batch langsung dicatat ke blockchain (sequence
+  // Setelah uji mutu selesai, batch langsung dicatat ke blockchain (sequence
   // diagram v1.2). Matikan untuk mencatat manual lewat POST /batches/:id/commit.
   COMMIT_AUTO: bool(true),
   COMMIT_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
@@ -102,7 +102,7 @@ const schema = z.object({
   PINATA_GATEWAY_KEY: z.string().default(''),
 
   // ── Verifikasi publik & QR ────────────────────────────────────────────
-  // Isi QR: <PUBLIC_VERIFY_BASE_URL>/verify/<tokenId> (PRD F-04).
+  // Isi QR: <PUBLIC_VERIFY_BASE_URL>/v/<kode acak> (PRD F-04).
   PUBLIC_VERIFY_BASE_URL: z.string().default('https://jejakpangan.id'),
   // Kosong = cache pembacaan blockchain di memori proses.
   REDIS_URL: z.string().default(''),

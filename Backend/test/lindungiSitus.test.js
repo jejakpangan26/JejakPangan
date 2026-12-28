@@ -25,7 +25,7 @@ describe('production', () => {
   });
 
   it('rute internal dan API diberi X-Robots-Tag noindex', async () => {
-    for (const p of ['/admin/batch', '/pabrik', '/login', '/daftar', '/api/v1/health']) {
+    for (const p of ['/admin/batch', '/pabrik', '/login', '/daftar', '/api/v1/health', '/v/0123456789abcdef']) {
       const res = await request(app).get(p);
       expect(res.headers['x-robots-tag'], p).toBe('noindex, nofollow');
     }

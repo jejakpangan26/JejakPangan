@@ -3,9 +3,9 @@ import { daftarOriginResmi, pesanTafsiran, tafsirkanNomorBatch, tafsirkanQr } fr
 
 describe('tafsirkanQr', () => {
   it('QR label resmi -> nomor batch', () => {
-    expect(tafsirkanQr('https://jejakpangan.com/verify/69')).toEqual({ ok: true, tokenId: '69' });
-    expect(tafsirkanQr(' https://www.jejakpangan.com/verify/70/ ')).toEqual({ ok: true, tokenId: '70' });
-    expect(tafsirkanQr('https://JEJAKPANGAN.com/verify/71?utm=x#a')).toEqual({ ok: true, tokenId: '71' });
+    expect(tafsirkanQr('https://jejakpangan.com/verify/69')).toEqual({ ok: true, halaman: '/verify/69' });
+    expect(tafsirkanQr(' https://www.jejakpangan.com/verify/70/ ')).toEqual({ ok: true, halaman: '/verify/70' });
+    expect(tafsirkanQr('https://JEJAKPANGAN.com/verify/71?utm=x#a')).toEqual({ ok: true, halaman: '/verify/71' });
   });
 
   it('domain lain (QR palsu) ditolak dengan nama host-nya', () => {
@@ -21,8 +21,14 @@ describe('tafsirkanQr', () => {
 
   it('origin halaman ini ikut dianggap resmi (localhost saat pengembangan)', () => {
     const resmi = daftarOriginResmi('http://localhost:5177');
-    expect(tafsirkanQr('http://localhost:5177/verify/5', resmi)).toEqual({ ok: true, tokenId: '5' });
+    expect(tafsirkanQr('http://localhost:5177/verify/5', resmi)).toEqual({ ok: true, halaman: '/verify/5' });
     expect(daftarOriginResmi('https://jejakpangan.com')).toHaveLength(2);
+  });
+
+  it('QR dengan kode acak membuka halaman lengkap', () => {
+    expect(tafsirkanQr('https://jejakpangan.com/v/0123456789abcdef')).toEqual({ ok: true, halaman: '/v/0123456789abcdef' });
+    expect(tafsirkanQr('https://jejakpangan.com/v/0123').alasan).toBe('bukan_qr_batch');
+    expect(tafsirkanQr('https://penipu.id/v/0123456789abcdef').alasan).toBe('domain_lain');
   });
 
   it('bukan URL atau bukan QR batch', () => {

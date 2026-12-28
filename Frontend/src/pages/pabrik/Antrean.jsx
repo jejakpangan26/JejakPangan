@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Wifi, WifiOff, Bell, ChevronRight, Plus, Cog, Inbox, Activity, ScanLine, ArrowRightLeft } from 'lucide-react';
+import { Wifi, WifiOff, Bell, ChevronRight, Plus, Cog, Inbox, Activity, ScanLine } from 'lucide-react';
 import PabrikLayout from '../../components/pabrik/PabrikLayout';
 import SimulatedBadge from '../../components/SimulatedBadge';
 import Kartu, { JudulSeksi } from '../../components/ui/Kartu';
@@ -24,10 +24,11 @@ const POLL_MS = 10_000;
 // respons GET /milling/queue sendiri, jadi tidak perlu panggilan tambahan
 // untuk itu.
 //
-// Tampilan: beranda kerja operator. Urutan baca: kondisi alat -> posisi
-// RiceGrader -> tiap mesin (pemutihan / tanpa pemutihan) dengan batch yang
-// sedang digiling dan antreannya. Kedua mesin bisa menggiling bersamaan;
-// satu RiceGrader dipindah antar mesin (keputusan tim, 23 Des 2026).
+// Tampilan: beranda kerja operator. Urutan baca: kondisi alat -> tiap mesin
+// (pemutihan / tanpa pemutihan) dengan batch yang sedang digiling dan
+// antreannya. Kedua mesin bisa menggiling bersamaan. Hasil RiceGrader otomatis
+// masuk ke batch yang berjalan; operator hanya ditanya saat dua batch berjalan
+// bersamaan (permintaan operator, 28 Des 2026).
 export default function Antrean() {
   const [queue, setQueue] = useState(null);
   const [unacknowledgedAlerts, setUnacknowledgedAlerts] = useState(null);
@@ -133,80 +134,85 @@ export default function Antrean() {
           />
         </dl>
 
-        <PosisiAlat machines={machines} posisi={sensorPosition} onDipindah={load} />
+        {jumlahGiling > 1 && <PilihBatchDiukur machines={machines} sasaran={sensorPosition} onDipilih={load} />}
 
         {machines.map((m) => (
-          <PanelMesin key={m.machineId} mesin={m} mode={mode} />
+          <PanelMesin key={m.machineId} mesin={m} mode={mode} perluPilih={Boolean(sensorPosition?.needsChoice)} />
         ))}
       </div>
     </PabrikLayout>
   );
 }
 
-// Satu RiceGrader dipindah antar mesin. Hasilnya masuk ke batch yang sedang
-// digiling di mesin tempat alat terpasang, jadi posisi ini harus diganti
-// setiap kali alat dipindah secara fisik.
-function PosisiAlat({ machines, posisi, onDipindah }) {
+// Hanya tampil saat dua mesin menggiling bersamaan: RiceGrader cuma satu dan
+// datanya tidak menyebut batch, jadi operator memilih batch yang diukur.
+// Sebelum dipilih, hasil alat tidak dimasukkan ke batch mana pun.
+function PilihBatchDiukur({ machines, sasaran, onDipilih }) {
   const [menyimpan, setMenyimpan] = useState(null);
   const [galat, setGalat] = useState('');
+  const perluPilih = Boolean(sasaran?.needsChoice);
 
-  const pindah = async (machineId) => {
+  const pilih = async (machineId) => {
     setGalat('');
     setMenyimpan(machineId);
     try {
       await api.put('/milling/sensor-position', { machineId });
-      onDipindah();
+      onDipilih();
     } catch (err) {
-      setGalat(err.friendlyMessage || 'Gagal memindahkan RiceGrader.');
+      setGalat(err.friendlyMessage || 'Pilihan tidak tersimpan.');
     } finally {
       setMenyimpan(null);
     }
   };
 
   return (
-    <Kartu as="section" aria-labelledby="judul-posisi-alat">
+    <Kartu as="section" aria-labelledby="judul-batch-diukur" className={perluPilih ? 'border-2! border-jp-amber!' : ''}>
       <JudulSeksi
-        id="judul-posisi-alat"
-        keterangan="Hasil RiceGrader masuk ke batch yang sedang digiling di mesin ini. Ganti setiap kali alat dipindah."
+        id="judul-batch-diukur"
+        keterangan={
+          perluPilih
+            ? 'Dua mesin sedang menggiling. Pilih dulu sebelum mengukur, supaya hasilnya masuk ke batch yang benar.'
+            : 'Hasil berikutnya masuk ke batch yang dipilih. Ganti bila alat dipakai untuk batch satunya.'
+        }
       >
-        Posisi RiceGrader
+        RiceGrader sedang mengukur batch mana?
       </JudulSeksi>
-      <div role="radiogroup" aria-labelledby="judul-posisi-alat" className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {machines.map((m) => {
-          const aktif = m.hasSensor;
-          return (
-            <button
-              key={m.machineId}
-              type="button"
-              role="radio"
-              aria-checked={aktif}
-              disabled={aktif || menyimpan !== null}
-              onClick={() => pindah(m.machineId)}
-              className={`flex min-h-[56px] items-center gap-3 rounded-xl border-2 px-4 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jp-amber disabled:cursor-default ${
-                aktif
-                  ? 'border-jp-hijau-tua bg-jp-hijau-tua text-jp-krem'
-                  : 'border-jp-hijau-garis bg-jp-putih text-jp-tinta hover:border-jp-hijau-tua'
-              }`}
-            >
-              {aktif ? (
-                <ScanLine aria-hidden="true" className="size-5 shrink-0 text-jp-amber" />
-              ) : (
-                <ArrowRightLeft aria-hidden="true" className="size-5 shrink-0 text-jp-hijau-sekunder" />
-              )}
-              <span className="min-w-0">
-                <span className="block font-medium">{m.machineLabel}</span>
-                <span className={`block text-xs ${aktif ? 'text-jp-krem/80' : 'text-jp-abu-teks'}`}>
-                  {aktif ? 'RiceGrader terpasang di sini' : menyimpan === m.machineId ? 'Memindahkan...' : 'Pindahkan RiceGrader ke sini'}
+      <div role="radiogroup" aria-labelledby="judul-batch-diukur" className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {machines
+          .filter((m) => m.active)
+          .map((m) => {
+            const dipilih = m.hasSensor;
+            return (
+              <button
+                key={m.machineId}
+                type="button"
+                role="radio"
+                aria-checked={dipilih}
+                disabled={dipilih || menyimpan !== null}
+                onClick={() => pilih(m.machineId)}
+                className={`flex min-h-[56px] items-center gap-3 rounded-xl border-2 px-4 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jp-amber disabled:cursor-default ${
+                  dipilih
+                    ? 'border-jp-hijau-tua bg-jp-hijau-tua text-jp-krem'
+                    : 'border-jp-hijau-garis bg-jp-putih text-jp-tinta hover:border-jp-hijau-tua'
+                }`}
+              >
+                <ScanLine aria-hidden="true" className={`size-5 shrink-0 ${dipilih ? 'text-jp-amber' : 'text-jp-hijau-sekunder'}`} />
+                <span className="min-w-0">
+                  <span className="block font-medium">
+                    {m.active.milikOperatorLain ? 'Batch operator lain' : `Batch ${nomorBatch(m.active)}`}
+                  </span>
+                  <span className={`block text-xs ${dipilih ? 'text-jp-krem/80' : 'text-jp-abu-teks'}`}>
+                    {menyimpan === m.machineId ? 'Menyimpan...' : m.machineLabel}
+                  </span>
                 </span>
-              </span>
-            </button>
-          );
-        })}
+              </button>
+            );
+          })}
       </div>
-      {posisi?.changedAt && (
+      {sasaran?.changedAt && (
         <p className="mt-2 text-xs text-jp-abu-teks">
-          Terakhir diubah {formatDateTime(posisi.changedAt)}
-          {posisi.changedBy ? ` oleh ${posisi.changedBy}` : ''}.
+          Dipilih {formatDateTime(sasaran.changedAt)}
+          {sasaran.changedBy ? ` oleh ${sasaran.changedBy}` : ''}.
         </p>
       )}
       {galat && (
@@ -218,7 +224,7 @@ function PosisiAlat({ machines, posisi, onDipindah }) {
   );
 }
 
-function PanelMesin({ mesin, mode }) {
+function PanelMesin({ mesin, mode, perluPilih }) {
   const { active, queued = [] } = mesin;
   const idJudul = `judul-${mesin.machineId}`;
   return (
@@ -232,7 +238,7 @@ function PanelMesin({ mesin, mode }) {
         </span>
         {mesin.hasSensor && (
           <span className="inline-flex items-center gap-1 rounded-full bg-jp-amber-muda px-2.5 py-0.5 text-xs font-medium text-jp-hijau-tua">
-            <ScanLine aria-hidden="true" className="size-3.5" /> RiceGrader di sini
+            <ScanLine aria-hidden="true" className="size-3.5" /> Diukur RiceGrader
           </span>
         )}
       </div>
@@ -244,7 +250,7 @@ function PanelMesin({ mesin, mode }) {
         </Kosong>
       )}
       {active && !active.milikOperatorLain && (
-        <BatchAktif batch={active} tandaiSimulasi={perluPenandaSimulasi(active, mode)} adaAlat={mesin.hasSensor} />
+        <BatchAktif batch={active} tandaiSimulasi={perluPenandaSimulasi(active, mode)} adaAlat={mesin.hasSensor} perluPilih={perluPilih} />
       )}
       {!active && (
         <Kosong ikon={Cog} judul="Mesin ini sedang kosong">
@@ -325,7 +331,7 @@ function Ringkas({ ikon: Ikon, label, nilai, nada, keterangan, ke, labelTautan }
 
 // Kartu hijau tua seperti kartu "Kadar air" di hero landing: elemen paling
 // menonjol di layar karena ini yang sedang terjadi di mesin.
-function BatchAktif({ batch, tandaiSimulasi, adaAlat }) {
+function BatchAktif({ batch, tandaiSimulasi, adaAlat, perluPilih }) {
   return (
     <Link
       to={`/pabrik/batch/${batch.batchId}`}
@@ -355,7 +361,11 @@ function BatchAktif({ batch, tandaiSimulasi, adaAlat }) {
           {batch.readingsCount ?? 0} pembacaan sensor
         </span>
         {batch.lastReadingAt && <span>Terakhir {formatDateTime(batch.lastReadingAt)}</span>}
-        {!adaAlat && <span className="text-jp-amber">RiceGrader tidak di mesin ini: hasil diisi manual atau pindahkan alat.</span>}
+        {!adaAlat && (
+          <span className="text-jp-amber">
+            {perluPilih ? 'Menunggu pilihan batch yang diukur RiceGrader.' : 'RiceGrader sedang mengukur batch di mesin lain.'}
+          </span>
+        )}
         {tandaiSimulasi && <SimulatedBadge />}
       </div>
 

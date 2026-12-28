@@ -7,6 +7,7 @@ import { requireIotKey } from '../middleware/iotKey.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { query } from '../db/pool.js';
 import { loadDefinitions } from '../services/metrics.js';
+import { PARAM_TIDAK_DIPAKAI, tanpaParamLama } from '../services/quality.js';
 import { activeBatchFor, ingestReading, ingestResult, ingestStatus } from '../services/iot.js';
 import { ambilMonitor } from '../services/iotMonitor.js';
 import { ambilBatch, pastikanBolehLihat } from '../services/batches.js';
@@ -104,7 +105,7 @@ iotRouter.get('/iot/results/:batchId', requireAuth, PEMANTAU, async (req, res) =
       id: Number(r.id),
       deviceId: r.device_id,
       ingestId: r.ingest_id,
-      metrics: r.metrics,
+      metrics: tanpaParamLama(r.metrics),
       grainCount: r.grain_count,
       imageCid: r.image_cid,
       accepted: r.accepted,
@@ -231,7 +232,7 @@ iotRouter.get('/metrics/definitions', async (_req, res) => {
   const defs = await loadDefinitions({ force: true });
   return ok(
     res,
-    [...defs.values()].map((d) => ({
+    [...defs.values()].filter((d) => !PARAM_TIDAK_DIPAKAI.includes(d.metric_key)).map((d) => ({
       key: d.metric_key,
       label: d.label,
       unit: d.unit,

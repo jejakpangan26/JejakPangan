@@ -11,7 +11,7 @@ export const STATUS_LABEL = {
   draft: 'Draf (data sebelum PRD v1.2)',
   queued: 'Menunggu antrean giling',
   milling: 'Sedang digiling',
-  iot_complete: 'Lolos uji mutu, menunggu pencatatan blockchain',
+  iot_complete: 'Selesai diuji, menunggu pencatatan blockchain',
   on_chain_minted: 'Tercatat di blockchain',
   distributed: 'Diterima distributor',
   rejected: 'Ditolak',

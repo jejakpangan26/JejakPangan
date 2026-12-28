@@ -16,13 +16,13 @@ const BAB = [
   },
   {
     judul: 'Digiling dan diuji mutunya',
-    teks: 'Sensor di mesin giling merekam selama proses, lalu beras dinilai dari tujuh parameter mutu menjadi kelas SNI.',
+    teks: 'Sensor di mesin giling merekam selama proses, lalu beras dinilai dari lima parameter menjadi tingkat mutu dengan acuan SNI.',
     Adegan: AdeganGiling,
-    lencana: 'Kelas mutu SNI',
+    lencana: 'Tingkat mutu',
   },
   {
     judul: 'Dicatat di blockchain',
-    teks: 'Beras yang lolos uji dicatat ke blockchain, sehingga catatannya tidak bisa diubah diam-diam, lalu diberi QR.',
+    teks: 'Hasil ujinya dicatat ke blockchain, sehingga catatannya tidak bisa diubah diam-diam, lalu diberi QR.',
     Adegan: AdeganCatat,
   },
   {

@@ -127,6 +127,15 @@ describe('bandingkanTampilan', () => {
     expect(beda.map((x) => x.label)).toEqual(['Ringkasan sensor']);
   });
 
+  it('batch lama: derajat sosoh di metadata yang tidak ditampilkan lagi bukan perbedaan', () => {
+    const sosoh = { key: 'millingDegreePct', label: 'Derajat sosoh', unit: '%', value: 95 };
+    const lama = { ...METADATA, properties: { ...METADATA.properties, sensor: { ...SENSOR, values: [sosoh, ...SENSOR.values] } } };
+    expect(bandingkanTampilan(VERIFY, lama).every((x) => x.cocok)).toBe(true);
+
+    const diubah = { ...VERIFY, sensor: { ...SENSOR, values: [{ ...SENSOR.values[0], value: 99 }] } };
+    expect(bandingkanTampilan(diubah, lama).filter((x) => !x.cocok).map((x) => x.label)).toEqual(['Ringkasan sensor']);
+  });
+
   it('metadata lama tanpa properties.sensor: baris sensor dilewati, bukan dianggap berbeda', () => {
     const lama = { ...METADATA, properties: { hashVersion: '2', hashInput: HASH_INPUT, origin: { villageName: 'Desa Uji' } } };
     const b = bandingkanTampilan(VERIFY, lama);

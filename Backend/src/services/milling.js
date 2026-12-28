@@ -9,7 +9,7 @@ import { publishCommand, publishState } from './mqtt.js';
 import { gradeBatch, QUALITY_PARAMS, QUALITY_CLASS_LABEL, readQualityParams, SAMPLE_PARAM } from './quality.js';
 import { commitBatch } from './commit.js';
 import { CURRENT_HASH_VERSION } from './hash/index.js';
-import { ambilMesin, jenisBatch, MESIN, MESIN_IDS, mesinUntukJenis, posisiAlat } from './mesin.js';
+import { ambilMesin, jenisBatch, MESIN, MESIN_IDS, mesinUntukJenis, sasaranAlat } from './mesin.js';
 
 // ═══════════════════════════════════════════════════════════════════════
 // Alur penggilingan (activity & sequence diagram PRD v1.2)
@@ -19,9 +19,9 @@ import { ambilMesin, jenisBatch, MESIN, MESIN_IDS, mesinUntukJenis, posisiAlat }
 //                             operator diberi tahu "mulai giling"
 //                      tidak: status queued, menunggu giliran (otomatis)
 //   IoT mengirim hasil "Selesai Checking"
-//     -> hitung kelas mutu SNI 6128:2020
-//          BelowStandard -> rejected, berhenti (tidak ada yang dicatat on-chain)
-//          lolos         -> iot_complete -> commit ke blockchain (commit.js)
+//     -> hitung tingkat mutu (quality.js), lalu iot_complete -> commit ke
+//        blockchain (commit.js). Sejak 28 Des 2026 batch di bawah SNI tidak
+//        ditolak: hasil ujinya tetap dicatat dengan tingkat mutunya.
 //     -> batch berikutnya di antrean otomatis jalan
 //
 // Operator menekan "Giling Selesai" sebagai jaring pengaman: kalau hasil IoT
@@ -37,12 +37,19 @@ import { ambilMesin, jenisBatch, MESIN, MESIN_IDS, mesinUntukJenis, posisiAlat }
 
 const kunciAntrean = (mesinId) => `jejakpangan:milling-queue:${mesinId}`;
 
-// Perintah MQTT hanya dikirim ke RiceGrader bila alat itu sedang terpasang
-// di mesin batch tersebut. Batch lama (device_id = id alat) tetap ke alatnya.
-async function alatUntuk(deviceId) {
-  if (!ambilMesin(deviceId)) return deviceId ?? config.MILL_DEVICE_ID;
-  const posisi = await posisiAlat();
-  return posisi.machineId === deviceId ? posisi.deviceId : null;
+// Batch di salah satu mesin diukur RiceGrader (satu alat untuk dua mesin).
+// Batch lama (device_id = id alat) tetap ke alatnya.
+const alatUntuk = (deviceId) => (ambilMesin(deviceId) ? config.MILL_DEVICE_ID : (deviceId ?? config.MILL_DEVICE_ID));
+
+// State retained = batch yang menerima hasil alat saat ini, atau null (tidak
+// ada yang berjalan, atau dua berjalan dan operator belum memilih).
+export async function terbitkanSasaran() {
+  const { deviceId, batch } = await sasaranAlat();
+  await publishState(
+    deviceId,
+    batch ? { tokenId: Number(batch.token_id), batchUuid: batch.batch_id, startedAt: batch.milling_started_at } : null
+  );
+  return batch;
 }
 const KOLOM_PARAM = Object.fromEntries(QUALITY_PARAMS.map((p) => [p.key, p.column]));
 
@@ -190,10 +197,9 @@ async function majukanAntrean(deviceId) {
     const tokenId = Number(mulai.token_id);
     // State retained dulu, baru perintah: perangkat yang tersambung ulang di
     // tengah jalan tetap tahu batch aktifnya walau perintah "start" terlewat.
-    const alat = await alatUntuk(deviceId);
-    if (alat) {
-      await publishState(alat, { tokenId, batchUuid: mulai.batch_id, startedAt: mulai.milling_started_at });
-      await publishCommand(alat, 'start', { batchId: tokenId, batchUuid: mulai.batch_id });
+    const sasaran = await terbitkanSasaran();
+    if (sasaran?.batch_id === mulai.batch_id) {
+      await publishCommand(alatUntuk(deviceId), 'start', { batchId: tokenId, batchUuid: mulai.batch_id });
     }
     logger.info({ tokenId, deviceId }, 'Batch mulai digiling');
   }
@@ -217,14 +223,13 @@ export async function requestFinish(ref, user) {
       await catatEvent(c, { batchId: b.batch_id, eventType: 'milling_finish_requested', actorId: user.id });
     });
     // Minta perangkat mengirim hasil akhirnya sekarang.
-    const alat = await alatUntuk(b.device_id);
-    if (alat) await publishCommand(alat, 'finalize', { batchId: Number(b.token_id), batchUuid: b.batch_id });
+    await publishCommand(alatUntuk(b.device_id), 'finalize', { batchId: Number(b.token_id), batchUuid: b.batch_id });
   }
 
   return tryFinalize(b.batch_id);
 }
 
-// ─── Input manual QA (derajat sosoh, benda asing, butir diuji) ─────────
+// ─── Input manual QA (mis. benda asing, butir diuji) ─────────
 export async function inputQuality(ref, params, user) {
   const b = await ambilBatch(ref);
   pastikanV2(b);
@@ -298,11 +303,8 @@ export async function cancelBatch(ref, reason, user) {
   });
 
   if (b.status === 'milling') {
-    const alat = await alatUntuk(b.device_id);
-    if (alat) {
-      await publishCommand(alat, 'stop', { batchId: Number(b.token_id), batchUuid: b.batch_id, reason: 'cancelled' });
-      await publishState(alat, null);
-    }
+    await publishCommand(alatUntuk(b.device_id), 'stop', { batchId: Number(b.token_id), batchUuid: b.batch_id, reason: 'cancelled' });
+    await terbitkanSasaran();
     await advanceQueue(ambilMesin(b.device_id) ? b.device_id : null);
   }
 
@@ -310,13 +312,6 @@ export async function cancelBatch(ref, reason, user) {
 }
 
 // ─── Finalisasi ────────────────────────────────────────────────────────
-function ringkasAlasan(reasons) {
-  return (
-    'Tidak memenuhi SNI 6128:2020: ' +
-    reasons.map((r) => `${r.label} ${r.actual} (syarat ${r.requirement})`).join('; ')
-  );
-}
-
 /**
  * Mencoba menutup penggilingan sebuah batch. Tidak melakukan apa-apa kalau
  * belum waktunya, jadi aman dipanggil berulang (dari hasil IoT, input manual,
@@ -364,25 +359,6 @@ export async function tryFinalize(batchUuid) {
     const beratAkhir = Number(b.iot_weight_kg ?? b.weight_kg);
     const umum = [b.batch_id, grading.qualityClass, grading.rulesetVersion, adaIot, beratAkhir];
 
-    if (grading.qualityClass === 'BelowStandard') {
-      const alasan = ringkasAlasan(grading.reasons);
-      const { rows: hasil } = await c.query(
-        `UPDATE batches SET status = 'rejected', rejection_source = 'quality', rejection_reason = $6,
-                quality_class = $2, grading_ruleset_version = $3, iot_data_flag = $4, final_weight_kg = $5,
-                milling_finished_at = now(), updated_at = now()
-          WHERE batch_id = $1 RETURNING *`,
-        [...umum, alasan]
-      );
-      await catatEvent(c, { batchId: b.batch_id, eventType: 'graded', payload: grading });
-      await catatEvent(c, { batchId: b.batch_id, eventType: 'rejected', payload: { source: 'quality', reasons: grading.reasons } });
-      await buatAlert(c, {
-        batchId: b.batch_id,
-        alertType: 'batch_rejected',
-        message: `Batch ${labelBatch(b)} ditolak: ${alasan}`,
-      });
-      return { finalized: true, outcome: 'rejected', batch: hasil[0], grading };
-    }
-
     // Jumlah unit kemasan = berat akhir / ukuran kemasan, dibulatkan ke bawah
     // (sisa di bawah satu kemasan tidak dihitung sebagai unit). Kalau operator
     // sudah mengisi unitCount saat daftar, angka itu yang dipakai.
@@ -422,11 +398,8 @@ export async function tryFinalize(batchUuid) {
   if (!keputusan.finalized) return keputusan;
 
   const b = keputusan.batch;
-  const alat = await alatUntuk(b.device_id);
-  if (alat) {
-    await publishCommand(alat, 'stop', { batchId: Number(b.token_id), batchUuid: b.batch_id, outcome: keputusan.outcome });
-    await publishState(alat, null);
-  }
+  await publishCommand(alatUntuk(b.device_id), 'stop', { batchId: Number(b.token_id), batchUuid: b.batch_id, outcome: keputusan.outcome });
+  await terbitkanSasaran();
   await advanceQueue(ambilMesin(b.device_id) ? b.device_id : null);
 
   let commit = null;
@@ -512,13 +485,13 @@ async function snapshotMesin(mesin) {
   };
 }
 
-/** Keadaan kedua mesin, antreannya, dan posisi RiceGrader untuk layar Admin Pabrik. */
+/** Keadaan kedua mesin, antreannya, dan batch yang diukur RiceGrader untuk layar Admin Pabrik. */
 export async function queueSnapshot() {
   const deviceId = config.MILL_DEVICE_ID;
   const [mesin, perangkat, alat] = await Promise.all([
     Promise.all(MESIN.map(snapshotMesin)),
     query(`SELECT * FROM iot_devices WHERE device_id = $1`, [deviceId]),
-    posisiAlat(),
+    sasaranAlat(),
   ]);
 
   const d = perangkat.rows[0];

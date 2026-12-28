@@ -13,7 +13,7 @@ export const LABEL_STATUS = {
   draft: 'Draf (data sebelum PRD v1.2)',
   queued: 'Menunggu antrean giling',
   milling: 'Sedang digiling',
-  iot_complete: 'Lolos uji mutu, menunggu pencatatan blockchain',
+  iot_complete: 'Selesai diuji, menunggu pencatatan blockchain',
   on_chain_minted: 'Tercatat di blockchain',
   distributed: 'Diterima distributor',
   rejected: 'Ditolak',
@@ -43,6 +43,16 @@ export function kondisiRef(ref) {
   // Bentuk lain tidak pernah valid. Dijawab 404, bukan diteruskan ke Postgres
   // yang akan membalas "invalid input syntax for type uuid" sebagai error 500.
   return null;
+}
+
+// Kode acak di QR kemasan (batches.kode_verifikasi, migrasi 012).
+const KODE_RE = /^[0-9a-f]{16}$/;
+
+export async function ambilBatchDariKode(kode) {
+  const s = String(kode ?? '').trim().toLowerCase();
+  const { rows } = KODE_RE.test(s) ? await query('SELECT batch_id FROM batches WHERE kode_verifikasi = $1', [s]) : { rows: [] };
+  if (rows.length === 0) throw notFound('Kode QR ini tidak terdaftar di sistem JejakPangan');
+  return ambilBatch(rows[0].batch_id);
 }
 
 // Nomor batch yang tampil ke Admin Pabrik: nomor urut per operator (mulai 1).
@@ -152,7 +162,17 @@ export function aksiTersedia(b, role) {
   return aksi;
 }
 
-export function verifyUrl(tokenId) {
+/**
+ * Isi QR kemasan: kode acak, bukan nomor batch, supaya data batch lain tidak
+ * bisa dibuka dengan menebak angka. Hanya diberikan ke pengguna yang login;
+ * jangan pernah menulisnya ke metadata IPFS atau blockchain (keduanya publik).
+ */
+export function verifyUrl(kode) {
+  return `${config.publicVerifyBaseUrl}/v/${kode}`;
+}
+
+/** Halaman status per nomor batch: publik, tanpa data produk dan asal. */
+export function statusUrl(tokenId) {
   return `${config.publicVerifyBaseUrl}/verify/${tokenId}`;
 }
 
@@ -248,9 +268,10 @@ export function bentukBatch(b, { role = null, farmer = null, photos = null, queu
 
     qr: tercatat
       ? {
-          verifyUrl: verifyUrl(tokenId),
-          pngUrl: `${baseUrl}/api/v1/qr/${tokenId}?format=png`,
-          svgUrl: `${baseUrl}/api/v1/qr/${tokenId}?format=svg`,
+          code: b.kode_verifikasi,
+          verifyUrl: verifyUrl(b.kode_verifikasi),
+          pngUrl: `${baseUrl}/api/v1/qr/${b.kode_verifikasi}?format=png`,
+          svgUrl: `${baseUrl}/api/v1/qr/${b.kode_verifikasi}?format=svg`,
         }
       : null,
 

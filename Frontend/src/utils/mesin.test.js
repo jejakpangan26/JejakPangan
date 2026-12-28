@@ -21,7 +21,7 @@ describe('jenis beras per mesin', () => {
     const tanpa = { millingType: 'tanpa_sosoh', quality: { qualityClass: null, gradedBySni: false } };
     expect(kelasDaftar({ ...tanpa, status: 'milling' }, getQualityClassLabel)).toBeNull();
     expect(kelasDaftar({ ...tanpa, status: 'on_chain_minted' }, getQualityClassLabel)).toBe('Tanpa kelas SNI');
-    expect(kelasDaftar({ quality: { qualityClass: 'MediumI' }, status: 'distributed' }, getQualityClassLabel)).toBe('Medium I');
+    expect(kelasDaftar({ quality: { qualityClass: 'MediumI' }, status: 'distributed' }, getQualityClassLabel)).toBe('Standar SNI (Medium I)');
   });
 
   it('label kelas tidak menyebut "Tidak lengkap" untuk beras tanpa pemutihan', () => {

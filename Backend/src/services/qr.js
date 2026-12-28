@@ -3,12 +3,12 @@ import QRCode from 'qrcode';
 import { verifyUrl } from './batches.js';
 
 // QR Code label kemasan (PRD v1.2 F-04):
-//   - isi: <PUBLIC_VERIFY_BASE_URL>/verify/<tokenId>
+//   - isi: <PUBLIC_VERIFY_BASE_URL>/v/<kode acak 16 karakter>
 //   - error correction M, maksimal versi 4
 //   - PNG 300 dpi untuk cetak, SVG untuk web
 //
-// tokenId sengaja nomor urut, bukan UUID: URL dengan UUID panjangnya 66
-// karakter, melebihi kapasitas QR versi 4-M (62 byte). QR versi lebih tinggi
+// Kode 16 karakter, bukan UUID: URL-nya 42 byte. Dengan UUID menjadi 62 byte,
+// tepat di batas QR versi 4-M, dan lewat batas begitu domainnya lebih panjang. QR versi lebih tinggi
 // punya modul lebih kecil dan lebih sulit terbaca di label 2 x 2 cm.
 
 export const DPI = 300;
@@ -41,15 +41,15 @@ export function withDpi(png, dpi = DPI) {
   return Buffer.concat([png.subarray(0, akhirIhdr), len, type, data, crc, png.subarray(akhirIhdr)]);
 }
 
-export async function qrPng(tokenId, { sizeCm = 3 } = {}) {
-  const text = verifyUrl(tokenId);
+export async function qrPng(kode, { sizeCm = 3 } = {}) {
+  const text = verifyUrl(kode);
   const width = Math.round((sizeCm / 2.54) * DPI);
   const png = await QRCode.toBuffer(text, { ...OPSI, type: 'png', width });
   return { buffer: withDpi(png), text, version: qrVersion(text), widthPx: width };
 }
 
-export async function qrSvg(tokenId) {
-  const text = verifyUrl(tokenId);
+export async function qrSvg(kode) {
+  const text = verifyUrl(kode);
   const svg = await QRCode.toString(text, { ...OPSI, type: 'svg' });
   return { svg, text, version: qrVersion(text) };
 }

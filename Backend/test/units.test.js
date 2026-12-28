@@ -80,17 +80,14 @@ describe('Sign-In with Ethereum (EIP-4361)', () => {
 });
 
 describe('QR Code (F-04)', () => {
-  it('URL verifikasi muat di QR versi 4-M sampai tokenId miliaran', () => {
-    expect(qrVersion('https://jejakpangan.id/verify/1')).toBeLessThanOrEqual(4);
-    expect(qrVersion('https://jejakpangan.id/verify/9999999999')).toBeLessThanOrEqual(4);
-  });
+  const KODE = '0123456789abcdef';
 
-  it('URL dengan UUID tidak muat di versi 4 -- alasan tokenId dipakai di QR', () => {
-    expect(qrVersion('https://jejakpangan.id/verify/3f2504e0-4f89-41d3-9a0c-0305e82c3301')).toBeGreaterThan(4);
+  it('URL dengan kode acak muat di QR versi 4-M', () => {
+    expect(qrVersion(`https://jejakpangan.com/v/${KODE}`)).toBeLessThanOrEqual(4);
   });
 
   it('PNG membawa chunk pHYs 300 dpi tepat setelah IHDR', async () => {
-    const { buffer, widthPx } = await qrPng(12, { sizeCm: 3 });
+    const { buffer, widthPx } = await qrPng(KODE, { sizeCm: 3 });
     expect(widthPx).toBe(354);
     expect(buffer.subarray(1, 4).toString('ascii')).toBe('PNG');
     expect(buffer.subarray(37, 41).toString('ascii')).toBe('pHYs');
@@ -99,8 +96,8 @@ describe('QR Code (F-04)', () => {
   });
 
   it('SVG berisi URL verifikasi yang benar', async () => {
-    const { svg, text } = await qrSvg(12);
-    expect(text).toBe('https://jejakpangan.id/verify/12');
+    const { svg, text } = await qrSvg(KODE);
+    expect(text).toBe(`https://jejakpangan.id/v/${KODE}`);
     expect(svg.startsWith('<svg')).toBe(true);
   });
 });

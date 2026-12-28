@@ -160,11 +160,16 @@ export default function DetailBatch() {
           <Banner nada="peringatan">Data tidak terbarui karena koneksi bermasalah. Menampilkan data terakhir.</Banner>
         )}
 
-        {batch.rejection && (
-          <Banner nada="galat" judul={batch.rejection.sourceLabel}>
-            {batch.rejection.reason}
-          </Banner>
-        )}
+        {/* Penolakan mutu cukup judulnya: rinciannya ada di bagian Mutu. Alasan
+            penolakan lain (mis. dari distributor) tidak tampil di tempat lain. */}
+        {batch.rejection &&
+          (batch.rejection.source === 'quality' ? (
+            <Banner nada="galat" judul="Batch ditolak: tidak memenuhi standar mutu SNI 6128:2020" />
+          ) : (
+            <Banner nada="galat" judul={batch.rejection.sourceLabel}>
+              {batch.rejection.reason}
+            </Banner>
+          ))}
 
         {adaAksi(batch, aksiPanel) && <PanelAksi batch={batch} actions={aksiPanel} onChanged={load} />}
 

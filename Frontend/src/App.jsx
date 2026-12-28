@@ -102,8 +102,9 @@ function App() {
       {/* Pendaftaran mandiri Admin Pabrik; aktif setelah disetujui Admin JejakPangan. */}
       <Route path="/daftar" element={<Daftar />} />
 
-      {/* L03 / L04 -- route ditentukan Backend (URL QR), lihat kontrak-api.md
-          bagian 4 item 7: <PUBLIC_VERIFY_BASE_URL>/verify/<tokenId> */}
+      {/* L03 / L04 -- route ditentukan Backend (URL QR). /v/<kode acak> dari QR
+          kemasan membuka data lengkap; /verify/<nomor batch> hanya status. */}
+      <Route path="/v/:kode" element={<Verify />} />
       <Route path="/verify/:tokenId" element={<Verify />} />
 
       {/* Pemindai QR publik, dari tombol "Scan QR Beras" di landing */}

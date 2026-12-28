@@ -7,7 +7,7 @@ import { validateMetrics } from './metrics.js';
 import { QUALITY_PARAMS, SAMPLE_PARAM } from './quality.js';
 import { buatAlert, catatEvent, kondisiRef, labelBatch } from './batches.js';
 import { tryFinalize } from './milling.js';
-import { mesinUntukAlat } from './mesin.js';
+import { sasaranAlat } from './mesin.js';
 
 // Ingestion data IoT. Dipakai dua jalur yang isinya sama persis:
 //   - MQTT (jalur utama, PRD v1.2 §5.1)       -> services/mqtt.js
@@ -76,23 +76,33 @@ async function sentuhPerangkat(deviceId, { online = true, status = null } = {}) 
 }
 
 // Batch yang dimaksud payload: yang disebut eksplisit (tokenId/UUID), atau
-// batch yang sedang digiling di mesin tempat perangkat ini terpasang. Hanya
-// ada satu RiceGrader yang dipindah antar mesin (services/mesin.js), jadi
-// posisinya menentukan batch mana yang menerima hasil.
+// batch yang sedang berjalan. RiceGrader hanya satu dan tidak menyebut batch,
+// jadi tujuannya ditentukan sasaranAlat (services/mesin.js).
+// Mengembalikan { batch, alasan }; alasan diisi hanya bila batch null.
 async function cariBatch(client, ref, deviceId, { forUpdate = false } = {}) {
   const kunci = forUpdate ? 'FOR UPDATE' : '';
   if (ref !== null && ref !== undefined && ref !== '') {
     const k = kondisiRef(ref);
-    if (!k) return null;
+    if (!k) return { batch: null, alasan: 'batch_tidak_ditemukan' };
     const { rows } = await client.query(`SELECT * FROM batches WHERE ${k.sql} ${kunci}`, [k.value]);
-    return rows[0] ?? null;
+    return { batch: rows[0] ?? null, alasan: 'batch_tidak_ditemukan' };
   }
+
+  if (deviceId === config.MILL_DEVICE_ID) {
+    const sasaran = await sasaranAlat(client, deviceId);
+    if (!sasaran.batch) return { batch: null, alasan: sasaran.needsChoice ? 'batch_belum_dipilih' : 'tidak_ada_batch_aktif' };
+    const { rows } = await client.query(`SELECT * FROM batches WHERE batch_id = $1 AND status = 'milling' ${kunci}`, [
+      sasaran.batch.batch_id,
+    ]);
+    return { batch: rows[0] ?? null, alasan: 'tidak_ada_batch_aktif' };
+  }
+
   const { rows } = await client.query(
     `SELECT * FROM batches WHERE status = 'milling' AND device_id = $1
       ORDER BY milling_started_at DESC LIMIT 1 ${kunci}`,
-    [await mesinUntukAlat(client, deviceId)]
+    [deviceId]
   );
-  return rows[0] ?? null;
+  return { batch: rows[0] ?? null, alasan: 'tidak_ada_batch_aktif' };
 }
 
 function dalamJendelaGiling(batch, recordedAt) {
@@ -124,11 +134,11 @@ export async function ingestReading(deviceIdRaw, body) {
   }
   await sentuhPerangkat(deviceId);
 
-  const batch = await cariBatch({ query }, data.batchId, deviceId);
+  const { batch, alasan } = await cariBatch({ query }, data.batchId, deviceId);
 
   if (!batch) {
-    await simpanOrphan(deviceId, data, data.batchId ? 'batch_tidak_ditemukan' : 'tidak_ada_batch_aktif');
-    return { stored: false, reason: data.batchId ? 'batch_tidak_ditemukan' : 'tidak_ada_batch_aktif' };
+    await simpanOrphan(deviceId, data, alasan);
+    return { stored: false, reason: alasan };
   }
 
   // AC-11: data yang ter-buffer lalu terkirim setelah batch selesai tetap
@@ -205,7 +215,7 @@ export async function ingestResult(deviceIdRaw, body) {
   await sentuhPerangkat(deviceId);
 
   const hasilSimpan = await withTransaction(async (c) => {
-    const batch = await cariBatch(c, data.batchId, deviceId, { forUpdate: true });
+    const { batch, alasan } = await cariBatch(c, data.batchId, deviceId, { forUpdate: true });
 
     const catatDitolak = async (note, batchId = null) => {
       const { rows } = await c.query(
@@ -218,8 +228,8 @@ export async function ingestResult(deviceIdRaw, body) {
     };
 
     if (!batch) {
-      await catatDitolak(data.batchId ? 'batch_tidak_ditemukan' : 'tidak_ada_batch_aktif');
-      return { stored: false, reason: data.batchId ? 'batch_tidak_ditemukan' : 'tidak_ada_batch_aktif' };
+      await catatDitolak(alasan);
+      return { stored: false, reason: alasan };
     }
 
     if (batch.status !== 'milling') {
@@ -331,11 +341,6 @@ export async function ingestStatus(deviceIdRaw, body) {
 }
 
 export async function activeBatchFor(deviceId) {
-  const { rows } = await query(
-    `SELECT batch_id, token_id, milling_started_at FROM batches
-      WHERE status = 'milling' AND device_id = $1 LIMIT 1`,
-    [await mesinUntukAlat({ query }, deviceId)]
-  );
-  const b = rows[0];
+  const { batch: b } = await cariBatch({ query }, null, deviceId);
   return b ? { tokenId: Number(b.token_id), batchUuid: b.batch_id, startedAt: b.milling_started_at } : null;
 }

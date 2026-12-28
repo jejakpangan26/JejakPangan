@@ -9,6 +9,7 @@ describe('judulHalaman', () => {
   it('rute dikenal diberi nama halaman dan merek', () => {
     expect(judulHalaman('/login')).toBe('Masuk · JejakPangan');
     expect(judulHalaman('/verify/42')).toBe('Verifikasi Beras · JejakPangan');
+    expect(judulHalaman('/v/0123456789abcdef')).toBe('Verifikasi Beras · JejakPangan');
     expect(judulHalaman('/admin')).toBe('Ringkasan · JejakPangan');
   });
 

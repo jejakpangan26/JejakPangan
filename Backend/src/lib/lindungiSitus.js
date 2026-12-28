@@ -11,7 +11,10 @@ import { timingSafeEqual } from 'node:crypto';
 // dan wajib HTTP Basic Auth (STAGING_BASIC_AUTH=user:pass), kecuali
 // /api/v1/health untuk pengecekan deploy.
 
-const RUTE_INTERNAL = /^\/(admin|pabrik|distributor|login|daftar|api)(\/|$)/;
+// /v/<kode> (halaman dari QR kemasan) publik, tapi tidak boleh muncul di hasil
+// pencarian. Sengaja tidak ditulis di robots.txt: crawler yang dilarang masuk
+// tidak akan membaca header noindex-nya.
+const RUTE_INTERNAL = /^\/(admin|pabrik|distributor|login|daftar|api|v)(\/|$)/;
 const NOINDEX = 'noindex, nofollow';
 
 export function robotsTxt(staging) {

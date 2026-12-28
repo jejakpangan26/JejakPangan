@@ -25,7 +25,7 @@ const TABS = [
 
 // L05. Daftar batch distributor -- `/distributor` (usulan, status: diusulkan
 // belum disetujui -- user-flow.md L05 dan T5). Jalur cadangan bila QR tidak
-// terbaca; setiap baris mengarah ke L03/L04 (/verify/:tokenId) untuk
+// terbaca; setiap baris mengarah ke L03/L04 (/v/:kode) untuk
 // menindaklanjuti. T5: semua distributor melihat batch yang sama, tidak
 // difilter per akun -- tidak ada kolom kepemilikan di kontrak.
 export default function DaftarBatch() {
@@ -145,7 +145,7 @@ export default function DaftarBatch() {
             {items.map((batch) => (
               <li key={batch.batchId}>
                 <Link
-                  to={`/verify/${batch.tokenId}`}
+                  to={batch.qr?.code ? `/v/${batch.qr.code}` : `/verify/${batch.tokenId}`}
                   className="block rounded-xl border border-jp-hijau-garis bg-jp-krem p-4 hover:bg-jp-hijau-muda transition-colors"
                 >
                   <div className="flex items-center gap-2 mb-1 flex-wrap">

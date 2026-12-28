@@ -2,7 +2,7 @@
 // susunan yang sama dengan lembar cetak (components/pabrik/detail/BagianLain.jsx,
 // LembarLabel). Ukuran dan isi dari utils/labelKemasan.js.
 //
-// Gambar QR diambil dengan fetch (CORS) dari GET /qr/:tokenId, bukan dari <img>
+// Gambar QR diambil dengan fetch (CORS) dari GET /qr/:kode, bukan dari <img>
 // di layar, supaya canvas tidak "tercemar" dan bisa diekspor.
 import logo from '../assets/logo.png';
 import { LABEL_MM, isiLabel, mmKePx, namaBerkasLabel, ptKePx, sisipkanDpi } from '../utils/labelKemasan';

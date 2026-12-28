@@ -13,7 +13,7 @@ import {
   hashDariMetadata,
   HASIL,
   IOT,
-  mesinDi,
+  kodeQr, mesinDi,
   siapkanAkun,
   tungguStatus,
 } from './helpers/fixtures.js';
@@ -143,7 +143,8 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       expect(a.finalWeightKg).toBe(240.5);
       expect(a.chain.dataHash).toMatch(/^[0-9a-f]{64}$/);
       expect(a.chain.metadataCid).toBeTruthy();
-      expect(a.qr.verifyUrl).toBe(`https://jejakpangan.id/verify/${t.A}`);
+      expect(a.qr.code).toMatch(/^[0-9a-f]{16}$/);
+      expect(a.qr.verifyUrl).toBe(`https://jejakpangan.id/v/${a.qr.code}`);
 
       const b = await lihat(t.B);
       expect(b.body.data.status).toBe('milling');
@@ -155,9 +156,12 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       const metadata = JSON.parse(meta.text);
       expect(metadata.name).toBe(`JejakPangan Batch #${t.A}`);
       expect(hashDariMetadata(metadata, a.chain.metadataCid)).toBe(a.chain.dataHash);
+      // Metadata IPFS publik: kode QR tidak boleh bocor ke sana.
+      expect(metadata.external_url).toBe(`https://jejakpangan.id/verify/${t.A}`);
+      expect(meta.text).not.toContain(a.qr.code);
 
       // Ringkasan sensor di metadata (terkunci lewat CID) = yang tampil di halaman publik.
-      const v = await request(app).get(`/api/v1/verify/${t.A}`);
+      const v = await request(app).get(`/api/v1/verify/kode/${await kodeQr(t.A)}`);
       expect(metadata.properties.sensor).toEqual(v.body.data.sensor);
       expect(metadata.properties.sensor).toMatchObject({ deviceId: DEVICE, sampleCount: 1 });
       expect(metadata.properties.qualitySources.headRicePct).toBe('iot');
@@ -166,7 +170,7 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
 
   describe('verifikasi konsumen (F-05) dan QR (F-04)', () => {
     it('VERIFIED, tanpa koordinat sawah di payload publik', async () => {
-      const res = await request(app).get(`/api/v1/verify/${t.A}`);
+      const res = await request(app).get(`/api/v1/verify/kode/${await kodeQr(t.A)}`);
       expect(res.body.data.badge.status).toBe('VERIFIED');
       expect(res.body.data.product).toMatchObject({ riceVariety: 'IR64', qualityClass: 'Premium', unitCount: 48 });
       expect(res.body.data.origin).toMatchObject({ producerName: 'TEST Pak Darmo', villageName: 'Desa Uji Coba' });
@@ -175,8 +179,22 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       expect(JSON.stringify(res.body.data)).not.toMatch(/112\.656|7\.1567/);
     });
 
+    it('nomor batch hanya membuka status: tanpa produk, asal, mutu, maupun kode QR', async () => {
+      const res = await request(app).get(`/api/v1/verify/${t.A}`);
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ batchId: t.A, limited: true, badge: { status: 'VERIFIED' }, blockchain: { recorded: true } });
+      for (const k of ['product', 'origin', 'quality', 'sensor', 'photos', 'iot']) expect(res.body.data).not.toHaveProperty(k);
+      expect(JSON.stringify(res.body)).not.toMatch(/Pak Darmo|Uji Coba|IR64|metadataCid/);
+      expect(JSON.stringify(res.body)).not.toContain(await kodeQr(t.A));
+
+      // Gambar QR tidak bisa diambil lewat nomor, dan kode asal-asalan ditolak.
+      expect((await request(app).get(`/api/v1/qr/${t.A}`)).status).toBe(404);
+      expect((await request(app).get('/api/v1/verify/kode/0000000000000000')).status).toBe(404);
+      expect((await request(app).get(`/api/v1/verify/kode/${t.A}`)).status).toBe(404);
+    });
+
     it('QR PNG versi <= 4', async () => {
-      const res = await request(app).get(`/api/v1/qr/${t.A}?format=png`);
+      const res = await request(app).get(`/api/v1/qr/${await kodeQr(t.A)}?format=png`);
       expect(res.status).toBe(200);
       expect(res.headers['content-type']).toBe('image/png');
       expect(Number(res.headers['x-qr-version'])).toBeLessThanOrEqual(4);
@@ -184,7 +202,7 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
 
     it('AC-07: data diubah di database -> DATA WARNING + alert, walau pembacaan rantai di-cache', async () => {
       await query(`UPDATE batches SET final_weight_kg = final_weight_kg + 1 WHERE token_id = $1`, [t.A]);
-      const rusak = await request(app).get(`/api/v1/verify/${t.A}`);
+      const rusak = await request(app).get(`/api/v1/verify/kode/${await kodeQr(t.A)}`);
       expect(rusak.body.data.badge.status).toBe('DATA_WARNING');
       expect(rusak.body.data.verified).toBe(false);
 
@@ -192,7 +210,7 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       expect(al.body.data.items.some((x) => x.tokenId === t.A && x.alertType === 'hash_mismatch')).toBe(true);
 
       await query(`UPDATE batches SET final_weight_kg = final_weight_kg - 1 WHERE token_id = $1`, [t.A]);
-      const pulih = await request(app).get(`/api/v1/verify/${t.A}`);
+      const pulih = await request(app).get(`/api/v1/verify/kode/${await kodeQr(t.A)}`);
       expect(pulih.body.data.badge.status).toBe('VERIFIED');
     });
   });
@@ -245,7 +263,7 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       expect(res.body.data.status).toBe('distributed');
       expect(res.body.data.chainResult).toMatchObject({ condition: 'OK' });
 
-      const v = await request(app).get(`/api/v1/verify/${t.A}`);
+      const v = await request(app).get(`/api/v1/verify/kode/${await kodeQr(t.A)}`);
       expect(v.body.data.custody).toHaveLength(1);
       expect(v.body.data.custody[0]).toMatchObject({ type: 'received', condition: 'Baik', distributorName: 'TEST CV Distributor' });
 
@@ -272,26 +290,42 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       expect(b.quality).toMatchObject({ qualityClass: null, iotDataFlag: false });
       expect(b.unitCount).toBe(50); // berat input 250 kg / 5 kg
 
-      const v = await request(app).get(`/api/v1/verify/${t.B}`);
+      const v = await request(app).get(`/api/v1/verify/kode/${await kodeQr(t.B)}`);
       expect(v.body.data.badge.status).toBe('VERIFIED');
       expect(v.body.data.iot.dataFlag).toBe(false);
     });
 
-    it('di bawah standar SNI -> ditolak, tidak dicatat on-chain, QR tidak bisa dibuat', async () => {
+    it('di bawah SNI -> tetap tercatat on-chain dengan tingkat mutunya', async () => {
       const c = await daftar();
       t.C = c.body.data.tokenId;
       expect(c.body.data.status).toBe('milling');
 
       const r = await kirimHasil(t.C, HASIL.below);
-      expect(r.body.data.finalization).toMatchObject({ finalized: true, outcome: 'rejected' });
+      expect(r.body.data.finalization).toMatchObject({ finalized: true, outcome: 'passed' });
 
-      const b = (await lihat(t.C)).body.data;
-      expect(b.rejection).toMatchObject({ source: 'quality' });
-      expect(b.rejection.reason).toMatch(/Butir kepala/);
+      const b = await tungguStatus(app, akun.tokens.operator, t.C, 'on_chain_minted');
+      expect(b.quality).toMatchObject({ qualityClass: 'Sedang', qualityClassLabel: 'Sedang' });
+      expect(b.rejection).toBeNull();
 
-      const v = await request(app).get(`/api/v1/verify/${t.C}`);
-      expect(v.body.data.badge.status).toBe('NOT_RECORDED');
-      expect((await request(app).get(`/api/v1/qr/${t.C}`)).status).toBe(409);
+      const kode = await kodeQr(t.C);
+      const v = await request(app).get(`/api/v1/verify/kode/${kode}`);
+      expect(v.body.data.badge.status).toBe('VERIFIED');
+      expect(v.body.data.product.qualityClassLabel).toBe('Sedang');
+      expect(v.body.data.quality.meetsSni).toBe(false);
+      expect((await request(app).get(`/api/v1/qr/${kode}`)).status).toBe(200);
+    });
+
+    it('batch yang belum tercatat di blockchain: NOT_RECORDED dan QR tidak bisa dibuat', async () => {
+      const x = await daftar();
+      t.E = x.body.data.tokenId;
+      const batal = await request(app)
+        .post(`/api/v1/batches/${x.body.data.tokenId}/cancel`)
+        .set(auth(akun.tokens.operator))
+        .send({ reason: 'Uji' });
+      expect(batal.status).toBe(200);
+      const kode = await kodeQr(x.body.data.tokenId);
+      expect((await request(app).get(`/api/v1/verify/kode/${kode}`)).body.data.badge.status).toBe('NOT_RECORDED');
+      expect((await request(app).get(`/api/v1/qr/${kode}`)).status).toBe(409);
     });
 
     it('parameter kurang -> menunggu input manual QA -> lolos setelah diisi', async () => {
@@ -327,7 +361,7 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       expect(b.quality.sources).toMatchObject({ headRicePct: 'iot', foreignMatterPct: 'manual', testedGrainCount: 'manual' });
       expect(b.quality.params.testedGrainCount).toBe(1000);
       expect(b.quality.qualityClass).toBe('Premium');
-      expect(b.quality.rulesetVersion).toBe('sni-6128-2020-v2');
+      expect(b.quality.rulesetVersion).toBe('jejakpangan-5-tingkat-v1');
     });
 
     it('distributor menolak (F-10) -> badge DITOLAK di halaman publik', async () => {
@@ -338,7 +372,7 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       expect(res.body.data).toMatchObject({ status: 'rejected' });
       expect(res.body.data.rejection.source).toBe('distributor');
 
-      const v = await request(app).get(`/api/v1/verify/${t.D}`);
+      const v = await request(app).get(`/api/v1/verify/kode/${await kodeQr(t.D)}`);
       expect(v.body.data.badge.status).toBe('REJECTED');
       expect(v.body.data.custody[0]).toMatchObject({ type: 'rejected', reason: 'Beras berbau tidak normal / apek' });
     });
@@ -391,7 +425,7 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       expect(lagi.body.data.chainResult.alreadyBurned).toBe(true);
 
       // Halaman publik: hanya bukti pembatalan, tanpa data produk maupun alasan internal.
-      const v = await request(app).get(`/api/v1/verify/${tokenId}`);
+      const v = await request(app).get(`/api/v1/verify/kode/${await kodeQr(tokenId)}`);
       expect(v.body.data.badge.status).toBe('BURNED');
       expect(v.body.data.verified).toBe(false);
       expect(v.body.data.product).toBeNull();
@@ -399,7 +433,7 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       expect(v.body.data.blockchain.burnTxHash).toBe(ok.body.data.burn.txHash);
       expect(JSON.stringify(v.body.data)).not.toMatch(/Batch uji gladi|TEST Pak Darmo/);
 
-      expect((await request(app).get(`/api/v1/qr/${tokenId}?format=png`)).status).toBe(409);
+      expect((await request(app).get(`/api/v1/qr/${await kodeQr(tokenId)}?format=png`)).status).toBe(409);
       expect(
         (await request(app).post(`/api/v1/batches/${tokenId}/accept`).set(auth(akun.tokens.distributor)).send({ condition: 'Baik' })).status
       ).toBe(409);
@@ -429,7 +463,7 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
     it('setiap role hanya bisa melakukan aksinya sendiri', async () => {
       expect((await daftar().set(auth(akun.tokens.distributor))).status).toBe(403);
       expect((await request(app).post(`/api/v1/batches/${t.B}/accept`).set(auth(akun.tokens.operator)).send({ condition: 'Baik' })).status).toBe(403);
-      expect((await lihat(t.C, akun.tokens.distributor)).status).toBe(403);
+      expect((await lihat(t.E, akun.tokens.distributor)).status).toBe(403);
       expect((await request(app).get('/api/v1/farmers').set(auth(akun.tokens.distributor))).status).toBe(403);
       expect((await lihat('bukan-id')).status).toBe(404);
     });

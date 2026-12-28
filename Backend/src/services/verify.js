@@ -2,7 +2,7 @@ import { query } from '../db/pool.js';
 import { notFound } from '../lib/errors.js';
 import { dateJakarta } from '../lib/dates.js';
 import { logger } from '../lib/logger.js';
-import { ambilBatch, ambilFarmerUntuk, ambilFoto, buatAlert, LABEL_STATUS } from './batches.js';
+import { ambilBatch, ambilBatchDariKode, ambilFarmerUntuk, ambilFoto, buatAlert, LABEL_STATUS } from './batches.js';
 import { cacheGet, cacheSet } from './cache.js';
 import { chain } from './chain/index.js';
 import { BURN_ADDRESS } from './chain/abi.js';
@@ -10,7 +10,7 @@ import { hashFromRow } from './hash/index.js';
 import { ipfs } from './ipfs/index.js';
 import { bentukJenis } from './mesin.js';
 import { aggregateForBatch } from './metrics.js';
-import { displayParams, QUALITY_CLASS_LABEL, readQualityParams, readTestedGrainCount } from './quality.js';
+import { KELAS_SNI, QUALITY_CLASS_LABEL, QUALITY_PARAMS, readQualityParams, readTestedGrainCount } from './quality.js';
 import { ambilRingkasanSensor } from './sensor.js';
 
 // Verifikasi publik (PRD v1.2 F-05). Tanpa login, tanpa data pribadi konsumen.
@@ -28,15 +28,20 @@ const BADGE = {
   BURNED: 'DIBATALKAN — Batch ini sudah di-burn dan tidak berlaku',
 };
 
+async function simpanScan(batch, verified, userAgent) {
+  await query(`INSERT INTO scan_logs (batch_id, verified, user_agent) VALUES ($1, $2, $3)`, [
+    batch.batch_id,
+    verified,
+    userAgent ? String(userAgent).slice(0, 255) : null,
+  ]).catch(() => {});
+}
+
 // Batch yang di-burn (mis. batch uji gladi): tidak ada data produk, asal,
 // mutu, maupun sensor yang dikirim, hanya bukti pembatalannya. Alasan burn
 // sengaja tidak ikut karena ditulis bebas oleh admin untuk keperluan internal.
-async function bentukBurned(batch, { userAgent }) {
+async function bentukBurned(batch, { userAgent, catatScan }) {
   const tokenId = Number(batch.token_id);
-  await query(`INSERT INTO scan_logs (batch_id, verified, user_agent) VALUES ($1, FALSE, $2)`, [
-    batch.batch_id,
-    userAgent ? String(userAgent).slice(0, 255) : null,
-  ]).catch(() => {});
+  if (catatScan) await simpanScan(batch, false, userAgent);
 
   return {
     batchId: tokenId,
@@ -105,15 +110,41 @@ async function riwayatSerahTerima(batchUuid) {
   }));
 }
 
-export async function verifikasiBatch(ref, { baseUrl = '', userAgent = null } = {}) {
+/** Data lengkap untuk pemegang kemasan: dibuka dengan kode acak dari QR. */
+export async function verifikasiKode(kode, opsi = {}) {
+  return verifikasiBatch(await ambilBatchDariKode(kode), opsi);
+}
+
+/**
+ * Status per nomor batch. Nomornya berurutan dan mudah ditebak, jadi data
+ * produk, asal, mutu, foto, dan riwayat tidak dikirim. Tidak dihitung sebagai
+ * scan konsumen. Pemeriksaan hash tetap dijalankan (AC-07).
+ */
+export async function verifikasiNomor(ref) {
   let batch;
   try {
     batch = await ambilBatch(ref);
   } catch {
     throw notFound('Kode QR ini tidak terdaftar di sistem JejakPangan');
   }
+  const v = await verifikasiBatch(batch, { catatScan: false });
+  if (v.badge.status === 'BURNED') return v;
+  return {
+    batchId: v.batchId,
+    limited: true,
+    verified: v.verified,
+    badge: v.badge,
+    status: v.status,
+    statusLabel: v.statusLabel,
+    blockchain: { recorded: v.blockchain.recorded, network: v.blockchain.network, simulated: v.blockchain.simulated },
+    custody: [],
+    warning: v.warning,
+    verifiedAt: v.verifiedAt,
+  };
+}
 
-  if (batch.status === 'burned') return bentukBurned(batch, { userAgent });
+async function verifikasiBatch(batch, { baseUrl = '', userAgent = null, catatScan = true } = {}) {
+  if (batch.status === 'burned') return bentukBurned(batch, { userAgent, catatScan });
 
   const tokenId = Number(batch.token_id);
   const [farmer, photos, agregat, custody, sensor] = await Promise.all([
@@ -160,11 +191,7 @@ export async function verifikasiBatch(ref, { baseUrl = '', userAgent = null } = 
     }).catch(() => {});
   }
 
-  await query(`INSERT INTO scan_logs (batch_id, verified, user_agent) VALUES ($1, $2, $3)`, [
-    batch.batch_id,
-    verified,
-    userAgent ? String(userAgent).slice(0, 255) : null,
-  ]).catch(() => {});
+  if (catatScan) await simpanScan(batch, verified, userAgent);
 
   let badge;
   if (rantaiError) badge = 'CHAIN_UNAVAILABLE';
@@ -217,11 +244,12 @@ export async function verifikasiBatch(ref, { baseUrl = '', userAgent = null } = 
 
     quality: {
       graded: Boolean(batch.quality_class),
+      // null = tidak dinilai; false = tercatat dengan tingkat mutu di bawah SNI.
+      meetsSni: batch.quality_class ? KELAS_SNI.includes(batch.quality_class) : null,
       // false = beras tanpa pemutihan, sengaja tidak diberi kelas SNI 6128.
       gradedBySni: bentukJenis(batch).graded,
       rulesetVersion: batch.grading_ruleset_version,
-      // Batch lama ikut menampilkan butir gabah yang dulu dinilai.
-      params: displayParams(batch).map((p) => ({
+      params: QUALITY_PARAMS.map((p) => ({
         key: p.key,
         label: p.label,
         unit: p.unit,

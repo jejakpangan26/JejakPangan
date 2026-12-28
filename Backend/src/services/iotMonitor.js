@@ -1,5 +1,6 @@
 import { config } from '../config.js';
 import { query } from '../db/pool.js';
+import { PARAM_TIDAK_DIPAKAI, tanpaParamLama } from './quality.js';
 
 // Data halaman "Pemantauan Alat IoT" (dashboard Admin Sistem). Satu panggilan
 // berisi semua yang dibutuhkan layar:
@@ -117,7 +118,7 @@ export function susunMonitor(data, { millDeviceId, silenceSec, now }) {
     id: Number(r.id),
     batchId: r.batch_id,
     tokenId: angka(r.token_id),
-    metrics: r.metrics ?? {},
+    metrics: tanpaParamLama(r.metrics),
     grainCount: r.grain_count,
     accepted: r.accepted,
     note: r.note,
@@ -149,7 +150,7 @@ export function susunMonitor(data, { millDeviceId, silenceSec, now }) {
     .sort((a, b) => Number(b.isMillDevice) - Number(a.isMillDevice) || a.deviceId.localeCompare(b.deviceId));
 
   const problems = [
-    ...alerts.map((a) => ({
+    ...alerts.filter((a) => !PARAM_TIDAK_DIPAKAI.includes(a.metric_key)).map((a) => ({
       id: `alert-${a.id}`,
       source: 'alert',
       type: a.alert_type,
@@ -186,7 +187,7 @@ export function susunMonitor(data, { millDeviceId, silenceSec, now }) {
       batchId: r.batch_id,
       tokenId: angka(r.token_id),
       message: r.note,
-      metrics: r.metrics ?? {},
+      metrics: tanpaParamLama(r.metrics),
       at: r.received_at,
     })),
   ]

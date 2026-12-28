@@ -9,18 +9,18 @@ import { jenisMasalah } from './iotMonitor';
 export const TAHAP_ALUR = [
   { kunci: 'queued', status: 'queued', judul: 'Antre giling', arti: 'Sudah didaftarkan, menunggu mesin giling kosong.' },
   { kunci: 'milling', status: 'milling', judul: 'Sedang digiling', arti: 'Digiling sambil diukur mutunya oleh alat IoT.' },
-  { kunci: 'iotComplete', status: 'iot_complete', judul: 'Lolos uji mutu', arti: 'Sedang atau menunggu dicatat ke blockchain.' },
+  { kunci: 'iotComplete', status: 'iot_complete', judul: 'Selesai diuji', arti: 'Sedang atau menunggu dicatat ke blockchain.' },
   { kunci: 'onChainMinted', status: 'on_chain_minted', judul: 'Tercatat di blockchain', arti: 'QR siap dicetak; menunggu diterima distributor.' },
   { kunci: 'distributed', status: 'distributed', judul: 'Diterima distributor', arti: 'Serah terima tercatat. Rantai pasok selesai.' },
 ];
 
 export const TAHAP_LAIN = [
-  { kunci: 'rejected', status: 'rejected', judul: 'Ditolak', arti: 'Tidak lolos uji mutu, ditolak distributor, atau dibatalkan.' },
+  { kunci: 'rejected', status: 'rejected', judul: 'Ditolak', arti: 'Ditolak distributor, dibatalkan, atau tidak lolos aturan mutu lama.' },
   { kunci: 'draft', status: 'draft', judul: 'Arsip lama', arti: 'Data sebelum PRD v1.2, hanya bisa dibaca.' },
 ];
 
 export const SUMBER_PENOLAKAN = [
-  { kunci: 'quality', judul: 'Tidak lolos uji mutu', arti: 'Mutunya di bawah standar SNI, jadi tidak dicatat ke blockchain.' },
+  { kunci: 'quality', judul: 'Tidak lolos uji mutu', arti: 'Aturan sebelum 28 Des 2026. Sekarang batch di bawah SNI tetap dicatat.' },
   { kunci: 'distributor', judul: 'Ditolak distributor', arti: 'Ditolak saat serah terima; alasannya tercatat.' },
   { kunci: 'cancelled', judul: 'Dibatalkan', arti: 'Dibatalkan Admin Pabrik sebelum selesai.' },
 ];

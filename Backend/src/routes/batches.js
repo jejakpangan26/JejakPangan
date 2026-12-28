@@ -16,7 +16,7 @@ import { JENIS_GILING, JENIS_GILING_KEYS, MESIN } from '../services/mesin.js';
 import { commitBatch } from '../services/commit.js';
 import { burnBatch } from '../services/burn.js';
 import { acceptBatch, rejectBatch, ALASAN_TOLAK, KONDISI_TERIMA } from '../services/handoff.js';
-import { QUALITY_PARAMS, QUALITY_CLASS_LABEL, SAMPLE_PARAM } from '../services/quality.js';
+import { BATAS_STANDAR, QUALITY_PARAMS, QUALITY_CLASS_LABEL, SAMPLE_PARAM } from '../services/quality.js';
 
 export const batchesRouter = Router();
 
@@ -134,7 +134,15 @@ batchesRouter.get('/reference', (_req, res) =>
     receiptConditions: KONDISI_TERIMA,
     // graded=false: ditampilkan dan bisa diisi, tapi bukan syarat kelas mutu.
     qualityParams: [
-      ...QUALITY_PARAMS.map(({ key, label, unit, decimals }) => ({ key, label, unit, decimals, graded: true })),
+      ...QUALITY_PARAMS.map(({ key, label, unit, decimals }) => ({
+        key,
+        label,
+        unit,
+        decimals,
+        graded: true,
+        // Batas SNI 6128:2020 paling longgar (Medium II) dan batas tingkat di bawahnya.
+        standard: BATAS_STANDAR[key],
+      })),
       { key: SAMPLE_PARAM.key, label: SAMPLE_PARAM.label, unit: SAMPLE_PARAM.unit, decimals: SAMPLE_PARAM.decimals, graded: false },
     ],
     qualityClasses: Object.entries(QUALITY_CLASS_LABEL).map(([value, label]) => ({ value, label })),
@@ -267,15 +275,13 @@ batchesRouter.post('/batches/:id/milling/finish', requireAuth, requireRole(...OP
   const f = await requestFinish(req.params.id, req.user);
   const batch = await svc.ambilBatch(req.params.id);
   const pesan = f.finalized
-    ? f.outcome === 'rejected'
-      ? 'Penggilingan selesai. Batch tidak memenuhi standar mutu dan ditolak.'
-      : 'Penggilingan selesai. Batch lolos uji mutu dan sedang dicatat ke blockchain.'
+    ? 'Penggilingan selesai. Hasil uji mutu sedang dicatat ke blockchain.'
     : 'Permintaan selesai giling diterima. Menunggu hasil akhir dari IoT.';
   return ok(res, { ...(await detail(req, batch)), finalization: bentukFinalisasi(f) }, pesan);
 });
 
-// Input manual QA untuk parameter yang tidak diukur RiceGrader (derajat
-// sosoh, benda asing), dan butir beras yang diuji bila IoT tidak mengirimnya.
+// Input manual QA untuk parameter yang tidak dikirim RiceGrader (mis. benda
+// asing), dan butir beras yang diuji bila IoT tidak mengirimnya.
 batchesRouter.patch('/batches/:id/quality', requireAuth, requireRole(...OPERATOR), async (req, res) => {
   const params = parseOrThrow(skemaMutu, req.body);
   await pastikanMilik(req);
@@ -292,7 +298,7 @@ batchesRouter.post('/batches/:id/cancel', requireAuth, requireRole(...OPERATOR),
 });
 
 // ─── F-03: catat ke blockchain (manual / coba ulang) ───────────────────
-// Dalam alur normal ini terjadi otomatis setelah lolos uji mutu.
+// Dalam alur normal ini terjadi otomatis setelah uji mutu selesai.
 batchesRouter.post('/batches/:id/commit', requireAuth, requireRole(...OPERATOR), async (req, res) => {
   await pastikanMilik(req);
   const { batch, chain: hasil } = await commitBatch(req.params.id, { actorId: req.user.id, trigger: 'manual' });

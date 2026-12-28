@@ -63,7 +63,7 @@ Admin Pabrik (wallet) ─ daftar petani ─ daftar batch
         ▼                                                         │
      queued (antre, jalan otomatis saat mesin kosong)             │
                                                                   ▼
-                              hasil "Selesai Checking" (7 parameter mutu SNI)
+                              hasil "Selesai Checking" (5 parameter mutu SNI)
                                                                   │
                          kelas SNI 6128:2020 ◄────────────────────┘
                   BelowStandard │            │ Premium / Medium I / Medium II
@@ -84,7 +84,7 @@ Admin Pabrik (wallet) ─ daftar petani ─ daftar batch
 | `draft`           | Batch sebelum PRD v1.2 (hash v1). Tidak diproses alur baru                    |
 | `queued`          | Terdaftar, menunggu mesin giling kosong                                       |
 | `milling`         | Sedang digiling; IoT merekam                                                  |
-| `iot_complete`    | Lolos uji mutu, sedang/menunggu dicatat ke blockchain                         |
+| `iot_complete`    | Selesai diuji, sedang/menunggu dicatat ke blockchain                          |
 | `on_chain_minted` | Token ERC-1155 tercetak, QR bisa dibuat                                       |
 | `distributed`     | Diterima distributor                                                          |
 | `rejected`        | Ditolak.`rejectionSource`: `quality`, `distributor`, atau `cancelled` |
@@ -102,9 +102,18 @@ lewat `balanceOf(0x...dEaD, tokenId)`.
 
 Setelah di-burn, batch tidak muncul di daftar (kecuali difilter
 `status=burned`), ringkasan, laporan bulanan, monitor IoT, maupun daftar alert.
-`GET /verify/:id` hanya mengirim badge `BURNED` beserta bukti transaksinya,
-tanpa data produk, dan `GET /qr/:id` menjawab 409. `confirmTokenId` harus sama
+`GET /verify/kode/:kode` dan `GET /verify/:id` hanya mengirim badge `BURNED`
+beserta bukti transaksinya, tanpa data produk, dan `GET /qr/:kode` menjawab 409. `confirmTokenId` harus sama
 dengan nomor batch sebagai pengaman salah klik.
+
+### Kode QR kemasan
+
+QR berisi `/v/<kode>`, 16 karakter acak dari `batches.kode_verifikasi`
+(migrasi 012). `GET /verify/kode/:kode` mengirim data lengkap;
+`GET /verify/:nomor` hanya status, karena nomor batch berurutan dan bisa
+ditebak. Kode hanya ada di respons yang butuh login (`batch.qr`). Jangan
+menulisnya ke metadata IPFS atau blockchain: `external_url` di metadata sengaja
+memakai halaman per nomor. Metadata itu sendiri (desa, berat, mutu) tetap publik.
 
 ### Ringkasan sensor
 
@@ -114,7 +123,7 @@ dan disimpan di metadata IPFS sebagai `properties.sensor`, bersama
 `properties.qualitySources` (sumber tiap parameter: `iot`/`manual`).
 Keduanya tidak termasuk `hashInput`, tapi ikut terkunci karena CID metadata
 tercatat di contract dan termasuk dalam hash v2, jadi tidak perlu hash v3.
-`GET /verify/:id` mengirim ringkasan yang sama, dan tombol "Periksa sendiri" di
+`GET /verify/kode/:kode` mengirim ringkasan yang sama, dan tombol "Periksa sendiri" di
 halaman verifikasi mencocokkannya di browser.
 
 `GET /health` menampilkan `verifyBaseUrl`, yaitu URL yang tercetak di QR. Cek
@@ -127,9 +136,35 @@ tanpa data IoT, `iotDataFlag=false`, dan parameter mutu bernilai `N/A` di hash
 (AC-13). "Trigger mesin giling" di diagram untuk saat ini adalah notifikasi ke
 operator lewat `GET /milling/queue`; mesin belum bisa dipicu backend.
 
-Parameter mutu yang tidak diukur kamera (derajat sosoh, benda asing) diisi QA
-lewat `PATCH /batches/:id/quality`. Batch tidak akan dinilai sebelum keenam
-parameter lengkap, karena parameter yang tidak terukur tidak boleh dianggap lolos.
+Parameter mutu yang tidak terkirim dari alat diisi QA lewat
+`PATCH /batches/:id/quality`. Batch tidak akan dinilai sebelum kelima parameter
+yang dinilai lengkap, karena parameter yang tidak terukur tidak boleh dianggap lolos.
+
+**Lima tingkat mutu** (28 Des 2026, ruleset `jejakpangan-5-tingkat-v1`). Batch
+di bawah SNI tidak ditolak; hasil ujinya tetap dicatat ke blockchain. Tingkat
+batch mengikuti parameter yang paling rendah.
+
+| Parameter    | Standar SNI | Cukup baik | Sedang | Rendah | Sangat rendah |
+| ------------ | ----------- | ---------- | ------ | ------ | ------------- |
+| Kadar air    | ≤ 14%       | ≤ 16%      | ≤ 20%  | ≤ 26%  | > 26%         |
+| Butir kepala | ≥ 75%       | ≥ 60%      | ≥ 40%  | ≥ 20%  | < 20%         |
+| Butir patah  | ≤ 22%       | ≤ 25%      | ≤ 40%  | ≤ 60%  | > 60%         |
+| Butir menir  | ≤ 5%        | ≤ 10%      | ≤ 25%  | ≤ 50%  | > 50%         |
+| Benda asing  | ≤ 0,2%      | ≤ 0,5%     | ≤ 1%   | ≤ 2%   | > 2%          |
+
+Hanya kolom "Standar SNI" yang berasal dari SNI 6128:2020 (batas Medium II;
+Premium dan Medium I tetap dibedakan). Empat tingkat lainnya skala JejakPangan:
+butir patah 25% dan 40% mengikuti Peraturan Badan Pangan Nasional 2/2023,
+sisanya disesuaikan dengan sampel RiceGrader Desember 2026. Tingkat ini menilai
+mutu fisik, bukan keamanan pangan.
+
+Sejak 28 Des 2026 derajat sosoh **tidak dipakai**.
+Bersama butir gabah, parameter ini menjadi batasan masalah penelitian. Alat
+boleh tetap mengirim `millingDegreePct` dan `paddyGrainPer100g`: payload-nya
+diterima, tetapi kedua nilai itu diabaikan (tidak disimpan, dinilai, maupun
+ditampilkan) dan bernilai `N/A` di hash batch baru. Batch lama yang sudah
+tercatat di blockchain tetap bisa diverifikasi. Kelas mutu karena itu bukan
+bukti pemenuhan seluruh syarat SNI 6128:2020.
 
 Sejak ruleset `sni-6128-2020-v2` (14 Des 2026) butir gabah tidak lagi menjadi
 syarat kelas mutu. Penggantinya, `testedGrainCount` (butir beras yang diuji),
@@ -170,7 +205,7 @@ Hasil akhir "Selesai Checking":
   "batchId": 37,
   "grainCount": 50,
   "metrics": {
-    "moistureContentPct": 13.2, "millingDegreePct": 100, "headRicePct": 88.4,
+    "moistureContentPct": 13.2, "headRicePct": 88.4,
     "brokenGrainPct": 10.2, "menirPct": 0.3,
     "foreignMatterPct": 0.012, "weightKg": 240.5
   }
@@ -227,11 +262,15 @@ Pi --MQTTS--> EMQX Cloud --+--> Rule Engine -> HTTP -> Vercel -> Neon (dashboard
 
 - Persentase RiceGrader dihitung dari **jumlah butir**, sedangkan SNI 6128:2020
   berbasis **bobot** (dokumen RiceGrader bagian 10.2).
-- Derajat sosoh dan benda asing tidak diukur RiceGrader. QA
+- Parameter dinilai yang tidak dikirim RiceGrader (mis. benda asing): QA
   mengisinya lewat `PATCH /batches/:id/quality` sebelum batch dinilai.
 - Urutan kerja: operator memulai penggilingan batch di aplikasi, **baru**
   menjalankan `rice_publisher`. Hasil yang datang tanpa batch aktif dicatat
   sebagai ditolak (`tidak_ada_batch_aktif`).
+- Dua mesin, satu alat: bila hanya satu batch berjalan, hasil otomatis masuk ke
+  batch itu. Bila dua batch berjalan, operator memilih batch yang sedang diukur
+  di layar Antrean (`PUT /milling/sensor-position`); sebelum dipilih, hasil
+  ditolak dengan alasan `batch_belum_dipilih` dan alat perlu mengirim sampel baru.
 
 ### Pasang di Raspberry Pi
 
@@ -436,7 +475,7 @@ src/
     ├── milling.js         pendaftaran, antrean per mesin, finalisasi, timeout
     ├── iot.js             ingestion bersama MQTT & HTTP
     ├── mqtt.js            klien broker, topik, perintah
-    ├── quality.js         kelas SNI 6128:2020
+    ├── quality.js         tingkat mutu, acuan SNI 6128:2020
     ├── commit.js          metadata IPFS → hash v2 → mint
     ├── handoff.js         serah terima & penolakan distributor
     ├── verify.js          verifikasi publik
