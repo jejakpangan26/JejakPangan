@@ -377,6 +377,49 @@ describe.skipIf(!siap)('alur PRD v1.2 end-to-end (HTTP)', () => {
       expect(v.body.data.custody[0]).toMatchObject({ type: 'rejected', reason: 'Beras berbau tidak normal / apek' });
     });
 
+    it('scan tidak wajar -> alert: batch ditolak, scan berlebih, lonjakan; tidak berulang', async () => {
+      const alertScan = async () => {
+        const al = await request(app).get('/api/v1/alerts?unacknowledged=true&limit=100').set(auth(akun.tokens.admin));
+        return al.body.data.items.filter((x) => x.alertType.startsWith('scan_'));
+      };
+      const pindai = async (tokenId) => request(app).get(`/api/v1/verify/kode/${await kodeQr(tokenId)}`);
+      const isiScan = (tokenId, n, umur) =>
+        query(
+          `INSERT INTO scan_logs (batch_id, verified, scanned_at)
+           SELECT batch_id, true, now() - $3::interval FROM batches, generate_series(1, $2) WHERE token_id = $1`,
+          [tokenId, n, umur]
+        );
+
+      // t.D sudah ditolak distributor dan dipindai di test sebelumnya.
+      expect((await alertScan()).filter((x) => x.tokenId === t.D).map((x) => x.alertType)).toEqual(['scan_rejected_batch']);
+
+      // t.A: 48 kemasan x 5 = 240. Scan lama (di luar jendela lonjakan) + 1 scan baru.
+      await isiScan(t.A, 240, '2 days');
+      await pindai(t.A);
+      const berlebih = (await alertScan()).filter((x) => x.tokenId === t.A);
+      expect(berlebih).toHaveLength(1);
+      expect(berlebih[0]).toMatchObject({ alertType: 'scan_excess', thresholdValue: 240 });
+
+      // t.B: 20 scan dalam beberapa menit terakhir.
+      await isiScan(t.B, 19, '1 minute');
+      await pindai(t.B);
+      await pindai(t.B);
+      expect((await alertScan()).filter((x) => x.tokenId === t.B).map((x) => x.alertType)).toEqual(['scan_burst']);
+
+      // Scan berikutnya tidak membuat alert ganda.
+      await pindai(t.A);
+      await pindai(t.D);
+      expect((await alertScan()).filter((x) => [t.A, t.D].includes(x.tokenId))).toHaveLength(2);
+
+      // ?jenis=scan hanya mengembalikan alert scan; Monitoring IoT tidak memuatnya.
+      const saring = await request(app).get('/api/v1/alerts?jenis=scan&limit=100').set(auth(akun.tokens.admin));
+      expect(saring.body.data.items.length).toBeGreaterThanOrEqual(3);
+      expect(saring.body.data.items.every((x) => x.alertType.startsWith('scan_'))).toBe(true);
+      const monitor = await request(app).get('/api/v1/iot/monitor').set(auth(akun.tokens.admin));
+      expect(monitor.body.data.problems.some((p) => p.type?.startsWith('scan_'))).toBe(false);
+      expect((await request(app).get('/api/v1/alerts?jenis=lain').set(auth(akun.tokens.admin))).status).toBe(400);
+    });
+
     it('pembatalan: batch antre dan batch yang sedang digiling', async () => {
       const e = await daftar();
       const f = await daftar();

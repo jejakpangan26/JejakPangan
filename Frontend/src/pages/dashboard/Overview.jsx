@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ChevronRight, FileDown, Info, Link2, Package, ScanLine, ShieldCheck, X, XCircle } from 'lucide-react';
+import { DaftarGrupMasalah, GrupMasalah, RingkasTingkat } from '../../components/iot/KelompokMasalah';
 import StatusBatch from '../../components/pabrik/StatusBatch';
 import Banner from '../../components/ui/Banner';
 import KepalaHalaman from '../../components/ui/KepalaHalaman';
@@ -12,13 +13,15 @@ import { Galat, Pemuat } from '../../components/ui/Keadaan';
 import { kelasInput, TABEL } from '../../components/ui/kelas';
 import api from '../../services/api';
 import { formatDate, formatNumber } from '../../utils/format';
-import { relatif, ringkasSemua, urutkanAlat } from '../../utils/iotMonitor';
+import { alertKeMasalah, kelompokkanMasalah, relatif, ringkasSemua, urutkanAlat } from '../../utils/iotMonitor';
 import { alurBatch, perluTindakan, persen, selisihHarian, SUMBER_PENOLAKAN } from '../../utils/ringkasan';
 
 const POLL_MS = 30_000;
 const JUMLAH_BATCH_TERBARU = 5;
 // Alat yang tampil di Ringkasan; sisanya lewat tautan "Lihat semua".
 const MAKS_ALAT = 5;
+// Batas GET /alerts per halaman (Backend/src/lib/pagination.js).
+const BATAS_ALERT = 100;
 
 // Warna tahap alur: ramp ordinal hijau (index.css, --color-jp-alur-*),
 // ditolak memakai merah tanah, arsip abu.
@@ -41,6 +44,10 @@ const TANGGAL = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeri
 export default function Overview() {
   const [summary, setSummary] = useState(null);
   const [iotStatus, setIotStatus] = useState(null);
+  // Alert scan QR tidak wajar yang belum ditangani; null = gagal dimuat.
+  const [alertScan, setAlertScan] = useState({ items: [], total: 0 });
+  const [ackId, setAckId] = useState(null);
+  const [galatTandai, setGalatTandai] = useState('');
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [stale, setStale] = useState(false);
@@ -48,10 +55,15 @@ export default function Overview() {
   const timerRef = useRef(null);
 
   const load = useCallback(() => {
-    Promise.all([api.get('/reports/summary'), api.get('/iot/monitor').catch(() => null)])
-      .then(([summaryRes, iotRes]) => {
+    return Promise.all([
+      api.get('/reports/summary'),
+      api.get('/iot/monitor').catch(() => null),
+      api.get('/alerts', { params: { jenis: 'scan', unacknowledged: 'true', limit: BATAS_ALERT } }).catch(() => null),
+    ])
+      .then(([summaryRes, iotRes, scanRes]) => {
         setSummary(summaryRes.data?.data ?? null);
         if (iotRes) setIotStatus(iotRes.data?.data ?? null);
+        setAlertScan(scanRes ? { items: scanRes.data?.data?.items ?? [], total: scanRes.data?.data?.meta?.total ?? 0 } : null);
         setError(null);
         setStale(false);
         setDiperbarui(Date.now());
@@ -82,6 +94,20 @@ export default function Overview() {
     };
   }, [load]);
 
+  // Gagal menandai: pesan tampil di bagian scan, tombol aktif lagi untuk dicoba ulang.
+  const tandaiScan = async (alertIds) => {
+    setAckId(alertIds.length > 1 ? 'banyak' : alertIds[0]);
+    setGalatTandai('');
+    try {
+      for (const alertId of alertIds) await api.post(`/alerts/${alertId}/acknowledge`);
+    } catch (err) {
+      setGalatTandai(err.friendlyMessage || 'Gagal menandai alert. Coba lagi.');
+    } finally {
+      await load();
+      setAckId(null);
+    }
+  };
+
   if (loading) return <Pemuat teks="Memuat ringkasan..." />;
   if (error && !summary) return <Galat pesan={error} onUlang={load} />;
 
@@ -92,7 +118,7 @@ export default function Overview() {
   const devices = iotStatus?.devices ?? [];
   const problems = iotStatus?.problems ?? [];
   const alatIot = ringkasSemua(devices, problems, now);
-  const tindakan = perluTindakan({ summary, alat: alatIot, masalah: problems });
+  const tindakan = perluTindakan({ summary, alat: alatIot, masalah: problems, scan: alertScan?.items ?? [] });
   const selisih = selisihHarian(scan.today ?? 0, scan.yesterday ?? 0);
 
   return (
@@ -129,6 +155,16 @@ export default function Overview() {
           />
         </section>
 
+        <ScanTidakWajar
+          scan={alertScan}
+          now={now}
+          onUlang={load}
+          onTandai={(id) => tandaiScan([id])}
+          onTandaiBanyak={tandaiScan}
+          ackId={ackId}
+          galatTandai={galatTandai}
+        />
+
         <AlurBatch alur={alur} />
 
         <div className="grid gap-x-10 gap-y-10 lg:grid-cols-2">
@@ -148,6 +184,9 @@ const NADA_TINDAKAN = {
   info: { Ikon: Info, kelas: 'text-jp-abu-teks' },
 };
 
+const KELAS_AKSI_TINDAKAN =
+  'inline-flex min-h-[44px] shrink-0 items-center self-start text-sm font-bold text-jp-hijau-tua underline underline-offset-4 sm:self-center';
+
 function PerluTindakan({ daftar }) {
   return (
     <Seksi aria-labelledby="judul-tindakan">
@@ -166,17 +205,60 @@ function PerluTindakan({ daftar }) {
                     <p className="font-bold text-jp-tinta">{t.judul}</p>
                     <p className="text-sm text-jp-abu-teks">{t.arti}</p>
                   </div>
-                  <Link
-                    to={t.ke}
-                    className="inline-flex min-h-[44px] shrink-0 items-center self-start text-sm font-bold text-jp-hijau-tua underline underline-offset-4 sm:self-center"
-                  >
-                    {t.aksi}
-                  </Link>
+                  {/* "#..." = bagian di halaman ini; Link router tidak menggulir ke sana. */}
+                  {t.ke.startsWith('#') ? (
+                    <a href={t.ke} className={KELAS_AKSI_TINDAKAN}>
+                      {t.aksi}
+                    </a>
+                  ) : (
+                    <Link to={t.ke} className={KELAS_AKSI_TINDAKAN}>
+                      {t.aksi}
+                    </Link>
+                  )}
                 </div>
               </li>
             );
           })}
         </ul>
+      )}
+    </Seksi>
+  );
+}
+
+// Alert dari Backend services/scanAnomali.js: batch ditolak yang QR-nya masih
+// dipindai, scan jauh melebihi jumlah kemasan, dan lonjakan scan. Hanya yang
+// belum ditangani; yang sudah ditandai hilang dari sini.
+function ScanTidakWajar({ scan, now, onUlang, onTandai, onTandaiBanyak, ackId, galatTandai }) {
+  const masalah = (scan?.items ?? []).map(alertKeMasalah);
+  const grup = kelompokkanMasalah(masalah);
+  return (
+    <Seksi id="pindaian-tidak-wajar" aria-labelledby="judul-scan" className="scroll-mt-24">
+      <JudulSeksi id="judul-scan" keterangan="Dibaca dari pola pemindaian QR konsumen. Tanpa data pribadi pemindai.">
+        Pemindaian QR tidak wajar
+      </JudulSeksi>
+      {galatTandai && (
+        <div className="mb-3">
+          <Banner nada="galat">{galatTandai}</Banner>
+        </div>
+      )}
+      {scan === null ? (
+        <Galat pesan="Gagal memuat alert pemindaian QR." onUlang={onUlang} />
+      ) : masalah.length === 0 ? (
+        <p className="text-sm text-jp-abu-teks">Tidak ada pemindaian QR yang mencurigakan.</p>
+      ) : (
+        <div>
+          <RingkasTingkat daftar={masalah} />
+          <DaftarGrupMasalah>
+            {grup.map((g) => (
+              <GrupMasalah key={g.kunci} grup={g} defs={[]} now={now} onTandai={onTandai} onTandaiBanyak={onTandaiBanyak} ackId={ackId} />
+            ))}
+          </DaftarGrupMasalah>
+          {scan.total > masalah.length && (
+            <p className="mt-2 text-sm text-jp-abu-teks">
+              Menampilkan {masalah.length} terbaru dari {formatNumber(scan.total, 0)} alert. Tandai yang sudah ditangani untuk melihat sisanya.
+            </p>
+          )}
+        </div>
       )}
     </Seksi>
   );

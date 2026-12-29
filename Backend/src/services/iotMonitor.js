@@ -1,6 +1,7 @@
 import { config } from '../config.js';
 import { query } from '../db/pool.js';
 import { PARAM_TIDAK_DIPAKAI, tanpaParamLama } from './quality.js';
+import { JENIS_ALERT_SCAN } from './scanAnomali.js';
 
 // Data halaman "Pemantauan Alat IoT" (dashboard Admin Sistem). Satu panggilan
 // berisi semua yang dibutuhkan layar:
@@ -71,8 +72,10 @@ export async function ambilMonitor() {
          FROM alerts a LEFT JOIN batches b ON b.batch_id = a.batch_id
         WHERE (a.acknowledged_at IS NULL OR a.created_at > now() - make_interval(days => $1)) AND ${BUKAN_BURNED}
           AND b.is_test IS NOT TRUE
+          -- Scan QR tidak wajar bukan masalah alat; tampil di Ringkasan admin.
+          AND a.alert_type <> ALL($3)
         ORDER BY a.created_at DESC LIMIT $2`,
-      [HARI_MASALAH, BATAS_MASALAH]
+      [HARI_MASALAH, BATAS_MASALAH, JENIS_ALERT_SCAN]
     ),
     query(`SELECT batch_id, token_id, device_id, milling_started_at FROM batches WHERE status = 'milling'`),
   ]);

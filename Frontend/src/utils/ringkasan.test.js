@@ -80,4 +80,23 @@ describe('perluTindakan', () => {
     ]);
     expect(daftar.at(-1).ke).toBe('/admin/batch?status=iot_complete');
   });
+
+  it('scan QR tidak wajar: satu baris per batch, merah bila ada yang kritis, menuju bagian di Ringkasan', () => {
+    const scan = [
+      { alertType: 'scan_burst', batchId: 'a', acknowledgedAt: null },
+      { alertType: 'scan_excess', batchId: 'a', acknowledgedAt: null },
+      { alertType: 'scan_burst', batchId: 'b', acknowledgedAt: null },
+      { alertType: 'scan_rejected_batch', batchId: 'c', acknowledgedAt: '2026-12-29T01:00:00Z' },
+    ];
+    const [d] = perluTindakan({ summary: {}, alat: {}, scan });
+    expect(d).toMatchObject({ id: 'scan-tidak-wajar', nada: 'merah', judul: 'Pemindaian QR tidak wajar pada 2 batch', ke: '#pindaian-tidak-wajar' });
+
+    const [kuning] = perluTindakan({ summary: {}, alat: {}, scan: [scan[0]] });
+    expect(kuning.nada).toBe('kuning');
+  });
+
+  it('alert scan dari monitor IoT tidak dihitung dua kali sebagai masalah data', () => {
+    const masalah = [{ source: 'alert', type: 'scan_excess', fromDevice: false, acknowledgedAt: null }];
+    expect(perluTindakan({ summary: {}, alat: {}, masalah })).toEqual([]);
+  });
 });

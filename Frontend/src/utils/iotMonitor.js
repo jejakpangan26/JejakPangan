@@ -95,6 +95,25 @@ export const JENIS_MASALAH = {
     arti: 'Ada parameter mutu yang belum diisi, jadi batch belum bisa dinilai.',
     tindakan: 'Isi parameter yang kurang di halaman batch. Benda asing diisi manual bila tidak dikirim RiceGrader.',
   },
+  // ── Scan QR tidak wajar (Backend/src/services/scanAnomali.js) ─────────
+  scan_rejected_batch: {
+    judul: 'QR batch yang ditolak masih dipindai',
+    tingkat: 'bermasalah',
+    arti: 'Konsumen memindai QR batch yang sudah ditolak. Kemasan yang seharusnya ditarik kemungkinan masih dijual.',
+    tindakan: 'Hubungi distributor batch ini dan pastikan semua kemasannya sudah ditarik dari peredaran.',
+  },
+  scan_excess: {
+    judul: 'QR dipindai jauh lebih sering dari jumlah kemasan',
+    tingkat: 'bermasalah',
+    arti: 'Jumlah pemindaian QR batch ini sudah jauh melebihi jumlah kemasannya. Label kemungkinan disalin dan ditempel di kemasan lain.',
+    tindakan: 'Cek ke distributor dan pasar tempat batch ini dijual. Bila ditemukan kemasan palsu, laporkan dan pertimbangkan burn batch ini.',
+  },
+  scan_burst: {
+    judul: 'Lonjakan pemindaian dalam waktu singkat',
+    tingkat: 'perhatian',
+    arti: 'QR batch ini dipindai berkali-kali dalam beberapa menit. Bisa karena acara promosi, tetapi bisa juga pemindaian massal oleh mesin atau uji salinan label.',
+    tindakan: 'Bila tidak ada acara atau promosi untuk batch ini, pantau terus. Bila berulang, cek peredaran kemasannya.',
+  },
   batch_rejected: {
     judul: 'Batch ditolak',
     tingkat: 'info',

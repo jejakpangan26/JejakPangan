@@ -57,7 +57,9 @@ export function selisihHarian(hariIni = 0, kemarin = 0) {
 
 // Daftar hal yang perlu ditindaklanjuti Admin Sistem, terpenting dulu.
 // alat: hasil ringkasSemua(); masalah: `problems` dari /iot/monitor.
-export function perluTindakan({ summary, alat, masalah = [] }) {
+// `scan`: alert scan QR tidak wajar yang belum ditangani (GET /alerts?jenis=scan),
+// ditampilkan di bagian #pindaian-tidak-wajar halaman Ringkasan.
+export function perluTindakan({ summary, alat, masalah = [], scan = [] }) {
   const daftar = [];
   const pendaftar = summary?.registrations?.pending ?? 0;
   if (pendaftar) {
@@ -68,6 +70,19 @@ export function perluTindakan({ summary, alat, masalah = [] }) {
       arti: 'Periksa data penggilingannya, lalu setujui atau tolak agar pendaftar tahu hasilnya.',
       ke: '/admin/pengguna',
       aksi: 'Tinjau',
+    });
+  }
+  const scanBelum = scan.filter((a) => !a.acknowledgedAt);
+  if (scanBelum.length) {
+    const kritis = scanBelum.some((a) => jenisMasalah({ type: a.alertType }).tingkat === 'bermasalah');
+    const batch = new Set(scanBelum.map((a) => a.batchId)).size;
+    daftar.push({
+      id: 'scan-tidak-wajar',
+      nada: kritis ? 'merah' : 'kuning',
+      judul: `Pemindaian QR tidak wajar pada ${batch} batch`,
+      arti: 'Label QR mungkin disalin, atau kemasan batch yang ditolak masih beredar.',
+      ke: '#pindaian-tidak-wajar',
+      aksi: 'Lihat rincian',
     });
   }
   if (alat?.bermasalah) {
@@ -84,7 +99,7 @@ export function perluTindakan({ summary, alat, masalah = [] }) {
   // Masalah data & blockchain (bukan dari alat) yang belum ditandai, per jenis.
   const perJenis = new Map();
   for (const m of masalah) {
-    if (m.source !== 'alert' || m.fromDevice || m.acknowledgedAt) continue;
+    if (m.source !== 'alert' || m.fromDevice || m.acknowledgedAt || m.type?.startsWith('scan_')) continue;
     const jenis = jenisMasalah(m);
     if (jenis.tingkat === 'info') continue;
     const ada = perJenis.get(m.type) ?? { jenis, jumlah: 0 };

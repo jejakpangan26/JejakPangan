@@ -10,6 +10,7 @@ import { loadDefinitions } from '../services/metrics.js';
 import { PARAM_TIDAK_DIPAKAI, tanpaParamLama } from '../services/quality.js';
 import { activeBatchFor, ingestReading, ingestResult, ingestStatus } from '../services/iot.js';
 import { ambilMonitor } from '../services/iotMonitor.js';
+import { JENIS_ALERT_SCAN } from '../services/scanAnomali.js';
 import { ambilBatch, pastikanBolehLihat } from '../services/batches.js';
 import { mqttStatus } from '../services/mqtt.js';
 import { config } from '../config.js';
@@ -175,20 +176,36 @@ iotRouter.get('/iot/monitor', requireAuth, PEMANTAU, async (_req, res) => {
 // ─── Alert (F-08) ──────────────────────────────────────────────────────
 iotRouter.get('/alerts', requireAuth, PEMANTAU, async (req, res) => {
   const page = parseOrThrow(paginationSchema, req.query);
-  const { unacknowledged } = parseOrThrow(z.object({ unacknowledged: z.enum(['true', 'false']).optional() }), req.query);
+  const { unacknowledged, jenis } = parseOrThrow(
+    z.object({
+      unacknowledged: z.enum(['true', 'false']).optional(),
+      // scan = hanya alert scan QR tidak wajar (services/scanAnomali.js)
+      jenis: z.enum(['scan']).optional(),
+    }),
+    req.query
+  );
   const { limit, offset } = toOffset(page);
 
   // Alert milik batch yang di-burn (mis. batch uji gladi) tidak ditampilkan.
   // Admin Pabrik hanya melihat alert batch miliknya dan alert alat (tanpa batch).
   const operator = req.user.role === 'mill_operator';
+  const params = [limit, offset];
+  const syarat = [`b.status IS DISTINCT FROM 'burned'`];
+  if (unacknowledged === 'true') syarat.push('a.acknowledged_at IS NULL');
+  if (operator) {
+    params.push(req.user.id);
+    syarat.push(`(a.batch_id IS NULL OR b.registered_by = $${params.length})`);
+  }
+  if (jenis === 'scan') {
+    params.push(JENIS_ALERT_SCAN);
+    syarat.push(`a.alert_type = ANY($${params.length})`);
+  }
   const { rows } = await query(
     `SELECT a.*, b.token_id, b.nomor_operator, count(*) OVER() AS total_baris
        FROM alerts a LEFT JOIN batches b ON b.batch_id = a.batch_id
-      WHERE b.status IS DISTINCT FROM 'burned'
-      ${unacknowledged === 'true' ? 'AND a.acknowledged_at IS NULL' : ''}
-      ${operator ? 'AND (a.batch_id IS NULL OR b.registered_by = $3)' : ''}
+      WHERE ${syarat.join(' AND ')}
       ORDER BY a.created_at DESC LIMIT $1 OFFSET $2`,
-    operator ? [limit, offset, req.user.id] : [limit, offset]
+    params
   );
   const total = rows.length > 0 ? Number(rows[0].total_baris) : 0;
 

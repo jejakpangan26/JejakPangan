@@ -6,7 +6,9 @@ import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { Interface, Wallet, verifyMessage } from 'ethers';
 import { buildSiweMessage, siweAsal } from '../src/auth/providers/wallet.js';
 import { config } from '../src/config.js';
-import { qrPng, qrSvg, qrVersion } from '../src/services/qr.js';
+import { qrPng, qrSvg, qrVersion, susunQr } from '../src/services/qr.js';
+import { bacaPng } from '../src/lib/png.js';
+import { nilaiScan } from '../src/services/scanAnomali.js';
 import { parseTopic } from '../src/services/mqtt.js';
 import { JEJAKPANGAN_BATCH_ABI } from '../src/services/chain/abi.js';
 import { custodyAddress } from '../src/services/chain/custody.js';
@@ -82,7 +84,7 @@ describe('Sign-In with Ethereum (EIP-4361)', () => {
 describe('QR Code (F-04)', () => {
   const KODE = '0123456789abcdef';
 
-  it('URL dengan kode acak muat di QR versi 4-M', () => {
+  it('URL dengan kode acak muat di QR versi 4-Q', () => {
     expect(qrVersion(`https://jejakpangan.com/v/${KODE}`)).toBeLessThanOrEqual(4);
   });
 
@@ -99,6 +101,61 @@ describe('QR Code (F-04)', () => {
     const { svg, text } = await qrSvg(KODE);
     expect(text).toBe(`https://jejakpangan.id/v/${KODE}`);
     expect(svg.startsWith('<svg')).toBe(true);
+    expect(svg).toContain('<image href="data:image/png;base64,');
+  });
+
+  it('modul di tengah dikosongkan untuk logo, finder pattern tetap utuh', () => {
+    const qr = susunQr(`https://jejakpangan.com/v/${KODE}`);
+    const tengah = (qr.n - 1) / 2;
+    for (let d = -3; d <= 3; d += 1) {
+      expect(qr.gelap(tengah + d, tengah)).toBe(false);
+      expect(qr.gelap(tengah, tengah + d)).toBe(false);
+    }
+    // Sudut finder pattern kiri atas, kanan atas, kiri bawah
+    expect(qr.gelap(0, 0) && qr.gelap(0, qr.n - 1) && qr.gelap(qr.n - 1, 0)).toBe(true);
+    // Logo seluruhnya di dalam lubang 7 x 7 modul (versi 4)
+    expect(qr.logo.w).toBeLessThanOrEqual(7);
+  });
+
+  it('PNG memuat logo berwarna di tengah, tepi tetap hitam-putih', async () => {
+    const { buffer, widthPx } = await qrPng(KODE, { sizeCm: 3 });
+    const { rgb } = bacaPng(buffer);
+    const piksel = (x, y) => [...rgb.subarray((y * widthPx + x) * 3, (y * widthPx + x) * 3 + 3)];
+    const warnaBerbeda = (x, y) => new Set(piksel(x, y)).size > 1;
+    let berwarna = 0;
+    const c = Math.floor(widthPx / 2);
+    for (let y = c - 20; y <= c + 20; y += 1) for (let x = c - 20; x <= c + 20; x += 1) if (warnaBerbeda(x, y)) berwarna += 1;
+    expect(berwarna).toBeGreaterThan(200);
+    expect(warnaBerbeda(40, 40)).toBe(false);
+  });
+});
+
+describe('deteksi scan tidak wajar', () => {
+  const BATAS = { maksPerKemasan: 5, lonjakanJumlah: 20, lonjakanMenit: 10 };
+  const nilai = (x) => nilaiScan({ tokenId: 7, status: 'distributed', unitCount: 48, total: 1, dalamJendela: 1, ...x }, BATAS);
+  const jenis = (x) => nilai(x).map((t) => t.alertType);
+
+  it('scan wajar tidak menghasilkan apa-apa', () => {
+    expect(jenis({ total: 240, dalamJendela: 19 })).toEqual([]);
+  });
+
+  it('batch yang sudah ditolak masih dipindai', () => {
+    expect(jenis({ status: 'rejected' })).toEqual(['scan_rejected_batch']);
+  });
+
+  it('scan melebihi jumlah kemasan x batas, naik bertingkat kelipatan dua', () => {
+    expect(nilai({ total: 241 })[0]).toMatchObject({ alertType: 'scan_excess', threshold: 240, actual: 241 });
+    expect(nilai({ total: 480 })[0].threshold).toBe(240);
+    expect(nilai({ total: 481 })[0].threshold).toBe(480);
+    expect(nilai({ total: 5000 })[0].threshold).toBe(3840);
+  });
+
+  it('batch tanpa jumlah kemasan tidak dinilai berlebih', () => {
+    expect(jenis({ unitCount: 0, total: 9999 })).toEqual([]);
+  });
+
+  it('lonjakan dalam jendela waktu', () => {
+    expect(nilai({ dalamJendela: 20 })[0]).toMatchObject({ alertType: 'scan_burst', actual: 20, threshold: 20 });
   });
 });
 

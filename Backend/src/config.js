@@ -78,6 +78,13 @@ const schema = z.object({
   IOT_SILENCE_ALERT_SEC: z.coerce.number().int().positive().default(300),
   // PRD F-08: berat IoT beda > 10% dari berat input.
   WEIGHT_MISMATCH_PCT: z.coerce.number().positive().default(10),
+  // Deteksi scan tidak wajar (services/scanAnomali.js). Batas awal, sesuaikan
+  // setelah ada data scan nyata dari pilot.
+  //   - total scan satu batch > jumlah kemasan x angka ini = label diduga disalin
+  SCAN_MAKS_PER_KEMASAN: z.coerce.number().positive().default(5),
+  //   - scan satu batch sebanyak ini dalam SCAN_LONJAKAN_MENIT = lonjakan
+  SCAN_LONJAKAN_JUMLAH: z.coerce.number().int().min(2).default(20),
+  SCAN_LONJAKAN_MENIT: z.coerce.number().int().positive().default(10),
 
   // ── Blockchain ────────────────────────────────────────────────────────
   CHAIN_MODE: z.enum(['simulated', 'polygon']).default('simulated'),

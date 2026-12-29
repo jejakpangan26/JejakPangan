@@ -10,6 +10,7 @@ import { hashFromRow } from './hash/index.js';
 import { ipfs } from './ipfs/index.js';
 import { bentukJenis } from './mesin.js';
 import { aggregateForBatch } from './metrics.js';
+import { periksaScan } from './scanAnomali.js';
 import { KELAS_SNI, QUALITY_CLASS_LABEL, QUALITY_PARAMS, readQualityParams, readTestedGrainCount } from './quality.js';
 import { ambilRingkasanSensor } from './sensor.js';
 
@@ -29,11 +30,19 @@ const BADGE = {
 };
 
 async function simpanScan(batch, verified, userAgent) {
-  await query(`INSERT INTO scan_logs (batch_id, verified, user_agent) VALUES ($1, $2, $3)`, [
-    batch.batch_id,
-    verified,
-    userAgent ? String(userAgent).slice(0, 255) : null,
-  ]).catch(() => {});
+  try {
+    await query(`INSERT INTO scan_logs (batch_id, verified, user_agent) VALUES ($1, $2, $3)`, [
+      batch.batch_id,
+      verified,
+      userAgent ? String(userAgent).slice(0, 255) : null,
+    ]);
+  } catch {
+    return;
+  }
+  // Deteksi scan tidak wajar tidak boleh menggagalkan halaman konsumen.
+  await periksaScan(batch).catch((err) =>
+    logger.warn({ tokenId: Number(batch.token_id), err: err.message }, 'Pemeriksaan scan tidak wajar gagal')
+  );
 }
 
 // Batch yang di-burn (mis. batch uji gladi): tidak ada data produk, asal,
