@@ -19,7 +19,7 @@
     "test:int": "vitest run int.test",
     "login:wallet": "node scripts/login-wallet.mjs"
   },
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",

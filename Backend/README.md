@@ -65,11 +65,11 @@ Admin Pabrik (wallet) ─ daftar petani ─ daftar batch
                                                                   ▼
                               hasil "Selesai Checking" (5 parameter mutu SNI)
                                                                   │
-                         kelas SNI 6128:2020 ◄────────────────────┘
-                  BelowStandard │            │ Premium / Medium I / Medium II
-                                ▼            ▼
-                           rejected     iot_complete
-                        (tidak on-chain)     │  metadata ERC-1155 → IPFS
+                     tingkat mutu (5 tingkat) ◄───────────────────┘
+                                             │  semua tingkat tetap dicatat
+                                             ▼
+                                        iot_complete
+                                             │  metadata ERC-1155 → IPFS
                                              │  hash v2 → mintBatch
                                              ▼
                                       on_chain_minted ── QR siap

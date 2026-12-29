@@ -1,17 +1,268 @@
-# JejakPangan
+<p align="center">
+  <img src=".github/assets/banner.png" alt="JejakPangan" width="720">
+</p>
 
-Monorepo berisi tiga bagian yang tetap terpisah, tapi dikelola dari satu tempat:
+<p align="center">
+  <b>Ketertelusuran beras dari penggilingan sampai ke tangan konsumen.</b><br>
+  Uji mutu otomatis dengan alat IoT, catatan yang dikunci di blockchain,
+  dan cukup satu pindai QR untuk memeriksanya.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/lisensi-MIT-243E1F" alt="Lisensi MIT"></a>
+  <img src="https://img.shields.io/badge/Node.js-22.13%2B-243E1F" alt="Node.js 22.13+">
+  <img src="https://img.shields.io/badge/jaringan-Polygon%20Amoy-F8AD2D" alt="Polygon Amoy">
+</p>
+
+## Daftar isi
+
+- [Tentang JejakPangan](#tentang-jejakpangan)
+- [Siapa saja yang terlibat](#siapa-saja-yang-terlibat)
+- [Alur JejakPangan](#alur-jejakpangan)
+- [Cara menggunakan](#cara-menggunakan)
+- [Arsitektur](#arsitektur)
+- [Setup](#setup) · [Menjalankan](#menjalankan) · [Alur kerja tim](#alur-kerja-tim)
+- [Mitra](#mitra) · [Lisensi](#lisensi)
+
+## Tentang JejakPangan
+
+Saat membeli beras, konsumen hampir tidak punya cara untuk memastikan dari mana
+beras itu berasal, kapan digiling, dan seperti apa mutunya. Label di kemasan
+bisa ditulis siapa saja, dan data di sistem biasa bisa diubah diam-diam.
+
+JejakPangan menutup celah itu di tiga titik:
+
+1. **Mutu diukur alat, bukan ditulis tangan.** Saat batch beras digiling, alat
+   uji mutu RiceGrader mengukur kadar air, butir kepala, butir patah, butir
+   menir, dan benda asing, lalu mengirim hasilnya langsung ke sistem lewat
+   MQTT. Tingkat mutunya dihitung otomatis dengan acuan SNI 6128:2020.
+2. **Catatan dikunci di blockchain.** Data batch (asal petani, tanggal panen
+   dan giling, berat, hasil uji) disimpan sebagai metadata di IPFS, di-hash,
+   lalu dicatat sebagai token ERC-1155 di Polygon. Begitu tercatat, perubahan
+   sekecil apa pun di database akan ketahuan karena hash-nya tidak lagi cocok.
+3. **Siapa pun bisa memeriksa.** Setiap kemasan membawa QR. Konsumen cukup
+   memindainya dengan kamera ponsel, tanpa akun dan tanpa aplikasi tambahan,
+   untuk melihat asal beras, hasil uji mutu, riwayat serah terima, dan status
+   verifikasinya terhadap blockchain.
+
+Monorepo ini berisi seluruh sistemnya:
 
 ```
 JejakPangan/
-├── Frontend/      React + Vite + Tailwind
-├── Backend/       API, ingestion data, integrasi blockchain
+├── Frontend/      React + Vite + Tailwind (landing, verifikasi publik, layar kerja)
+├── Backend/       API Express, ingestion data IoT, integrasi blockchain & IPFS
 ├── Blockchain/    Smart contract ERC-1155 JejakPanganBatch (Hardhat 3)
+├── e2e/           Test end-to-end Cypress
 ├── scripts/       Helper untuk menjalankan workspace
-└── package.json   Root workspace — satu pintu untuk semuanya
+└── package.json   Root workspace, satu pintu untuk semuanya
 ```
 
-## Setup (untuk QA / anggota baru)
+## Siapa saja yang terlibat
+
+| Peran | Masuk lewat | Yang dikerjakan |
+|---|---|---|
+| **Admin Pabrik** (operator penggilingan) | `/login` dengan wallet atau nomor HP + PIN. Akun baru mendaftar di `/daftar` dan menunggu persetujuan | Mendata petani, mendaftarkan batch, menjalankan penggilingan, melengkapi hasil uji, mencetak QR |
+| **Distributor** | `/login` dengan nomor HP + PIN (akun dibuat Admin JejakPangan) | Memindai QR saat barang datang, lalu menerima atau menolak batch |
+| **Admin JejakPangan** | `/admin/masuk` (pintu terpisah) | Menyetujui pendaftaran Admin Pabrik, mengelola pengguna, memantau batch dan alat IoT, mengunduh laporan |
+| **Konsumen** | Tidak perlu akun | Memindai QR di kemasan atau membuka `/pindai` |
+| **Petani** | Tidak punya akun | Datanya diinput Admin Pabrik. Nama petani hanya ditampilkan ke publik bila ada persetujuan, dan koordinat sawah tidak pernah ditampilkan |
+
+## Alur JejakPangan
+
+### Gambaran besar
+
+```mermaid
+flowchart LR
+    A["Petani<br/>(data diinput)"] --> B["Admin Pabrik<br/>daftar batch"]
+    B --> C["Mesin giling<br/>+ RiceGrader"]
+    C -->|MQTT| D["Backend<br/>hitung tingkat mutu"]
+    D --> E["IPFS<br/>metadata batch"]
+    E --> F["Polygon<br/>token ERC-1155"]
+    F --> G["QR di kemasan"]
+    G --> H["Distributor<br/>terima / tolak"]
+    G --> I["Konsumen<br/>pindai & periksa"]
+    H -->|serah terima dicatat on-chain| F
+```
+
+### Perjalanan satu batch, langkah demi langkah
+
+**1. Mendata petani.** Admin Pabrik mencatat petani mitra: nama, desa, wilayah,
+dan lokasi sawah. Persetujuan petani untuk menampilkan namanya ke publik juga
+dicatat di sini.
+
+**2. Mendaftarkan batch.** Admin Pabrik membuat batch baru dengan memilih
+petani, varietas, tanggal panen, berat gabah, dan **mesin** yang dipakai:
+
+- *Mesin pemutihan* menghasilkan beras putih (disosoh) dan dinilai dengan
+  acuan SNI 6128:2020.
+- *Mesin tanpa pemutihan* menghasilkan beras giling tanpa sosoh. Beras ini
+  tidak diberi kelas SNI; hanya angka hasil ukurnya yang ditampilkan.
+
+**3. Antrean giling.** Kalau mesin yang dipilih sedang kosong, batch langsung
+berstatus *Sedang digiling* dan backend mengirim perintah `start` ke gateway
+IoT. Kalau mesin sedang dipakai, batch masuk antrean dan otomatis berjalan
+begitu batch sebelumnya selesai. Kedua mesin punya antrean sendiri dan bisa
+berjalan bersamaan.
+
+**4. Uji mutu oleh IoT.** Selama penggilingan, RiceGrader mengirim pembacaan
+berkala, lalu hasil akhir "Selesai Checking". Backend menilai lima parameter:
+
+| Parameter | Standar SNI | Cukup baik | Sedang | Rendah | Sangat rendah |
+|---|---|---|---|---|---|
+| Kadar air | ≤ 14% | ≤ 16% | ≤ 20% | ≤ 26% | > 26% |
+| Butir kepala | ≥ 75% | ≥ 60% | ≥ 40% | ≥ 20% | < 20% |
+| Butir patah | ≤ 22% | ≤ 25% | ≤ 40% | ≤ 60% | > 60% |
+| Butir menir | ≤ 5% | ≤ 10% | ≤ 25% | ≤ 50% | > 50% |
+| Benda asing | ≤ 0,2% | ≤ 0,5% | ≤ 1% | ≤ 2% | > 2% |
+
+Tingkat batch mengikuti parameter yang paling rendah. Hanya kolom "Standar SNI"
+yang berasal dari SNI 6128:2020 (di dalamnya tetap dibedakan Premium, Medium I,
+dan Medium II); empat tingkat lainnya adalah skala JejakPangan. Batch di bawah
+standar **tidak dibuang dari catatan**: hasil ujinya tetap dicatat apa adanya
+supaya terbuka. Penilaian ini menilai mutu fisik, bukan keamanan pangan.
+
+Kalau ada parameter yang tidak terkirim dari alat, Admin Pabrik melengkapinya
+secara manual, dan sumber tiap angka (`iot` atau `manual`) ikut tercatat.
+Batch tidak dinilai sebelum kelima parameter lengkap. Bila hasil IoT tidak
+datang dalam 5 menit setelah operator menekan **Giling Selesai**, batch tetap
+diproses dan ditandai tanpa data IoT.
+
+**5. Dicatat ke blockchain.** Setelah dinilai, backend:
+
+1. menyusun metadata batch (asal, berat, tanggal, hasil uji, ringkasan sensor)
+   dan menyimpannya ke IPFS;
+2. menghitung hash dari data batch beserta CID metadata;
+3. memanggil `mintBatch` di contract `JejakPanganBatch`, sehingga batch
+   menjadi satu token ERC-1155 dengan jumlah unit sesuai jumlah kemasan.
+
+Status batch menjadi *Tercatat di blockchain* dan QR siap dicetak.
+
+**6. QR kemasan.** QR berisi alamat `/v/<kode>`, dengan kode acak 16 karakter
+yang tidak bisa ditebak dari nomor batch. QR tersedia sebagai PNG 300 dpi
+untuk label cetak dan SVG untuk web.
+
+**7. Serah terima ke distributor.** Saat barang datang, distributor memindai QR
+dan masuk dengan akunnya. Di halaman yang sama muncul dua pilihan:
+
+- **Terima Batch**: memilih kondisi (Baik, Cukup, Rusak), boleh melampirkan
+  foto. Token berpindah ke distributor (`addHandoff`) dan penerimaannya dicatat
+  (`recordReceipt`).
+- **Tolak Batch**: memilih alasan (bau apek, kutu/kontaminan, berat tidak
+  sesuai, kemasan rusak, atau lainnya) beserta foto bukti.
+
+Laporan serah terima disimpan lengkap, dan hash-nya dicatat on-chain, jadi
+isinya bisa dibuktikan tidak diubah belakangan.
+
+**8. Konsumen memeriksa.** Siapa pun yang memindai QR melihat asal beras,
+tanggal panen dan giling, tingkat mutu beserta angka tiap parameter, riwayat
+serah terima, dan tautan transaksi di Polygonscan. Tombol **Periksa sendiri**
+mencocokkan ulang data di browser. Hasil pemeriksaan ditandai dengan:
+
+| Tanda | Artinya |
+|---|---|
+| **VERIFIED** | Data cocok dengan catatan di blockchain |
+| **DATA WARNING** | Data di database berbeda dengan yang tercatat on-chain. Admin JejakPangan otomatis menerima alert |
+| **DITOLAK** | Batch ditolak distributor saat serah terima, lengkap dengan alasannya |
+| **Belum tercatat** | Batch belum dikunci ke blockchain |
+| **DIBATALKAN** | Batch sudah di-burn (misalnya batch uji) dan tidak berlaku |
+
+### Status batch
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> queued: daftar, mesin sibuk
+    [*] --> milling: daftar, mesin kosong
+    queued --> milling: mesin kosong
+    milling --> iot_complete: hasil uji lengkap
+    iot_complete --> on_chain_minted: mint ERC-1155
+    on_chain_minted --> distributed: distributor menerima
+    on_chain_minted --> rejected: distributor menolak
+    queued --> rejected: dibatalkan
+    milling --> rejected: dibatalkan
+    on_chain_minted --> burned: di-burn Admin JejakPangan
+```
+
+| Status | Label di aplikasi |
+|---|---|
+| `queued` | Menunggu antrean giling |
+| `milling` | Sedang digiling |
+| `iot_complete` | Selesai diuji, menunggu pencatatan blockchain |
+| `on_chain_minted` | Tercatat di blockchain |
+| `distributed` | Diterima distributor |
+| `rejected` | Ditolak (oleh distributor atau dibatalkan) |
+| `burned` | Di-burn (dibatalkan permanen) |
+
+Rincian teknis tiap langkah, kontrak MQTT untuk perangkat IoT, dan seluruh
+endpoint ada di [Backend/README.md](Backend/README.md).
+
+## Cara menggunakan
+
+### Konsumen
+
+1. Pindai QR di kemasan dengan kamera ponsel, atau buka `/pindai` di situs
+   JejakPangan dan arahkan kamera ke QR.
+2. Lihat tanda di bagian atas: **VERIFIED** berarti data cocok dengan
+   blockchain.
+3. Gulir untuk melihat asal beras, hasil uji mutu, dan riwayat serah terima.
+   Tekan **Periksa sendiri** untuk mencocokkan ulang di browser.
+
+### Admin Pabrik
+
+1. **Daftar akun** di `/daftar` dengan wallet atau nomor HP + PIN, lengkap
+   dengan nama penggilingan dan kabupaten/kota. Akun bisa dipakai setelah
+   disetujui Admin JejakPangan.
+2. **Masuk** di `/login`.
+3. **Petani**: tambahkan petani mitra beserta lokasi sawahnya.
+4. **Batch baru**: pilih petani, isi data panen, dan pilih mesin. Batch
+   langsung digiling atau masuk antrean.
+5. **Antrean**: pantau batch yang sedang digiling. Tekan **Giling Selesai**
+   saat penggilingan berakhir.
+6. **Detail batch**: lengkapi parameter mutu yang belum terkirim dari alat,
+   lalu unduh QR setelah batch tercatat di blockchain.
+7. **Alert**: tindak lanjuti peringatan, misalnya alat IoT tidak mengirim data.
+
+### Distributor
+
+1. Masuk di `/login` dengan akun dari Admin JejakPangan.
+2. Saat batch tiba, pindai QR di kemasan.
+3. Pilih **Terima Batch** (isi kondisi) atau **Tolak Batch** (pilih alasan
+   dan lampirkan foto).
+4. Daftar batch yang pernah ditangani ada di halaman `/distributor`.
+
+### Admin JejakPangan
+
+1. Masuk lewat `/admin/masuk`.
+2. **Pengguna**: setujui atau tolak pendaftaran Admin Pabrik, buat akun
+   distributor, dan nonaktifkan akun.
+3. **Ringkasan** dan **Manajemen batch**: pantau semua batch dari semua
+   penggilingan.
+4. **Monitoring IoT**: lihat status alat dan masalah pengiriman data.
+5. **Laporan**: unduh laporan bulanan dan laporan penolakan dalam bentuk PDF.
+
+## Arsitektur
+
+```mermaid
+flowchart TB
+    subgraph Pabrik
+        RG["RiceGrader"] --> GW["Gateway IoT"]
+    end
+    GW <-->|MQTT| BE
+    FE["Frontend<br/>React + Vite"] <-->|REST /api/v1| BE["Backend<br/>Express 5"]
+    BE --> DB[("PostgreSQL")]
+    BE --> IPFS["IPFS<br/>(Pinata)"]
+    BE --> SC["JejakPanganBatch<br/>ERC-1155 · Polygon Amoy"]
+    FE -. login wallet .-> W["Reown AppKit"]
+```
+
+| Bagian | Teknologi |
+|---|---|
+| Frontend | React 19, Vite, Tailwind CSS 4, React Router 7, Zustand, Reown AppKit |
+| Backend | Node.js, Express 5, PostgreSQL, MQTT, ethers |
+| Blockchain | Solidity, Hardhat 3, OpenZeppelin ERC-1155, Polygon Amoy |
+| Test | Vitest, Hardhat test, Slither, Cypress |
+
+## Setup
 
 Butuh **Node.js 22.13+** (syarat Hardhat 3 di workspace Blockchain) dan **npm 10+**. Cek dengan `node -v` dan `npm -v`.
 
@@ -105,7 +356,6 @@ Cek dengan `npm audit`. Hostinger juga memindai paket yang terpasang di hosting.
 
 ## Alur kerja tim
 
-Branch protection GitHub tidak tersedia untuk repo privat di paket gratis, jadi
 `main` dijaga dua lapis:
 
 1. **Pemeriksaan sebelum push, otomatis di laptop.** Setelah `npm install`,
@@ -149,45 +399,34 @@ ke `main` lolos semua pemeriksaan (ESLint, unit test, Slither, E2E):
   contract baru berarti alamat baru), jembatan RiceGrader (server LAN pabrik),
   dan env/rahasia production (diatur di hPanel).
 
-## Akun & layanan
+## Jaringan & contract
 
-Tabel ini hanya berisi identitas yang **boleh dilihat siapa pun** (alamat
-wallet, project ref, domain). Password, kunci privat, dan token **tidak pernah**
-ditulis di file yang di-commit — tempatnya di `Backend/.env`, dengan cadangan
-di password manager tim.
+Contract `JejakPanganBatch` (ERC-1155, satu token per batch) berjalan di
+Polygon Amoy (chainId `80002`) pada alamat
+[`0x310730054CD85bF31A9D37bE226Bd9BD23Cd4E75`](https://amoy.polygonscan.com/address/0x310730054CD85bF31A9D37bE226Bd9BD23Cd4E75).
+Cara deploy contract sendiri ada di [Blockchain/README.md](Blockchain/README.md).
 
-| Layanan | Identitas | Dipakai untuk | Rahasianya di `Backend/.env` |
-|---|---|---|---|
-| Supabase | project `hngekklzappmiwyfcbwx`, region `ap-southeast-1` | Database Postgres | `DATABASE_URL` (password DB), `SUPABASE_SERVICE_KEY` |
-| Pinata | gateway `yellow-bright-elephant-113.mypinata.cloud` | IPFS: foto dan metadata batch | `PINATA_JWT`, `PINATA_GATEWAY_KEY` |
-| Polygon Amoy | chainId `80002`, RPC `https://polygon-amoy-bor-rpc.publicnode.com`, explorer [amoy.polygonscan.com](https://amoy.polygonscan.com) | Blockchain uji | – |
-| Wallet minter backend | `0x866dC6D8e3120A108Ccc3a4f6ce8C5c2183Ade63` | `MINTER_ROLE`: mint dan serah terima, bayar gas, sekaligus deployer | `CHAIN_RECORDER_PRIVATE_KEY` |
-| Wallet admin contract | `0x1363DAb7a3C12D40b43f6d58A60fda12dEf9C543` | `DEFAULT_ADMIN_ROLE`: memberi/mencabut `MINTER_ROLE` | MetaMask pemegangnya; catatan di `ADMIN_WALLET_*` (tidak dibaca backend, jangan ikut ke server) |
-| Contract `JejakPanganBatch` | [`0x310730054CD85bF31A9D37bE226Bd9BD23Cd4E75`](https://amoy.polygonscan.com/address/0x310730054CD85bF31A9D37bE226Bd9BD23Cd4E75) (Amoy, 28 Sep 2026) | ERC-1155, satu token per batch | – |
+Akun demo hasil `npm run seed` ([Backend/README.md](Backend/README.md#akun-demo-hasil-npm-run-seed))
+hanya untuk pengembangan lokal. Wallet demo `0x7099…79C8` adalah akun bawaan
+Hardhat yang kunci privatnya dipublikasikan, jadi jangan pernah dipakai di
+jaringan sungguhan.
 
-Catatan:
+## Mitra
 
-- **Supabase** dihubungi lewat Session pooler
-  `aws-0-ap-southeast-1.pooler.supabase.com:5432` dengan user
-  `postgres.hngekklzappmiwyfcbwx` — bukan host `db.<ref>.supabase.co` (IPv6
-  saja) dan bukan port 6543 (Transaction pooler, advisory lock tidak jalan).
-  Password di URL wajib di-URL-encode (`!` → `%21`).
-- **Pinata**: gateway khusus menolak request tanpa gateway key, jadi foto
-  dilayani backend lewat `/api/v1/files/:cid`. Upload masuk ke tab **Public**
-  di dashboard, bukan Private.
-- **POL Amoy** gratis dari [faucet.polygon.technology](https://faucet.polygon.technology/)
-  (0,1 POL per hari), login dengan akun X tim. Login GitHub di faucet itu
-  error 404 per 28 September 2026. Satu batch lengkap ±0,016 POL.
-- **Akun demo aplikasi** (HP + PIN, wallet Admin Pabrik) ada di
-  [Backend/README.md](Backend/README.md#akun-demo-hasil-npm-run-seed). Wallet
-  demo `0x7099…79C8` adalah akun bawaan Hardhat yang kunci privatnya
-  **dipublikasikan** — hanya untuk login lokal, jangan pernah dipakai di Amoy
-  atau mainnet.
+<p align="center">
+  <img src=".github/assets/mitra.png" alt="Institut Teknologi Sepuluh Nopember (ITS), Pemerintah Kota Surabaya, BRIDA Kota Surabaya, dan Telkom University" width="760">
+</p>
 
-Kalau sebuah rahasia bocor:
+## Lisensi
 
-| Rahasia | Cara mengganti |
-|---|---|
-| Password database | Supabase → Project Settings → Database → Reset database password, lalu perbarui `DATABASE_URL` |
-| Pinata JWT / gateway key | Pinata → API Keys / Access Controls: hapus yang lama, buat baru, perbarui `.env` |
-| Kunci wallet minter | Buat wallet baru; admin memanggil `grantRole(MINTER_ROLE, baru)` lalu `revokeRole(MINTER_ROLE, lama)` |
+Kode di repo ini dirilis dengan [lisensi MIT](LICENSE) © 2026 Tim JejakPangan.
+
+Pengecualian yang tidak tercakup lisensi MIT:
+
+- **Font Stack Sans** di `Frontend/src/assets/fonts/` memakai SIL Open Font
+  License 1.1 ([OFL.txt](Frontend/src/assets/fonts/OFL.txt)).
+- **Logo mitra** di `Frontend/src/assets/mitra/` dan `.github/assets/mitra.png`
+  (ITS, Pemerintah Kota Surabaya, BRIDA Surabaya, Telkom University) adalah merek milik
+  masing-masing lembaga dan tidak boleh dipakai ulang tanpa izin mereka.
+- **Nama dan logo JejakPangan** dipakai untuk mengenali proyek ini; fork
+  sebaiknya memakai nama dan logo sendiri.

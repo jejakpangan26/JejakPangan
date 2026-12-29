@@ -1,6 +1,7 @@
 {
   "name": "jejakpangan",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Monorepo JejakPangan - Frontend, Backend, dan Blockchain dalam satu repo",
   "workspaces": [

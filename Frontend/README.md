@@ -1,33 +1,64 @@
 # JejakPangan — Frontend
 
-Sistem ketertelusuran pangan berbasis blockchain & IoT. Repo ini adalah bagian **frontend**, dibangun pakai React + Vite (bukan Next.js seperti di PRD awal — keputusan tim FE karena belum terbiasa dan waktu pengembangan terbatas).
+Aplikasi web JejakPangan: landing page, verifikasi publik lewat QR, dan layar
+kerja Admin Pabrik, distributor, serta Admin JejakPangan.
 
-> **Status: dalam pengembangan aktif.** README ini sifatnya sementara, akan diperbarui seiring progress.
+React 19 + Vite, Tailwind CSS v4 (dikonfigurasi lewat CSS, tanpa
+`tailwind.config.js`), React Router 7, Zustand, dan Reown AppKit untuk login
+wallet.
 
-## Tech Stack
+## Menjalankan
 
-- React + Vite
-- Tailwind CSS v4 (via `@tailwindcss/vite` plugin)
-- React Router v6 (routing + nested routes)
-- Zustand (state management, auth session)
-- Axios (HTTP client, belum terhubung ke backend asli)
-
-## Menjalankan Project
+Dari **root** repo (bukan dari folder ini), lihat [README utama](../README.md):
 
 ```bash
 npm install
-npm run dev
+npm run dev:fe        # hanya Frontend
+npm run dev           # Frontend + Backend
 ```
 
-Belum butuh file `.env` untuk development — `src/services/api.js` fallback ke `http://localhost:5000/api` kalau `VITE_API_URL` tidak di-set. Kalau backend jalan di port/host lain, buat `.env` di root:
+Tanpa `.env`, `src/services/api.js` memakai `http://localhost:5000/api/v1`.
+Variabel lain ada di [.env.example](.env.example) (salin ke `.env.local`).
+Nilai `VITE_*` tertanam di hasil build, jadi jangan isi dengan rahasia.
+
+## Rute
+
+| Rute | Halaman | Untuk |
+|---|---|---|
+| `/` | `pages/Landing.jsx` | Publik |
+| `/verify/:tokenId`, `/v/:kode` | `pages/Verify.jsx` | Publik (hasil pindai QR), konfirmasi distributor |
+| `/pindai` | `pages/Pindai.jsx` | Publik, pemindai QR dari kamera |
+| `/login`, `/daftar` | `pages/Login.jsx`, `pages/Daftar.jsx` | Admin Pabrik dan distributor; pendaftaran Admin Pabrik |
+| `/pabrik/*` | `pages/pabrik/` | Admin Pabrik: antrean giling, batch, petani, alert |
+| `/distributor` | `pages/distributor/` | Distributor |
+| `/admin/masuk` | `pages/Login.jsx` (`portal="admin"`) | Pintu masuk Admin JejakPangan |
+| `/admin/*` | `pages/dashboard/` | Admin JejakPangan: ringkasan, batch, petani, IoT, pengguna |
+
+Rute dilindungi `components/ProtectedRoute.jsx`, yang memeriksa peran ke
+`GET /auth/me`. Backend tetap memeriksa peran di setiap endpoint.
+
+## Struktur folder
 
 ```
-VITE_API_URL=http://localhost:xxxx/api
+src/
+├─ pages/        1 file = 1 rute (pabrik/, dashboard/, distributor/, shared/)
+├─ components/   komponen lintas halaman; ui/ = komponen dasar layar internal
+├─ services/     API (axios), sesi, wallet, pemindai QR
+├─ store/        sesi login (Zustand, disimpan di localStorage maks. 1 jam)
+├─ utils/        logika murni + unit test-nya (*.test.js)
+└─ assets/       logo, font (SIL OFL), logo mitra
+```
+
+## Test
+
+```bash
+npm test --workspace Frontend      # Vitest
+npm run lint --workspace Frontend  # ESLint
 ```
 
 ## Design System
 
-Acuan visual: landing page (Figma "JejakPangan — UI Design", frame "02 · Landing Page" dan "Foundations & Components"). Layar internal (Admin Pabrik dan Admin Sistem) memakai warna dan font yang sama, dengan gaya "buku catatan pabrik":
+Layar internal (Admin Pabrik dan Admin Sistem) memakai warna dan font yang sama, dengan gaya "buku catatan pabrik":
 
 - Data tampil sebagai tabel atau baris bergaris tipis, bukan kumpulan kartu. Garis hijau tua (`border-jp-hijau-tua`) membuka bagian, garis tipis (`border-jp-hijau-garis`) memisahkan baris.
 - Hierarki dari ukuran huruf dan jarak. Sudut `rounded-md`, tanpa bayangan kecuali elemen melayang.
@@ -96,75 +127,3 @@ Saat Backend memakai `CHAIN_MODE=simulated` dan bukan production, header Admin P
 
 - Mobile-first (375-414px), target sentuh minimal 44px.
 - Tidak membuat `tailwind.config.js`; Tailwind v4 dikonfigurasi lewat CSS.
-
-## Status Halaman
-
-| Route | File | Role | Status |
-|---|---|---|---|
-| `/` | `Landing.jsx` | Publik | ✅ Selesai |
-| `/login` | `Login.jsx` | Publik | ✅ Selesai (auth masih mock, lihat bagian Backend) |
-| `/input` | `InputBatch.jsx` (F-01) | Petani | ✅ Selesai |
-| `/riwayat` | `Riwayat.jsx` (F-04) | Petani | ✅ Selesai |
-| `/verify/:batchId` | `Verify.jsx` (F-05, F-06, F-10) | Publik + Distributor | 🔴 **Belum dibuat sama sekali** |
-| `/dashboard` | `Dashboard.jsx` | Admin | 🟡 Layout shell doang (sidebar + `Outlet`) |
-| `/dashboard` (index) | `dashboard/Overview.jsx` (F-09) | Admin | 🟡 Masih dummy |
-| `/dashboard/batches` | `dashboard/ManajemenBatch.jsx` | Admin | 🟡 Masih dummy |
-| `/dashboard/iot` | `dashboard/MonitoringIot.jsx` (F-07/F-08) | Admin | 🟡 Masih dummy |
-| `/dashboard/users` | `dashboard/Pengguna.jsx` | Admin | 🟡 Masih dummy |
-| `/dashboard/settings` | `dashboard/Settings.jsx` | Admin | 🟡 Masih dummy, scope belum ditentukan (tidak ada di PRD) |
-
-## Struktur Folder
-
-```
-src/
-├─ pages/              # 1 file = 1 route
-│  └─ dashboard/        # nested routes di bawah /dashboard
-├─ components/          # komponen dipakai lintas halaman (FarmerSidebar, ProtectedRoute)
-├─ store/useAuthStore.js  # session: user, token, role, hasRole()
-├─ services/api.js      # axios instance
-└─ assets/              # gambar, penamaan simple (logo.png, hero.png, partner-1.png dst)
-```
-
-## Auth & Role
-
-Role disimpan di `useAuthStore` (`role: 'farmer' | 'distributor' | 'admin'`), dibaca dari `user.role` saat `setCredentials()` dipanggil. Route dilindungi lewat `<ProtectedRoute allowedRoles={[...]}>`, redirect ke `/login` kalau role tidak sesuai.
-
-**Login saat ini masih mock** (belum ada backend): role ditentukan dari digit pertama nomor HP yang diinput — `1` → farmer, `2` → distributor, `3` → admin. Ini sementara, dihapus begitu integrasi API asli.
-
----
-
-## Untuk Backend
-
-Belum ada pemanggilan API asli dari frontend manapun — semua state saat ini dummy/lokal (`useState`). Berikut kebutuhan endpoint berdasarkan apa yang sudah dibangun di FE, supaya kontrak datanya nyambung pas integrasi:
-
-### 1. Auth
-`POST /api/auth/login` — body `{ phone, pin }`.
-Response **wajib** menyertakan objek `user` dengan field `role` (persis salah satu dari: `farmer` | `distributor` | `admin`) — FE langsung baca `user.role` tanpa mapping tambahan. Header selanjutnya pakai `Authorization: Bearer <token>` (interceptor sudah otomatis nempelin dari localStorage).
-
-### 2. Input Batch (F-01) — `POST /api/batches`
-Field yang dikirim FE: `farmerName`, `riceVariety`, `harvestDate`, `weightKg`, `locationLat`/`locationLng`, `notes` (optional), `millName` (optional), `internalBatchNumber` (optional), + foto (multipart, maks 5 file, JPG/PNG, maks 5MB/file).
-
-### 3. Riwayat (F-04) — `GET /api/batches` (scoped ke petani yang login)
-FE butuh tiap item punya: `batchId`, `riceVariety`, `harvestDate`, `weightKg`, `status`. **Enum status harus persis 6 nilai ini**: `pending`, `hashed`, `on_chain`, `in_transit`, `delivered`, `rejected` — FE mapping warna badge berdasarkan string ini apa adanya. Kalau `status = rejected`, sertakan field alasan penolakan.
-
-QR hanya ditampilkan aktif di FE kalau status `on_chain`/`in_transit`/`delivered` — selain itu FE render tombol disabled "QR belum tersedia", jadi backend tidak perlu generate QR untuk status di luar itu.
-
-### 4. Verifikasi Konsumen (F-05) — `GET /api/verify/:batchId` (public)
-**Ini yang paling penting**: response harus punya flag eksplisit `verified: boolean`. FE punya 2 tampilan yang berbeda total (bukan cuma beda teks) — kalau `verified: false`, seluruh data batch (foto, varietas, tanggal, berat) akan disembunyikan di FE, jadi backend juga sebaiknya tidak perlu mengembalikan detail sensitif itu kalau hash tidak cocok.
-
-### 5. Konfirmasi Distributor (F-06) — `POST /api/batches/:id/accept`
-Body: `kondisiFisik` (enum: `baik` | `cukup` | `rusak`), `catatan` (optional), foto bukti (multipart).
-
-### 6. Penolakan Distributor (F-10) — `POST /api/batches/:id/reject`
-Body: `alasan` — **harus salah satu dari 5 string tetap ini** (FE pakai persis ini di dropdown): `"Beras berbau tidak normal / apek"`, `"Ditemukan kutu atau kontaminan"`, `"Berat tidak sesuai yang tertera"`, `"Kemasan rusak / QR Code tidak terbaca"`, `"Kondisi lainnya"`. Kalau `"Kondisi lainnya"`, field `catatanDetail` wajib diisi (FE validasi wajib di sisi client, tapi sebaiknya divalidasi juga di backend). Plus foto bukti (multipart).
-
-### Belum ada kontrak untuk:
-Dashboard admin (F-09, F-08, F-11) — semua sub-halaman (`Overview`, `ManajemenBatch`, `MonitoringIot`, `Pengguna`) masih dummy, belum ada bentuk data yang di-define dari sisi FE. Akan diupdate begitu halaman-halaman itu selesai dibangun.
-
-## TODO Frontend (urutan prioritas)
-1. `Verify.jsx` (F-05, F-06, F-10) — belum ada sama sekali
-2. `dashboard/Overview.jsx` (F-09)
-3. `dashboard/ManajemenBatch.jsx`, `MonitoringIot.jsx`, `Pengguna.jsx`
-4. Integrasi API asli menggantikan seluruh mock state
-5. `dashboard/Settings.jsx` — scope belum ditentukan 
-```

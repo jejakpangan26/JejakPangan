@@ -1,6 +1,7 @@
 {
   "name": "jejakpangan-e2e",
   "private": true,
+  "license": "MIT",
   "description": "Test end-to-end (Cypress) JejakPangan. Sengaja di luar npm workspaces supaya binary Cypress tidak ikut terpasang saat build di hosting.",
   "type": "module",
   "scripts": {

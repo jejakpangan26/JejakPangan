@@ -68,3 +68,11 @@ Backend/env
 # ─── Ekspor desain & state alat lokal ─────────────────────────
 *.zip
 .superpowers/
+
+# ─── Lokal saja, tidak ikut repo publik ───────────────────────
+# Arsip dokumen internal (PRD, laporan QA/workload, ekspor PDF).
+_arsip/
+# Konfigurasi & skill asisten AI milik masing-masing anggota.
+.claude/
+# Pustaka Foundry (forge-std); proyek ini memakai Hardhat.
+Blockchain/lib/

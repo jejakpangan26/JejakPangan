@@ -43,17 +43,9 @@ const LembarIlustrasi = import.meta.env.DEV
   ? lazy(() => import('./components/landing/ilustrasi/LembarIlustrasi'))
   : null;
 
-// Skeleton routing sesuai daftar layar L01-L17, user-flow.md bagian 5.
-// Path dan role guard diambil persis dari sana.
-//
-// L16 (Pengaturan) SENGAJA tidak dirutekan: cakupan dan path belum
-// ditentukan (user-flow.md T12, `docs/fe/status.md`). Settings.jsx tetap
-// ada tapi belum disambungkan ke Routes mana pun.
-//
-// InputBatch.jsx, Riwayat.jsx, dan rute /input /riwayat (sisa alur lama
-// berbasis role `farmer`, yang sudah tidak bisa login) dihapus Chat 4 --
-// sudah tidak terjangkau lewat UI mana pun sejak Chat 3, dan bukan bagian
-// dari inventaris L01-L17.
+// Routing mengikuti daftar layar L01-L17 di desain alur pengguna, dengan role
+// guard per kelompok rute. Layar Pengaturan (L16) belum dibuat karena
+// cakupannya belum ditentukan.
 // Alamat lama /dashboard/... (sebelum 22 Desember 2026) dialihkan ke /admin/...
 // supaya bookmark dan tautan lama tetap bekerja.
 function AlihkanDashboard() {
