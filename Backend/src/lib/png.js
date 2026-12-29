@@ -1,7 +1,7 @@
-import { inflateSync } from 'node:zlib';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
-// Pembaca PNG minimal untuk menyisipkan logo ke PDF (lib/pdf.js), tanpa
-// dependensi. Hanya mendukung yang dipakai aset kita: 8 bit per kanal, RGB
+// Pembaca dan penulis PNG minimal, tanpa dependensi. Pembacanya untuk
+// menyisipkan logo ke PDF (lib/pdf.js) dan ke QR (services/qr.js). Hanya mendukung yang dipakai aset kita: 8 bit per kanal, RGB
 // atau RGBA, tanpa interlace. Hasilnya kanal warna dan kanal alfa terpisah,
 // karena PDF menyimpan transparansi sebagai gambar abu-abu tersendiri (SMask).
 
@@ -73,4 +73,34 @@ export function bacaPng(buf) {
     alfa[p] = piksel[p * 4 + 3];
   }
   return { lebar, tinggi, rgb, alfa };
+}
+
+function chunk(jenis, data) {
+  const kepala = Buffer.alloc(8);
+  kepala.writeUInt32BE(data.length, 0);
+  kepala.write(jenis, 4, 'latin1');
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([kepala.subarray(4), data])) >>> 0, 0);
+  return Buffer.concat([kepala, data, crc]);
+}
+
+/** Menulis PNG 8 bit RGB tanpa interlace dari piksel RGB mentah. */
+export function tulisPng({ lebar, tinggi, rgb }) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(lebar, 0);
+  ihdr.writeUInt32BE(tinggi, 4);
+  ihdr[8] = 8; // bit per kanal
+  ihdr[9] = 2; // RGB
+  const baris = lebar * 3;
+  const mentah = Buffer.alloc(tinggi * (baris + 1));
+  for (let y = 0; y < tinggi; y += 1) {
+    // byte filter 0 (tanpa filter) di awal tiap baris
+    rgb.copy(mentah, y * (baris + 1) + 1, y * baris, (y + 1) * baris);
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(mentah, { level: 9 })),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
 }
