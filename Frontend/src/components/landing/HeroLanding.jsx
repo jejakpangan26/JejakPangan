@@ -34,7 +34,7 @@ export default function HeroLanding() {
         <div>
           <p className="inline-flex items-center gap-2 rounded-full bg-jp-hijau-muda px-4 py-2 text-[13px] font-medium text-jp-hijau-tua">
             <ShieldCheck aria-hidden="true" className="size-4" strokeWidth={2} />
-            Blockchain + IoT · Pilot Gresik, Sidoarjo &amp; Madura
+            Blockchain + IoT
           </p>
 
           <h1 className="mt-7 font-heading text-[40px] font-bold leading-[1.05] tracking-[-0.035em] text-gray-900 sm:text-[56px] lg:text-[64px]">
